@@ -25,6 +25,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 3 · Progression
 
+- [ ] Compare STAT → ACTIVE EFFECTS on the glasses and phone. Check the focus preview before and after both daily goals, then undo one. Compare projected rewards with an actual check-in on day three.
 - [ ] Swipe through the STAT pages. Verify check-ins on consecutive days, the third-day bonus, undo, and daily progress across local midnight.
 - [ ] At 100 XP pick one perk on the phone. Verify its bonus on the next eligible completion. Undo a completion that drops you below the required level and check the paused state. Regain the level and verify the same choice returns.
 - [ ] Verify milestone and seven-day counts after restart, including a completed task, new marker and habit.
@@ -48,7 +49,7 @@ Clean npm install, TypeScript, Vite, progression, command and header tests and C
 SHA-256
 
 ```text
-9b9d3f73c66d29c5b23f395238f0399d8af1dec19c7cb0ef5a2ecf84f0e19c44  pipboy-task-io.ehpk
+07e93faa2de70b7812184d5114f440276225c1c4e59000627c321f193be99abb  pipboy-task-io.ehpk
 a68094a35a95443e46f63a489285839aa08b8d1325dab6d1dc9bf225b1508573  android-torchbridge/TorchBridge-v2.1-test.apk
 ```
 

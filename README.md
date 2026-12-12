@@ -38,9 +38,10 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 
 ## Character progression
 
-Swipe on the STAT home screen for condition, character perks, milestones and statistics. Press to return home. These are fictional game effects. HP and RAD indicate battery charge. Nothing here measures health.
+Swipe on the STAT home screen for condition, character perks, milestones, statistics and active effects. Press to return home. These are fictional game effects. HP and RAD indicate battery charge. Nothing here measures health.
 
-- **Levels** — Every 100 XP grants a level and one perk point. Choose a permanent perk on the phone under **STAT · CHARACTER**. Scout adds 5 quest XP and Saver adds 3 Caps per habit check-in from level 2. Scholar adds 5 focus XP from level 3. Each costs one point.
+- **Active effects** — Check the focus payout if you were to finish now. The total includes Scholar and the daily boost while active. READY TODAY counts unchecked habits eligible for a streak bonus. Expand **REMAINING CHECK-INS TODAY** on the phone for individual rewards. Previews use the same calculation as payouts and grant no credit.
+- **Levels** — Every 100 XP grants a level and one perk point. Choose a permanent perk on the phone under **STAT → STATUS → CHARACTER PERKS**. Scout adds 5 quest XP and Saver adds 3 Caps per habit check-in from level 2. Scholar adds 5 focus XP from level 3. Each costs one point.
 - **Daily objectives** — Complete a quest and check in a habit on the same local day to add 5 XP to each subsequent focus completion that day. A focus session normally pays 15 XP and 15 Caps. The daily boost stacks with Scholar.
 - **Habits** — DATA → PERKS tracks daily habits separately from character perks. A check-in pays 5 XP and 5 Caps, plus 2 XP starting on day three of a streak.
 - **Undo** — Reopening a quest or undoing a check-in reverses the original payout. Progression bonuses pause if the level or point budget drops below the requirement. Earlier choices retain priority. Deleting or automatically removing completed items keeps their rewards.

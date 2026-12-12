@@ -75,7 +75,7 @@ function record(s: Player, kind: Activity, credit: Credit, sign: 1 | -1) {
   s.caps = Math.max(0, s.caps + sign * credit.caps)
 }
 
-export function earn(s: Player, kind: Activity, base = 0, streak = 0): Credit {
+export function payout(s: Player, kind: Activity, base = 0, streak = 0): Credit {
   const active = (id: string) => catalog.some(p => p.id === id && perkStatus(s, p) === 'ACTIVE')
   const credit = { day: dayKey(), xp: base, caps: base }
   if (kind === 'quests' && active('scout')) credit.xp += 5
@@ -86,8 +86,13 @@ export function earn(s: Player, kind: Activity, base = 0, streak = 0): Credit {
   if (kind === 'habits') {
     if (active('saver')) credit.caps += 3
     if (streak >= 3) credit.xp += 2
-    s.progress.bestStreak = Math.max(s.progress.bestStreak, streak)
   }
+  return credit
+}
+
+export function earn(s: Player, kind: Activity, base = 0, streak = 0): Credit {
+  const credit = payout(s, kind, base, streak)
+  if (kind === 'habits') s.progress.bestStreak = Math.max(s.progress.bestStreak, streak)
   record(s, kind, credit, 1)
   return credit
 }

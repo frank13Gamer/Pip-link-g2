@@ -17,7 +17,7 @@ import {
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk'
 import { catalog, dailyActive, dayKey, earn, emptyMetrics, levelOf, milestones, newProgress,
-  perkStatus, points, recent, undo, unlock, type Credit, type Progress } from './progression'
+  perkStatus, payout, points, recent, undo, unlock, type Credit, type Progress } from './progression'
 import { version } from '../app.json'
 import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip } from './hudHeader'
 import { listenOffline } from './offlineSpeech'
@@ -1151,6 +1151,9 @@ function systemOptions() {
 
 function characterPages() {
   const p = S.progress, today = p.days[dayKey()] ?? emptyMetrics(), week = recent(p)
+  const focus = payout(S, 'focus', 15)
+  const ready = S.perks.filter(h => !perkDoneToday(h) && perkStreak(h) >= 2).length
+  const effects = catalog.filter(c => perkStatus(S, c) === 'ACTIVE')
   return [
     ['CONDITION   GAME STATUS', `QUEST TODAY  ${today.quests ? 'DONE' : 'OPEN'}`,
       `HABIT TODAY  ${today.habits ? 'DONE' : 'OPEN'}`,
@@ -1160,6 +1163,10 @@ function characterPages() {
     ['MILESTONES', ...milestones(p).map(([name, n, goal]) => `${n >= goal ? '★' : '○'} ${name}  ${n}/${goal}`)],
     ['STATS   TOTAL / LAST 7 DAYS', `XP  ${S.xp} / ${week.xp}`, `CAPS  ${S.caps} / ${week.caps}`,
       `QUESTS  ${p.total.quests} / ${week.quests}`, `TASKS  ${p.total.tasks} / ${week.tasks}`, `HABITS  ${p.total.habits} / ${week.habits}`],
+    ['ACTIVE EFFECTS   GAME STATUS',
+      ...catalog.map(c => effects.includes(c) ? c.name + '  ' + c.effect : c.name + '  ' + perkStatus(S, c)),
+      `FOCUS NOW  ${focus.xp} XP / ${focus.caps} CAPS`,
+      `STREAK +2 XP  ${ready} READY TODAY`],
   ]
 }
 let characterPage = 0
@@ -2119,6 +2126,12 @@ function renderCharacter() {
   const p = S.progress, week = recent(p)
   const pages = characterPages()
   $('condition').textContent = pages[0].slice(1).join('\n')
+  $('effects').textContent = pages[4].slice(1).join('\n')
+  setKids('habitRewards', ...S.perks.filter(h => !perkDoneToday(h)).map(h => {
+    const streak = perkStreak(h) + 1
+    const reward = payout(S, 'habits', 5, streak)
+    return row(`${h.name} · Day ${streak} · ${reward.xp} XP / ${reward.caps} Caps`, false)
+  }))
   $('points').textContent = `Level ${level()} · ${points(S)} available points · 1 point per unlock`
   setKids('catalog', ...catalog.map(c => {
     const status = perkStatus(S, c)

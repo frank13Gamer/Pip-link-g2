@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { catalog, dailyActive, earn, newProgress, perkStatus, points, recent, undo, unlock } from '../src/progression.ts'
+import { catalog, dailyActive, earn, newProgress, payout, perkStatus, points, recent, undo, unlock } from '../src/progression.ts'
 
 const player = () => ({ xp: 0, caps: 0, progress: newProgress() })
 
@@ -49,4 +49,19 @@ test('perks enforce level, points, purchase order and original payouts across re
   restored.xp = 200
   assert.equal(perkStatus(restored, saver), 'ACTIVE')
   assert.equal(perkStatus(restored, scholar), 'PAUSED')
+})
+
+test('condition previews stack active effects without granting credit', () => {
+  const s = player()
+  s.xp = 300
+  catalog.forEach(c => unlock(s, c))
+  earn(s, 'quests', 25)
+  const habit = earn(s, 'habits', 5, 2)
+  const before = structuredClone(s)
+  assert.equal(payout(s, 'focus', 15).xp, 25)
+  assert.equal(payout(s, 'habits', 5, 3).xp, 7)
+  assert.equal(payout(s, 'habits', 5, 3).caps, 8)
+  assert.deepEqual(s, before)
+  undo(s, 'habits', habit)
+  assert.equal(payout(s, 'focus', 15).xp, 20)
 })

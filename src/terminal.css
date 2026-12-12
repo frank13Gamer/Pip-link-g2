@@ -91,7 +91,7 @@ li.quest > .t { font-weight:bold; color:var(--lit) }
 .sub-tasks .row { margin-bottom:0 }
 .val { width:2ch; text-align:center }
 #metrics .t { white-space:pre-wrap }
-#condition { white-space:pre-line }
+#condition, #effects { white-space:pre-line }
 #wpList .t, #catalog .t { flex-basis:140px }
 footer { border-top:2px solid var(--rule); justify-content:space-between; padding:10px 0 max(env(safe-area-inset-bottom),12px); gap:10px }
 #voiceShortcut { white-space:nowrap }

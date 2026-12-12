@@ -51,6 +51,8 @@ def run(browser, url):
     command("Complete walk")
     select("#tabs", "STAT")
     expect(page.locator("#condition")).to_contain_text("FOCUS +5")
+    expect(page.locator("#effects")).to_contain_text("FOCUS NOW  20 XP / 15 CAPS")
+    expect(page.locator("#habitRewards li")).to_have_count(0)
     expect(page.locator("#caps")).to_have_text("30 CAPS")
     select("#tabs", "INV")
     select("#sections", "LISTS")
