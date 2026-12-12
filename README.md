@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.10.0 G2 test build](pipboy-task-io.ehpk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.10.1 G2 test build](pipboy-task-io.ehpk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -38,14 +38,18 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 
 ## Character progression
 
-Swipe on the STAT home screen for condition, character perks, milestones, statistics and active effects. Press to return home. These are fictional game effects. HP and RAD indicate battery charge. Nothing here measures health.
+Swipe on the STAT home screen for condition, character perks, milestones, statistics, active effects and progress. Press to return home. These are fictional game effects. HP and RAD indicate battery charge. Nothing here measures health.
+
+![Daily objectives and streaks alongside a helmeted field scout](docs/images/condition.png)
+
+*CONDITION in the 0.10.1 browser editor. The scout is decorative. The glasses use a separate monochrome layout.*
 
 - **Active effects** — Check the focus payout if you were to finish now. The total includes Scholar and the daily boost while active. READY TODAY counts unchecked habits eligible for a streak bonus. Expand **REMAINING CHECK-INS TODAY** on the phone for individual rewards. Previews use the same calculation as payouts and grant no credit.
 - **Levels** — Every 100 XP grants a level and one perk point. Choose a permanent perk on the phone under **STAT → STATUS → CHARACTER PERKS**. Scout adds 5 quest XP and Saver adds 3 Caps per habit check-in from level 2. Scholar adds 5 focus XP from level 3. Each costs one point.
 - **Daily objectives** — Complete a quest and check in a habit on the same local day to add 5 XP to each subsequent focus completion that day. A focus session normally pays 15 XP and 15 Caps. The daily boost stacks with Scholar.
 - **Habits** — DATA → PERKS tracks daily habits separately from character perks. A check-in pays 5 XP and 5 Caps, plus 2 XP starting on day three of a streak.
 - **Undo** — Reopening a quest or undoing a check-in reverses the original payout. Progression bonuses pause if the level or point budget drops below the requirement. Earlier choices retain priority. Deleting or automatically removing completed items keeps their rewards.
-- **Records** — Milestones track completed quests and tasks, saved markers, best streak and focus sessions. Completion milestones reflect undo. Best streak records the highest streak reached. Statistics show totals and the last seven local calendar days. Existing XP and Caps carry over. New activity counts start on upgrade because older saves lack a full history.
+- **Records** — Milestones track completed quests and tasks, saved markers, best streak and focus sessions. Completion milestones reflect undo. Best streak records the highest streak reached. Statistics show totals and the last seven local calendar days. LEVEL / GAIN shows your current level and how many 100 XP thresholds the retained XP for those seven days accounts for. Undo removes the original credit. This figure can change as rewards leave the window. Existing XP and Caps carry over. New activity counts start on upgrade because older saves lack a full history.
 
 Quest progress, settings, tracked markers, timers and focus countdowns use the Even app’s local save. Running countdowns catch up when the app reopens. The stopwatch and its laps are session-only. If SYSTEM shows a save failure, retry before closing. A load failure blocks writes to protect the previous save.
 

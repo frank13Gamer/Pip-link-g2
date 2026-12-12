@@ -41,6 +41,10 @@ export function recent(p: Progress) {
 
 type Player = { xp: number; caps: number; progress: Progress }
 export const levelOf = (s: Player) => 1 + Math.floor(s.xp / 100)
+// Net levels attributable to the retained seven-day credits, including undo.
+export function recentLevels(s: Player, week: Metrics) {
+  return levelOf(s) - Math.floor(Math.max(0, s.xp - week.xp) / 100) - 1
+}
 export const points = (s: Player) => Math.max(0, levelOf(s) - 1 - s.progress.perks.length)
 
 export function perkStatus(s: Player, perk: typeof catalog[number]) {

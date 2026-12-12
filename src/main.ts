@@ -17,12 +17,12 @@ import {
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk'
 import { catalog, dailyActive, dayKey, earn, emptyMetrics, levelOf, milestones, newProgress,
-  perkStatus, payout, points, recent, undo, unlock, type Credit, type Progress } from './progression'
+  perkStatus, payout, points, recent, recentLevels, undo, unlock, type Credit, type Progress } from './progression'
 import { version } from '../app.json'
 import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip } from './hudHeader'
 import { listenOffline } from './offlineSpeech'
 import { setupTerminal } from './terminal'
-import { drawIcon, drawSky, type Icon, type Sky } from './icons'
+import { drawIcon, drawScout, drawSky, type Icon, type Sky } from './icons'
 import { BOOT_FRAMES } from './bootFrames'
 import { getTextWidth } from '@evenrealities/pretext'
 import { parseCommand, matches, toBytes, rms16, wav16, transcribe, VOICE_PRESETS, type VoiceCmd, type TabName } from './voice'
@@ -1155,7 +1155,7 @@ function characterPages() {
   const ready = S.perks.filter(h => !perkDoneToday(h) && perkStreak(h) >= 2).length
   const effects = catalog.filter(c => perkStatus(S, c) === 'ACTIVE')
   return [
-    ['CONDITION   GAME STATUS', `QUEST TODAY  ${today.quests ? 'DONE' : 'OPEN'}`,
+    ['CONDITION', `QUEST TODAY  ${today.quests ? 'DONE' : 'OPEN'}`,
       `HABIT TODAY  ${today.habits ? 'DONE' : 'OPEN'}`,
       dailyActive(p) ? 'FOCUS +5 XP UNTIL MIDNIGHT' : 'DO BOTH FOR +5 FOCUS XP',
       `BEST STREAK  ${p.bestStreak} DAYS`, '3+ DAYS  +2 XP PER CHECK-IN'],
@@ -1163,10 +1163,13 @@ function characterPages() {
     ['MILESTONES', ...milestones(p).map(([name, n, goal]) => `${n >= goal ? '★' : '○'} ${name}  ${n}/${goal}`)],
     ['STATS   TOTAL / LAST 7 DAYS', `XP  ${S.xp} / ${week.xp}`, `CAPS  ${S.caps} / ${week.caps}`,
       `QUESTS  ${p.total.quests} / ${week.quests}`, `TASKS  ${p.total.tasks} / ${week.tasks}`, `HABITS  ${p.total.habits} / ${week.habits}`],
-    ['ACTIVE EFFECTS   GAME STATUS',
+    ['ACTIVE EFFECTS',
       ...catalog.map(c => effects.includes(c) ? c.name + '  ' + c.effect : c.name + '  ' + perkStatus(S, c)),
       `FOCUS NOW  ${focus.xp} XP / ${focus.caps} CAPS`,
       `STREAK +2 XP  ${ready} READY TODAY`],
+    ['PROGRESS   TOTAL / LAST 7 DAYS', `LEVEL / GAIN  ${level()} / +${recentLevels(S, week)}`,
+      `UNLOCKS  ${p.total.unlocks} / ${week.unlocks}`, `FOCUS  ${p.total.focus} / ${week.focus}`,
+      `MARKERS  ${p.total.markers} / ${week.markers}`],
   ]
 }
 let characterPage = 0
@@ -1583,9 +1586,10 @@ function overlayText(): string {
 /* ───────────────────────── glasses rendering ───────────────────────── */
 
 const C = { hdr: 1, clk: 2, body: 3, foot: 4, ovl: 5, cmp: 6 } as const
-const IMG = { wx: 7, cloth: 8, boot: 9 } as const
-// image containers sit in the right-hand column of the body and only show anything on INV > APPAREL
+const IMG = { wx: 7, cloth: 8, boot: 9, scout: 10 } as const
+// Reserve the right column for the active image only.
 const IMG_BOX = { wx: { x: 478, y: 40, w: 94, h: 66, name: 'wximg' }, cloth: { x: 478, y: 108, w: 94, h: 108, name: 'clothimg' },
+  scout: { x: 430, y: 54, w: 120, h: 144, name: 'scout' },
   boot: { x: 8, y: 40, w: 164, h: 144, name: 'bootimg' } } as const
 const NAME = { 1: 'hdr', 2: 'clk', 3: 'body', 4: 'foot', 5: 'ovl', 6: 'cmp' } as const
 type CId = 1 | 2 | 3 | 4 | 5 | 6
@@ -1613,18 +1617,23 @@ const hiddenObjects = () => [
 const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'VOICE', 'SYSTEM'] as const
 const menuObj = () => new MenuContainerProperty({ menuItems: MENU_ITEMS.map((n, i) => new MenuItemProperty({ itemName: n, itemID: i + 1 })) })
 
-const imageObjectsFor = (l: Layout) => (l === 'boot' ? [bootImage()] : l === 'wx' ? [wxImage()] : l === 'cloth' ? [clothImage()] : [])
+const imageObjectsFor = (l: Layout) => (l === 'scout' ? [scoutImage()] : l === 'boot' ? [bootImage()] : l === 'wx' ? [wxImage()] : l === 'cloth' ? [clothImage()] : [])
+const scoutImage = () => {
+  const { x, y, w, h, name } = IMG_BOX.scout
+  return new ImageContainerProperty({ xPosition: x, yPosition: y, width: w, height: h, containerID: IMG.scout, containerName: name })
+}
 const wxImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.wx.x, yPosition: IMG_BOX.wx.y, width: IMG_BOX.wx.w, height: IMG_BOX.wx.h, containerID: IMG.wx, containerName: IMG_BOX.wx.name })
 const clothImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.cloth.x, yPosition: IMG_BOX.cloth.y, width: IMG_BOX.cloth.w, height: IMG_BOX.cloth.h, containerID: IMG.cloth, containerName: IMG_BOX.cloth.name })
 const bootImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.boot.x, yPosition: IMG_BOX.boot.y, width: IMG_BOX.boot.w, height: IMG_BOX.boot.h, containerID: IMG.boot, containerName: IMG_BOX.boot.name })
 
 /**
  * Which containers exist right now. A blank image container still hides the text underneath it, so picture containers are
- * only in the layout while they are used: the boot picture during boot, the weather pictures on INV > APPAREL.
+ * only in the layout while they are used: the boot picture during boot, the scout on CONDITION and weather pictures on INV > APPAREL.
  */
-type Layout = 'boot' | 'hud' | 'wx' | 'cloth' | 'hidden'
+type Layout = 'scout' | 'boot' | 'hud' | 'wx' | 'cloth' | 'hidden'
 const wantLayout = (): Layout =>
   hidden ? 'hidden' : booting && bootPic ? 'boot'
+  : !booting && tab === T.STAT && characterPage === 1 ? 'scout'
   : tab === T.INV && invSec === 1 ? (apPage === 0 ? 'wx' : apPage === 2 ? 'cloth' : 'hud') : 'hud'
 const hudContent = (): Record<number, string> => ({
   [C.hdr]: headerText(), [C.clk]: cornerText(), [C.body]: bodyText(), [C.cmp]: compassText(), [C.foot]: footerText(),
@@ -1658,6 +1667,7 @@ async function push() {
     // Cache the snapshot actually sent. Input can change while the bridge is busy.
     last = Object.fromEntries(text.map(t => [t.containerID, t.content ?? '']))
     for (const k of Object.keys(imgSent)) delete imgSent[Number(k)] // rebuilt image containers start empty
+    if (want === 'scout') await syncImages()
     return
   }
   const next = hidden ? { [C.ovl]: overlayText() } : hudContent()
@@ -1704,6 +1714,11 @@ function sendImage(id: number, name: string, bytes: Uint8Array): Promise<boolean
 }
 
 async function syncImages() {
+  if (laidOut === 'scout') {
+    const box = IMG_BOX.scout
+    await sendImage(IMG.scout, box.name, await pngBytes(box.w, box.h, drawScout))
+    return
+  }
   const want = desiredImages()
   const targets = laidOut === 'wx' ? [[IMG.wx, IMG_BOX.wx, want.wx]] as const : [[IMG.cloth, IMG_BOX.cloth, want.cloth]] as const
   for (const [id, box, key] of targets) {
@@ -2122,6 +2137,12 @@ function refreshClocks() {
   $('lapTimes').textContent = swLaps.map((t, i) => `LAP ${i + 1}  ${hms(t)}`).join(' · ')
 }
 
+const scout = $<HTMLCanvasElement>('scout').getContext('2d')
+if (scout) {
+  scout.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--lit').trim()
+  drawScout(scout)
+}
+
 function renderCharacter() {
   const p = S.progress, week = recent(p)
   const pages = characterPages()
@@ -2141,7 +2162,7 @@ function renderCharacter() {
   }))
   setKids('milestones', ...pages[2].slice(1).map(line => row(line, false)))
   const totals = { ...p.total, xp: S.xp, caps: S.caps }
-  setKids('metrics', ...(Object.keys(totals) as (keyof typeof totals)[]).map(k =>
+  setKids('metrics', row(pages[5][1], false), ...(Object.keys(totals) as (keyof typeof totals)[]).map(k =>
     row(`${k.toUpperCase()}   ${totals[k]} / ${week[k]}`, false)))
 }
 

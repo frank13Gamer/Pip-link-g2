@@ -91,6 +91,8 @@ li.quest > .t { font-weight:bold; color:var(--lit) }
 .sub-tasks .row { margin-bottom:0 }
 .val { width:2ch; text-align:center }
 #metrics .t { white-space:pre-wrap }
+.conditionPanel { display:grid; grid-template-columns:minmax(0,1fr) clamp(76px,24vw,120px); align-items:center; gap:8px }
+#scout { width:100%; height:auto }
 #condition, #effects { white-space:pre-line }
 #wpList .t, #catalog .t { flex-basis:140px }
 footer { border-top:2px solid var(--rule); justify-content:space-between; padding:10px 0 max(env(safe-area-inset-bottom),12px); gap:10px }

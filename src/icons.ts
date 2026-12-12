@@ -119,3 +119,35 @@ export function drawSky(c: Ctx, sky: Sky, x: number, y: number, w: number, h: nu
       break
   }
 }
+
+/** Original field scout, shared by the phone and the monochrome CONDITION panel. */
+export function drawScout(c: Ctx) {
+  c.save()
+  c.scale(c.canvas.width / 120, c.canvas.height / 144)
+  c.strokeStyle = c.fillStyle
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
+  const line = (data: string, width = 2.5) => {
+    c.lineWidth = width
+    c.stroke(new Path2D(data))
+  }
+  // Registration marks, grade ticks and the ground line.
+  line('M6 20V8H18 M102 8H114V20 M6 124V136H18 M102 136H114V124 M26 136H94', 2)
+  for (let y = 32; y <= 112; y += 10) {
+    const w = y % 20 === 12 ? 6 : 3
+    c.fillRect(6, y, w, 2)
+    c.fillRect(114-w, y, w, 2)
+  }
+  // Bubble helmet, headset and a curved visor with two bright eyes.
+  line('M38 30C38 2 82 2 82 30V39Q78 52 60 52Q42 52 38 39Z M38 27H33V39H38 M82 27H87V39H82')
+  line('M45 42Q36 22 60 23Q84 22 75 42Q60 49 45 42Z M49 19Q53 15 60 15 M57 39Q60 42 64 38', 2)
+  for (const x of [53, 67]) c.fillRect(x-1.5, 29, 3, 6)
+  // Utility suit and outstretched arms.
+  line('M48 50L35 55L21 77L29 83L43 68L45 88H75L77 68L91 83L99 77L85 55L72 50')
+  line('M22 78Q12 92 25 91L29 83 M98 78Q108 92 95 91L91 83 M25 71L34 77 M86 77L95 71')
+  line('M46 52L60 64L74 52 M60 64V80 M45 80H75 M55 80V88 M65 80V88 M66 66H72V71H66Z', 2)
+  // Reinforced knees and boots.
+  line('M45 88L38 119L48 122L60 97L72 122L82 119L75 88 M39 119L30 126V131H48V122 M81 119L90 126V131H72V122')
+  line('M42 103L53 106 M41 109L51 112 M78 103L67 106 M79 109L69 112', 2)
+  c.restore()
+}

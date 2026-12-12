@@ -29,8 +29,10 @@
   <main>
     <section data-tab="STAT" data-label="STATUS" hidden>
       <h2>CONDITION</h2>
-      <div class="sub">Game status only. These are fictional bonuses, not health measurements.</div>
-      <div id="condition"></div>
+      <div class="conditionPanel">
+        <div id="condition"></div>
+        <canvas id="scout" width="120" height="144" aria-hidden="true"></canvas>
+      </div>
       <h2>ACTIVE EFFECTS</h2>
       <div id="effects"></div>
       <details><summary>REMAINING CHECK-INS TODAY</summary>

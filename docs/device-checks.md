@@ -1,4 +1,4 @@
-# G2 test sheet · Pip-Link 0.10.0
+# G2 test sheet · Pip-Link 0.10.1
 
 **Status** — Test build awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
 
@@ -6,7 +6,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 1 · Startup and controls
 
-- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.10.0. Repeat with a press during boot.
+- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.10.1. Repeat with a press during boot.
 - [ ] Try swipes, press, double press and long press from the temple and ring if available. While hidden, swipes and single presses should do nothing. Double press should restore the same tab.
 - [ ] Check long quest names, dates, media titles, menus and the overlay for clipping. Note delays or dropped inputs, especially during quick tab switches.
 - [ ] Cycle all six tabs. Confirm every label stays visible without scrolling, the selection moves and the right-hand date and clock fit.
@@ -24,6 +24,9 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 - [ ] Start a focus timer and close the app. Reopen after expiry. Confirm one reward and no duplicate after a second restart. Background alerts are not guaranteed.
 
 ## 3 · Progression
+
+- [ ] Swipe from STAT to CONDITION. Confirm the scout appears beside all five lines with no overlap. Navigate away, hide and restore, then return. Check for leftover images or missing text.
+- [ ] Compare PROGRESS with the phone statistics before and after crossing a level threshold, undo and restart. Check level gain, unlocks, focus completions and saved markers.
 
 - [ ] Compare STAT → ACTIVE EFFECTS on the glasses and phone. Check the focus preview before and after both daily goals, then undo one. Compare projected rewards with an actual check-in on day three.
 - [ ] Swipe through the STAT pages. Verify check-ins on consecutive days, the third-day bonus, undo, and daily progress across local midnight.
@@ -44,12 +47,12 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ### Local build record
 
-Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. TorchBridge compiled against Android SDK 34 and its test signature verified. Hardware and live services remain unchecked.
+Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. Eight Node tests passed, including level gain and undo. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. TorchBridge compiled against Android SDK 34 and its test signature verified. Hardware and live services remain unchecked.
 
 SHA-256
 
 ```text
-07e93faa2de70b7812184d5114f440276225c1c4e59000627c321f193be99abb  pipboy-task-io.ehpk
+c4879ccce3f7e10d5dbae84fd0ad7700f1db67a296f1ed095b70ed934b6de761  pipboy-task-io.ehpk
 a68094a35a95443e46f63a489285839aa08b8d1325dab6d1dc9bf225b1508573  android-torchbridge/TorchBridge-v2.1-test.apk
 ```
 
