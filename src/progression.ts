@@ -1,0 +1,109 @@
+// The save keeps cumulative counts plus seven local calendar days of net activity.
+// Keep the original payout on reversible actions so new bonuses never inflate refunds.
+export type Metrics = ReturnType<typeof emptyMetrics>
+export type Activity = Exclude<keyof Metrics, 'xp' | 'caps'>
+export type Credit = { day: string; xp: number; caps: number }
+export type Progress = {
+  total: Metrics
+  days: Record<string, Metrics>
+  perks: string[]
+  bestStreak: number
+}
+export const catalog = [
+  { id: 'scout', name: 'Scout', category: 'Quests', level: 2, effect: '+5 XP per quest' },
+  { id: 'saver', name: 'Saver', category: 'Habits', level: 2, effect: '+3 Caps per check-in' },
+  { id: 'scholar', name: 'Scholar', category: 'Focus', level: 3, effect: '+5 XP per session' },
+] as const
+
+export function emptyMetrics() {
+  return { xp: 0, caps: 0, quests: 0, tasks: 0, habits: 0, markers: 0, focus: 0, unlocks: 0 }
+}
+export function newProgress(): Progress {
+  return { total: emptyMetrics(), days: {}, perks: [], bestStreak: 0 }
+}
+export function dayKey(d = new Date()) {
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+}
+function weekStart() {
+  const d = new Date()
+  d.setDate(d.getDate() - 6)
+  return dayKey(d)
+}
+export function recent(p: Progress) {
+  const sum = emptyMetrics()
+  const from = weekStart(), today = dayKey()
+  for (const [day, row] of Object.entries(p.days)) {
+    if (day < from || day > today) continue
+    for (const k of Object.keys(sum) as (keyof Metrics)[]) sum[k] += row[k]
+  }
+  return sum
+}
+
+type Player = { xp: number; caps: number; progress: Progress }
+export const levelOf = (s: Player) => 1 + Math.floor(s.xp / 100)
+export const points = (s: Player) => Math.max(0, levelOf(s) - 1 - s.progress.perks.length)
+
+export function perkStatus(s: Player, perk: typeof catalog[number]) {
+  const slot = s.progress.perks.indexOf(perk.id)
+  if (slot >= 0) return slot < levelOf(s) - 1 && levelOf(s) >= perk.level ? 'ACTIVE' : 'PAUSED'
+  return levelOf(s) < perk.level ? 'LOCKED' : points(s) ? 'UNLOCK' : 'NO POINTS'
+}
+
+export function unlock(s: Player, perk: typeof catalog[number]) {
+  if (perkStatus(s, perk) !== 'UNLOCK') return
+  s.progress.perks.push(perk.id)
+  earn(s, 'unlocks')
+}
+
+export function dailyActive(p: Progress) {
+  const today = p.days[dayKey()]
+  return !!today && today.habits > 0 && today.quests > 0
+}
+
+function record(s: Player, kind: Activity, credit: Credit, sign: 1 | -1) {
+  const p = s.progress
+  const from = weekStart()
+  for (const day in p.days) if (day < from) delete p.days[day]
+  const rows = [p.total]
+  if (credit.day >= from) rows.push(p.days[credit.day] ??= emptyMetrics())
+  for (const row of rows) {
+    row[kind] += sign
+    row.xp += credit.xp * sign
+    row.caps += credit.caps * sign
+  }
+  s.xp = Math.max(0, s.xp + sign * credit.xp)
+  s.caps = Math.max(0, s.caps + sign * credit.caps)
+}
+
+export function earn(s: Player, kind: Activity, base = 0, streak = 0): Credit {
+  const active = (id: string) => catalog.some(p => p.id === id && perkStatus(s, p) === 'ACTIVE')
+  const credit = { day: dayKey(), xp: base, caps: base }
+  if (kind === 'quests' && active('scout')) credit.xp += 5
+  if (kind === 'focus') {
+    if (active('scholar')) credit.xp += 5
+    if (dailyActive(s.progress)) credit.xp += 5
+  }
+  if (kind === 'habits') {
+    if (active('saver')) credit.caps += 3
+    if (streak >= 3) credit.xp += 2
+    s.progress.bestStreak = Math.max(s.progress.bestStreak, streak)
+  }
+  record(s, kind, credit, 1)
+  return credit
+}
+export function undo(s: Player, kind: Activity, credit: Credit | undefined, legacy = 0) {
+  if (credit) record(s, kind, credit, -1)
+  else {
+    // Completions from older saves predate the activity counters.
+    s.xp = Math.max(0, s.xp - legacy)
+    s.caps = Math.max(0, s.caps - legacy)
+  }
+}
+
+export function milestones(p: Progress): [string, number, number][] {
+  return [
+    ['Quest runner', p.total.quests, 5], ['Step by step', p.total.tasks, 10],
+    ['Explorer', p.total.markers, 3], ['On a roll', p.bestStreak, 3],
+    ['Deep focus', p.total.focus, 1],
+  ]
+}

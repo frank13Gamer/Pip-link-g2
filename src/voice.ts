@@ -1,6 +1,6 @@
 /** Voice control: command grammar (pure, testable), PCM helpers and a speech-to-text client. */
 
-export type TabName = 'STAT' | 'INV' | 'DATA' | 'MAP' | 'RADIO'
+export type TabName = 'STAT' | 'INV' | 'DATA' | 'MAP' | 'RADIO' | 'SYSTEM'
 export type Timer = 'timer' | 'focus' | 'stopwatch'
 export type VoiceCmd =
   | { kind: 'tab'; tab: TabName }
@@ -18,7 +18,7 @@ export type VoiceCmd =
   | { kind: 'torch'; on: boolean }
 
 const TABS: Record<string, TabName> = {
-  stat: 'STAT', stats: 'STAT', status: 'STAT', inventory: 'INV', inv: 'INV', data: 'DATA', map: 'MAP', radio: 'RADIO',
+  stat: 'STAT', stats: 'STAT', status: 'STAT', inventory: 'INV', inv: 'INV', data: 'DATA', map: 'MAP', radio: 'RADIO', system: 'SYSTEM',
 }
 const WORDNUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
   fifteen: 15, twenty: 20, thirty: 30, forty: 40, fortyfive: 45, sixty: 60 }
@@ -34,7 +34,7 @@ export function parseCommand(raw: string): VoiceCmd | null {
   if (!t) return null
   let m: RegExpMatchArray | null
 
-  if ((m = t.match(/^(?:go to |open |show |switch to |take me to )?(?:the )?(stat|stats|status|inventory|inv|data|map|radio)(?: tab| screen| page)?$/)))
+  if ((m = t.match(/^(?:go to |open |show |switch to |take me to )?(?:the )?(stat|stats|status|inventory|inv|data|map|radio|system)(?: tab| screen| page)?$/)))
     return { kind: 'tab', tab: TABS[m[1]] }
   if (/^(next|forward) tab$/.test(t)) return { kind: 'tabstep', delta: 1 }
   if (/^(previous|last|back) tab$/.test(t)) return { kind: 'tabstep', delta: -1 }

@@ -2,13 +2,13 @@
   "package_id": "com.frankie.pipboytaskio",
   "edition": "202601",
   "name": "Pip-Boy TASK.IO",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "location",
-      "desc": "Shows your position, heading and distance to saved map markers on the MAP tab."
+      "desc": "Supports MAP, the optional compass and local weather. Rounded coordinates go to Open-Meteo when you request apparel weather."
     },
     {
       "name": "network",

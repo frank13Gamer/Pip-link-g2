@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { catalog, dailyActive, earn, newProgress, perkStatus, points, recent, undo, unlock } from '../src/progression.ts'
+
+const player = () => ({ xp: 0, caps: 0, progress: newProgress() })
+
+test('daily bonus uses today and the seven-day window excludes older records', () => {
+  const s = player()
+  earn(s, 'quests', 10)
+  earn(s, 'habits', 5, 3)
+  assert.equal(dailyActive(s.progress), true)
+  assert.equal(earn(s, 'focus', 15).xp, 20)
+  assert.equal(recent(s.progress).xp, 37)
+  const [today] = Object.keys(s.progress.days)
+  s.progress.days['2000-01-01'] = s.progress.days[today]
+  delete s.progress.days[today]
+  assert.equal(dailyActive(s.progress), false)
+  assert.equal(recent(s.progress).xp, 0)
+  assert.equal(earn(s, 'focus', 15).xp, 15)
+  assert.equal(Object.keys(s.progress.days).length, 1)
+})
+
+test('perks enforce level, points, purchase order and original payouts across reload', () => {
+  const s = player()
+  const [scout, saver, scholar] = catalog
+  s.xp = 90
+  const quest = earn(s, 'quests', 10)
+  unlock(s, scholar)
+  assert.equal(points(s), 1)
+  unlock(s, scout)
+  unlock(s, scout)
+  unlock(s, saver)
+  assert.equal(s.progress.total.unlocks, 1)
+  undo(s, 'quests', quest)
+  assert.equal(s.xp, 90)
+  assert.equal(perkStatus(s, scout), 'PAUSED')
+  earn(s, 'quests', 10)
+  const boosted = earn(s, 'quests', 25)
+  const restored = JSON.parse(JSON.stringify(s))
+  assert.equal(restored.xp, 130)
+  undo(restored, 'quests', boosted)
+  assert.equal(restored.xp, 100)
+  assert.equal(restored.caps, 10)
+  restored.xp = 300
+  unlock(restored, saver)
+  unlock(restored, scholar)
+  assert.equal(earn(restored, 'habits', 5).caps, 8)
+  assert.equal(earn(restored, 'focus', 15).xp, 25)
+  restored.xp = 200
+  assert.equal(perkStatus(restored, saver), 'ACTIVE')
+  assert.equal(perkStatus(restored, scholar), 'PAUSED')
+})
