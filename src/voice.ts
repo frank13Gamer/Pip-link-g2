@@ -130,10 +130,21 @@ export async function transcribe(base: string, key: string, model: string, wav: 
   fd.append('model', model)
   fd.append('language', 'en')
   fd.append('response_format', 'json')
-  const r = await fetch(`${base.replace(/\/$/, '')}/audio/transcriptions`, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: fd })
-  if (!r.ok) throw new Error(`HTTP ${r.status}`)
-  const j = await r.json() as { text?: string }
-  return (j.text ?? '').trim()
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 20000)
+  try {
+    const r = await fetch(`${base.replace(/\/$/, '')}/audio/transcriptions`, {
+      method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: fd, signal: controller.signal,
+    })
+    if (r.status === 401) throw new Error('Check provider and API key')
+    if (r.status === 429) throw new Error('Check quota or try later')
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    const j = await r.json() as { text?: string }
+    return (j.text ?? '').trim()
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('Transcription timed out')
+    throw error
+  } finally { clearTimeout(timeout) }
 }
 
 export const VOICE_PRESETS: Record<string, { base: string; model: string }> = {

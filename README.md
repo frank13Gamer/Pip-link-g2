@@ -37,10 +37,37 @@ On the phone, enter a title under **DATA: QUESTS**, optionally set a due time, a
 | **MAP** | Save a marker and check the direction and distance back to it. |
 | **RADIO** | Control playback, tracks and volume in the active Android media player through Glance Companion. |
 
-## Run from source
+## Voice commands
 
-> [!IMPORTANT]
-> **Known startup issue** — The build succeeds, but the first display render can fail with `Cannot access 'voiceMsg' before initialization`. In [src/main.ts](src/main.ts), move the declarations of `voiceMsg`, `voiceUntil` and `voiceLog` above `const footerText` before testing locally. The previews here use that workaround and a simulated Even App bridge.
+Start with **VOICE CONTROL** on the phone. Type “add a quest finish the report” and tap **RUN**. Check **DATA → QUESTS** for **Finish the report**. This tests the command parser without microphone access or an API key.
+
+### Use the glasses or phone microphone
+
+1. Choose OpenAI or Groq, select **Glasses mic** or **Phone mic**, enter a key from that provider, and tap **SAVE**. The source applies to both ways of starting a recording.
+2. On the glasses, tap and then long press to open the menu and choose **VOICE**. Or tap **LISTEN NOW** on the phone. Allow microphone access when prompted.
+3. Wait for **LISTENING**, then say one command. Recording ends after about a second of quiet or nine seconds total. Check the glasses footer or phone for the result.
+
+| Say | What to check |
+| --- | --- |
+| “Complete finish the report” | The quest leaves the glasses and appears completed on the phone. |
+| “Complete stretch” | The sample Stretch habit gets a check-in under PERKS. |
+| “Start a timer for ten minutes” | The timer starts and the footer confirms the duration. |
+| “Log water” | The Water counter increases under INV → AID. |
+
+For a device check, try a command from the glasses menu, then switch to **Phone mic**, save, and try another with **LISTEN NOW**. Verify the change in the relevant tab after each command.
+
+**Without a provider key**, try **PHONE SPEECH (NO KEY)** if the Even WebView supports speech recognition. Otherwise, use keyboard dictation in the command field and tap **RUN**. These options use the phone’s recognition service, which may process speech online.
+
+**Privacy** — The app stores your API key alongside app data in Even bridge storage. It sends recorded WAV audio and the key to the selected provider for transcription, which may incur charges. Saving a different provider clears the old key. Enter the new provider’s key before listening again.
+
+### Troubleshooting
+
+- **Microphone unavailable or no mic audio** — Check Even app permissions, confirm the selected source, and tap **SAVE**. For the glasses, wait for the display to finish starting up and check the connection.
+- **No speech heard** — Speak after **LISTENING**. If phone audio sounds incorrect, check the sample rate with your host. Glasses audio always uses 16 kHz mono PCM.
+- **Check provider and API key** — Confirm the saved key belongs to the selected provider. Check quota or retry later if the provider rate-limits requests.
+- **Transcription timed out** — Check network access and try again. Requests time out after 20 seconds.
+
+## Run from source
 
 Use Node.js 22.13+ on the 22.x line or Node.js 24, npm, and the [EvenHub CLI](https://www.npmjs.com/package/@evenrealities/evenhub-cli). For device testing, pair your G2 with the Even app and connect the phone and computer to the same Wi-Fi network.
 
@@ -67,9 +94,21 @@ Scan the code in the Even app’s developer tools. An ordinary browser can load 
 | `npm run build` | Runs the TypeScript checker and builds the web app into `dist/`. |
 | `npm run pack` | Rebuilds the app and packages `dist/` with [app.json](app.json) for SDK 0.0.16. Writes `pipboy-task-io.ehpk` in the project root. |
 
+### Test voice control locally
+
+The [browser smoke test](tests/voice.py) runs the production build with the bundled Even SDK. It simulates the native host and transcription responses, checks the uploaded audio and verifies command results. Use Python 3.10+ in a virtual environment.
+
+```sh
+npm run build
+python -m pip install "playwright>=1.48"
+python -m playwright install chromium
+python tests/voice.py
+```
+
+No API key is needed for this test. Use the device check above to verify physical microphones and live provider access.
+
 ## Optional features and privacy
 
-- **Voice commands** — In **VOICE CONTROL**, choose OpenAI or Groq, save your own API key and select a microphone. Choose **VOICE** in the glasses menu or tap **LISTEN NOW** on the phone. Try “add quest finish the report” or “start a timer for 10 minutes.” The app saves the key in local bridge storage alongside your app data and sends recorded audio to the selected provider for transcription.
 - **Location and weather** — MAP and the compass use phone location. Turn off the compass under **DISPLAY** to avoid keeping GPS active outside MAP while the display is visible. The apparel forecast sends coordinates rounded to about 1 km to Open-Meteo.
 - **Calendar** — Add events manually or import an `.ics` file on the phone. Imports are snapshots. Export and import again to refresh them.
 - **Android media** — Give Glance Companion notification access and start its bridge on the same phone. RADIO connects to `ws://127.0.0.1:8080`.

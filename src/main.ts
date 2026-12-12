@@ -1376,6 +1376,17 @@ const cornerText = () => {
   const d = new Date()
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}  ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }
+let voiceMsg = ''
+let voiceUntil = 0
+let voiceLog = ''
+let voiceState: 'idle' | 'opening' | 'listening' | 'thinking' | 'web' = 'idle'
+let voiceBuf: Uint8Array[] = []
+const MIN_SPEECH_SECONDS = 0.06
+let loudSamples = 0
+let recordingRate = 16000
+let recordingLimit: number | undefined
+let quietLimit: number | undefined
+
 const footerText = () => {
   if (voiceMsg && Date.now() < voiceUntil) return fitPx(voiceMsg, 560)
   const base = editing ? '▲▼ CHANGE   ● DONE'
@@ -2011,11 +2022,15 @@ $('icsClear').onclick = () => say('icsMsg', `Removed ${clearImported()} imported
 $('voiceRun').onclick = () => { const i = $<HTMLInputElement>('voiceCmd'); runVoiceText(i.value); i.value = '' }
 $<HTMLInputElement>('voiceCmd').onkeydown = e => { if (e.key === 'Enter') $('voiceRun').click() }
 $('voiceSave').onclick = () => {
-  S.voice.preset = $<HTMLSelectElement>('voiceProv').value as 'openai' | 'groq'
+  if (voiceState !== 'idle') return
+  const preset = $<HTMLSelectElement>('voiceProv').value as 'openai' | 'groq'
+  // A saved key belongs to one provider. Never forward it when switching services.
+  if (preset !== S.voice.preset) S.voice.key = ''
+  S.voice.preset = preset
   S.voice.source = $<HTMLSelectElement>('voiceSrc').value as 'glasses' | 'phone'
   const k = $<HTMLInputElement>('voiceKey').value.trim(); if (k) S.voice.key = k
   const r = parseInt($<HTMLInputElement>('voiceRate').value, 10); S.voice.rate = Number.isFinite(r) && r >= 8000 && r <= 48000 ? r : 16000
-  $<HTMLInputElement>('voiceKey').value = ''; save(); say('voiceMsgPhone', 'Saved.'); renderPhone()
+  $<HTMLInputElement>('voiceKey').value = ''; save(); voiceSay('VOICE SETTINGS SAVED')
 }
 $('voiceTalk').onclick = () => { void startVoice() }
 $('voiceWeb').onclick = () => webSpeech()
@@ -2047,68 +2062,110 @@ $('rReconnect').onclick = () => { ws?.close(); ws = null; wsState = 'closed'; co
 //  1. glasses/phone mic -> OpenAI-compatible transcription (OpenAI or Groq, your own key from the phone page);
 //  2. the WebView's SpeechRecognition, if it has one (no key, phone mic only);
 //  3. a command typed or dictated into the phone page.
-let voiceMsg = ''
-let voiceUntil = 0
-let voiceLog = ''
-let voiceState: 'idle' | 'listening' | 'thinking' = 'idle'
-let voiceBuf: Uint8Array[] = []
-let voiceSpoke = false
-let voiceLoudAt = 0
-let voiceStart = 0
-let voiceNoise = 0
-let voiceSrc: 'glasses' | 'phone' = 'glasses'
-
 function voiceSay(m: string, ms = 4500) { voiceMsg = m; voiceUntil = Date.now() + ms; voiceLog = m; void render(); renderPhone() }
 
-async function startVoice(source: 'glasses' | 'phone' = S.voice.source) {
-  if (voiceState !== 'idle') return
-  if (!S.voice.key) { voiceSay('VOICE: ADD A SPEECH KEY ON THE PHONE PAGE', 6000); return }
-  voiceBuf = []; voiceSpoke = false; voiceLoudAt = 0; voiceNoise = 0; voiceStart = Date.now(); voiceSrc = source
-  let ok = false
-  try { ok = await bridge.audioControl(true, source === 'phone' ? AudioInputSource.Phone : AudioInputSource.Glasses) } catch { ok = false }
-  if (!ok) { voiceSay('MICROPHONE UNAVAILABLE'); return }
-  voiceState = 'listening'; voiceSay('LISTENING…', 12000)
+function setVoiceState(state: typeof voiceState) {
+  voiceState = state
+  for (const id of ['voiceSave', 'voiceTalk', 'voiceWeb']) {
+    $<HTMLButtonElement>(id).disabled = state !== 'idle'
+  }
 }
 
-function onAudio(a: { audioPcm?: unknown }) {
-  if (voiceState !== 'listening') return
-  if ((a as { speakerRole?: string }).speakerRole === 'other') return // the app's own classifier says this is someone else talking
-  const b = toBytes(a.audioPcm)
-  if (!b.length) return
-  voiceBuf.push(b)
-  const level = rms16(b), now = Date.now()
-  if (now - voiceStart < 300) voiceNoise = Math.max(voiceNoise, level) // first moments set the noise floor
-  else if (level > Math.max(400, voiceNoise * 2.5)) { voiceSpoke = true; voiceLoudAt = now }
-  const quiet = voiceSpoke && now - voiceLoudAt > 900
-  if (quiet || now - voiceStart > 9000 || (!voiceSpoke && now - voiceStart > 6000)) void finishVoice()
+// A missing native reply must not leave voice controls locked indefinitely.
+async function controlMic(open: boolean): Promise<boolean> {
+  const source = S.voice.source === 'phone' ? AudioInputSource.Phone : AudioInputSource.Glasses
+  let timeout: number | undefined
+  try {
+    return await Promise.race([
+      bridge.audioControl(open, source),
+      new Promise<boolean>(resolve => { timeout = window.setTimeout(() => resolve(false), 5000) }),
+    ])
+  } catch { return false }
+  finally { clearTimeout(timeout) }
+}
+
+async function startVoice() {
+  if (voiceState !== 'idle') return
+  if (!S.voice.key) { voiceSay('VOICE: ADD A SPEECH KEY ON THE PHONE PAGE', 6000); return }
+  setVoiceState('opening')
+  voiceSay('OPENING MICROPHONE…')
+  if (!await controlMic(true)) {
+    await controlMic(false)
+    setVoiceState('idle')
+    voiceSay('MICROPHONE UNAVAILABLE. CHECK PERMISSIONS.')
+    return
+  }
+  recordingRate = S.voice.source === 'glasses' ? 16000 : S.voice.rate
+  loudSamples = 0
+  voiceBuf = []
+  setVoiceState('listening')
+  // Enforce a deadline even if the host delivers no frames or stops mid-command.
+  recordingLimit = window.setTimeout(finishVoice, 9000)
+  voiceSay('LISTENING…', 9000)
+}
+
+function onAudio(a: { audioPcm?: unknown; speakerRole?: string }) {
+  if (voiceState !== 'listening' || a.speakerRole === 'other') return
+  const bytes = toBytes(a.audioPcm)
+  if (!bytes.length) return
+  voiceBuf.push(bytes)
+  // Count speech from the very first frame. Require 60 ms to reject brief clicks.
+  if (rms16(bytes) < 400) return
+  loudSamples += bytes.length / 2
+  if (loudSamples < recordingRate * MIN_SPEECH_SECONDS) return
+  clearTimeout(quietLimit)
+  quietLimit = window.setTimeout(finishVoice, 900)
 }
 
 async function finishVoice() {
   if (voiceState !== 'listening') return
-  voiceState = 'thinking'
-  try { await bridge.audioControl(false) } catch { /* ignore */ }
-  if (!voiceSpoke) { voiceState = 'idle'; voiceSay('NO SPEECH HEARD'); return }
-  voiceSay('THINKING…', 15000)
+  setVoiceState('thinking')
+  clearTimeout(recordingLimit)
+  clearTimeout(quietLimit)
   try {
+    if (!await controlMic(false)) { voiceSay('MIC STOP FAILED. CHECK THE EVEN APP.'); return }
+    if (!voiceBuf.length) { voiceSay('NO MIC AUDIO. CHECK SOURCE AND PERMISSIONS.'); return }
+    if (loudSamples < recordingRate * MIN_SPEECH_SECONDS) { voiceSay('NO SPEECH HEARD'); return }
+    voiceSay('THINKING…', 20000)
     const p = VOICE_PRESETS[S.voice.preset]
-    const text = await transcribe(p.base, S.voice.key, p.model, wav16(voiceBuf, voiceSrc === 'glasses' ? 16000 : S.voice.rate)) // glasses audio is documented as 16 kHz, 16-bit, mono
-    voiceState = 'idle'
-    runVoiceText(text)
+    const text = await transcribe(p.base, S.voice.key, p.model, wav16(voiceBuf, recordingRate))
+    if (text) runVoiceText(text)
+    else voiceSay('NO SPEECH RECOGNIZED')
   } catch (e) {
-    voiceState = 'idle'; console.error('transcription failed', e)
     voiceSay(`VOICE ERROR: ${(e as Error).message ?? 'FAILED'}`.toUpperCase())
-  } finally { voiceBuf = [] }
+  } finally {
+    voiceBuf = []
+    setVoiceState('idle')
+  }
 }
 
 function webSpeech() {
+  if (voiceState !== 'idle') return
   const SR = (window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any }).SpeechRecognition
     ?? (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition
   if (!SR) { voiceSay('NO SPEECH RECOGNITION IN THIS WEBVIEW', 6000); return }
   const r = new SR()
   r.lang = 'en-US'; r.interimResults = false; r.maxAlternatives = 1
-  r.onresult = (e: any) => runVoiceText(String(e.results?.[0]?.[0]?.transcript ?? ''))
-  r.onerror = (e: any) => voiceSay(`VOICE ERROR: ${String(e.error ?? 'FAILED')}`.toUpperCase())
-  try { r.start(); voiceSay('LISTENING (PHONE)…', 8000) } catch { voiceSay('COULD NOT START PHONE SPEECH') }
+  let timeout: number
+  const finish = () => {
+    clearTimeout(timeout)
+    r.onresult = r.onerror = r.onend = null
+    setVoiceState('idle')
+  }
+  r.onresult = (e: any) => {
+    finish()
+    runVoiceText(String(e.results?.[0]?.[0]?.transcript ?? ''))
+  }
+  r.onend = () => { finish(); voiceSay('NO SPEECH RECOGNIZED') }
+  r.onerror = (e: any) => { finish(); voiceSay(`VOICE ERROR: ${String(e.error ?? 'FAILED')}`.toUpperCase()) }
+  setVoiceState('web')
+  timeout = window.setTimeout(() => {
+    finish()
+    voiceSay('PHONE SPEECH TIMED OUT')
+    r.abort()
+  }, 15000)
+  try { r.start(); voiceSay('LISTENING (PHONE)…', 15000) }
+  catch { finish(); voiceSay('COULD NOT START PHONE SPEECH') }
 }
 
 function cursorToTop() {
