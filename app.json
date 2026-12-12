@@ -1,0 +1,41 @@
+{
+  "package_id": "com.frankie.pipboytaskio",
+  "edition": "202601",
+  "name": "Pip-Boy TASK.IO",
+  "version": "0.8.0",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "location",
+      "desc": "Shows your position, heading and distance to saved map markers on the MAP tab."
+    },
+    {
+      "name": "network",
+      "desc": "Connects to Glance Companion (127.0.0.1:8080), the optional flashlight helper (127.0.0.1:8081), Open-Meteo for the apparel forecast, and your chosen speech-to-text provider (OpenAI or Groq) for voice commands.",
+      "whitelist": [
+        "ws://127.0.0.1:8080",
+        "http://127.0.0.1:8080",
+        "http://127.0.0.1:8081",
+        "https://api.open-meteo.com",
+        "https://api.openai.com",
+        "https://api.groq.com"
+      ]
+    },
+    {
+      "name": "camera",
+      "desc": "Turns on the phone flashlight (the camera torch) for the Utilities holotape. No photos or video are captured or saved."
+    },
+    {
+      "name": "g2-microphone",
+      "desc": "Listens through the glasses microphone only after you choose VOICE, to run a spoken command."
+    },
+    {
+      "name": "phone-microphone",
+      "desc": "Optionally listens through the phone microphone when you tap LISTEN NOW, to run a spoken command."
+    }
+  ],
+  "supported_languages": [
+    "en"
+  ]
+}

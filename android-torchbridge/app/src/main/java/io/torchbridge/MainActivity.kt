@@ -1,0 +1,43 @@
+package io.torchbridge
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** One screen: start or stop the bridge, and test the flashlight by hand. */
+class MainActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad * 2, pad, pad) }
+        root.addView(TextView(this).apply {
+            textSize = 16f
+            text = "TorchBridge lets the Pip-Boy plugin switch this phone's flashlight on and off.\n\n" +
+                "It listens only on 127.0.0.1:${TorchService.PORT}, so only apps on this phone can reach it. " +
+                "Start it once and leave it running."
+        })
+        fun button(label: String, onClick: () -> Unit) =
+            root.addView(Button(this).apply { text = label; setOnClickListener { onClick() } })
+
+        button("Start bridge") {
+            val i = Intent(this, TorchService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        }
+        button("Stop bridge") { stopService(Intent(this, TorchService::class.java)) }
+        button("Test flashlight (toggle)") {
+            val i = Intent(this, TorchService::class.java).setAction(TorchService.ACTION_TOGGLE)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        }
+        setContentView(root)
+    }
+}

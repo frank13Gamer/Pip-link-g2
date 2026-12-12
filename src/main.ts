@@ -1,0 +1,2254 @@
+/// <reference types="vite/client" />
+import {
+  waitForEvenAppBridge,
+  TextContainerProperty,
+  TextContainerUpgrade,
+  ImageContainerProperty,
+  ImageRawDataUpdate,
+  ImageRawDataUpdateResult,
+  MenuContainerProperty,
+  MenuItemProperty,
+  AudioInputSource,
+  CreateStartUpPageContainer,
+  RebuildPageContainer,
+  OsEventTypeList,
+  AppLocationAccuracy,
+  type AppLocation,
+  type EvenHubEvent,
+} from '@evenrealities/even_hub_sdk'
+import { drawIcon, drawSky, type Icon, type Sky } from './icons'
+import { BOOT_FRAMES } from './bootFrames'
+import { getTextWidth } from '@evenrealities/pretext'
+import { parseCommand, bestMatch, toBytes, rms16, wav16, transcribe, VOICE_PRESETS, type VoiceCmd, type TabName } from './voice'
+
+/* ───────────────────────── types & constants ───────────────────────── */
+
+type Task = { id: number; text: string; done: boolean }
+type Quest = { id: number; title: string; done: boolean; doneAt: number | null; main: boolean; due: number | null; tasks: Task[] }
+type Perk = { id: number; name: string; streak: number; last: string }
+type Waypoint = { id: number; name: string; lat: number; lng: number }
+type Note = { id: number; text: string; done: boolean }
+type CalEvent = {
+  id: number; title: string; start: number; end: number | null; allDay: boolean
+  rrule?: string; exdates?: number[]; src: 'manual' | 'ics'
+}
+type Gear = { id: number; name: string; oz: number; packed: boolean } // weight stored in ounces
+type ShopItem = { id: number; text: string; state: 'open' | 'bought' | 'missing' }
+type ShopList = { id: number; name: string; items: ShopItem[] }
+type AidItem = { id: number; name: string; target: number; count: number; day: string }
+type Save = {
+  quests: Quest[]; perks: Perk[]; waypoints: Waypoint[]; notes: Note[]
+  gear: Gear[]; lists: ShopList[]; aid: AidItem[]; events: CalEvent[]
+  special: number[]; trackedId: number | null
+  caps: number; xp: number; nextId: number; timerMin: number; focusMin: number
+  overlay: boolean // show running timers / due reminders in the corner while the HUD is hidden
+  compass: boolean // keep GPS running for the compass strip
+  voice: { preset: 'openai' | 'groq'; key: string; rate: number; source: 'glasses' | 'phone' } // speech-to-text settings
+}
+
+const KEY = 'pipboy.v1'
+const TABS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO'] as const
+const T = { STAT: 0, INV: 1, DATA: 2, MAP: 3, RADIO: 4 } as const
+const SECTIONS = ['QUESTS', 'PERKS', 'CAL'] as const
+const SPECIAL = ['STR', 'PER', 'END', 'CHA', 'INT', 'AGI', 'LCK'] as const
+const SPECIAL_FULL = ['Strength', 'Perception', 'Endurance', 'Charisma', 'Intelligence', 'Agility', 'Luck']
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+const ROWS = 5 // list rows under the title line. Lower this if text clips on your glasses.
+const DEBUG = import.meta.env.DEV // shows the last input event in the footer during `npm run dev`
+
+const seed = (): Save => ({
+  quests: [
+    { id: 1, title: 'Finish assignment', done: false, main: true, due: null, doneAt: null, tasks: [
+      { id: 101, text: 'Outline', done: false }, { id: 102, text: 'Draft', done: false }, { id: 103, text: 'Proofread', done: false }] },
+    { id: 2, title: 'Laundry', done: false, main: false, due: null, doneAt: null, tasks: [] },
+    { id: 3, title: 'Reply to emails', done: false, main: false, due: null, doneAt: null, tasks: [] },
+  ],
+  perks: [
+    { id: 4, name: 'Drink water', streak: 0, last: '' },
+    { id: 5, name: 'Stretch', streak: 0, last: '' },
+    { id: 6, name: 'Read 20 min', streak: 0, last: '' },
+  ],
+  waypoints: [], notes: [], gear: [], events: [],
+  lists: [{ id: 150, name: 'Shopping', items: [] }],
+  aid: [{ id: 160, name: 'Water', target: 8, count: 0, day: '' }, { id: 161, name: 'Meals', target: 3, count: 0, day: '' }],
+  special: [5, 5, 5, 5, 5, 5, 5], trackedId: null,
+  caps: 0, xp: 0, nextId: 200, timerMin: 25, focusMin: 25, overlay: true, compass: true, voice: { preset: 'openai', key: '', rate: 16000, source: 'glasses' },
+})
+
+const dayKey = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const yesterdayKey = () => { const d = new Date(); d.setDate(d.getDate() - 1); return dayKey(d) }
+
+const bridge = await waitForEvenAppBridge()
+
+async function load(): Promise<Save> {
+  try {
+    const raw = await bridge.getLocalStorage(KEY)
+    if (raw) {
+      const s = { ...seed(), ...JSON.parse(raw) } as Save
+      if (!Array.isArray(s.special) || s.special.length !== 7) s.special = seed().special
+      s.quests = s.quests.map(q => ({ ...q, tasks: q.tasks ?? [], due: q.due ?? null, doneAt: q.doneAt ?? (q.done ? Date.now() : null) })) // saves from before subtasks / due times
+      // reminders used to live in INV: they are quests with a due time now
+      type OldNote = { id: number; text: string; done: boolean; kind?: string; due?: number | null }
+      const old = s.notes as unknown as OldNote[]
+      for (const n of old.filter(x => x.kind === 'reminder')) {
+        s.quests.push({ id: n.id, title: n.text.slice(0, 40), done: n.done, doneAt: n.done ? Date.now() : null, main: false, due: n.due ?? null, tasks: [] })
+      }
+      s.notes = old.filter(x => x.kind !== 'reminder').map(x => ({ id: x.id, text: x.text, done: x.done }))
+      return s
+    }
+  } catch { /* first run or storage unavailable */ }
+  return seed()
+}
+const S: Save = await load()
+
+let saveTimer: number | undefined
+function save() {
+  window.clearTimeout(saveTimer)
+  saveTimer = window.setTimeout(() => {
+    bridge.setLocalStorage(KEY, JSON.stringify(S)).catch(() => {})
+  }, 300)
+}
+
+/* ───────────────────────── game logic ───────────────────────── */
+
+const level = () => Math.floor(S.xp / 100) + 1
+const perkDoneToday = (p: Perk) => p.last === dayKey()
+const perkStreak = (p: Perk) => (p.last === dayKey() || p.last === yesterdayKey() ? p.streak : 0)
+
+function reward(caps: number, xp: number, sign: 1 | -1) {
+  S.caps = Math.max(0, S.caps + sign * caps)
+  S.xp = Math.max(0, S.xp + sign * xp)
+}
+
+const questPct = (q: Quest) =>
+  q.tasks.length ? Math.round((100 * q.tasks.filter(t => t.done).length) / q.tasks.length) : q.done ? 100 : 0
+const questPay = (q: Quest) => (q.main ? 25 : 10)
+
+/** A quest with tasks is complete exactly when every task is done; completing or reopening it moves caps and XP. */
+function settleQuest(q: Quest) {
+  if (!q.tasks.length) return
+  const all = q.tasks.every(t => t.done)
+  if (all !== q.done) { q.done = all; q.doneAt = all ? Date.now() : null; reward(questPay(q), questPay(q), all ? 1 : -1) }
+}
+function toggleQuest(id: number) { // only for quests without tasks
+  const q = S.quests.find(x => x.id === id); if (!q || q.tasks.length) return
+  q.done = !q.done; q.doneAt = q.done ? Date.now() : null
+  reward(questPay(q), questPay(q), q.done ? 1 : -1)
+  changed()
+}
+
+/** Finished quests leave the glasses right away, stay on the phone, and are deleted 2 days after completion (rewards are kept). */
+const QUEST_KEEP_MS = 2 * 24 * 3600 * 1000
+const activeQuests = () => S.quests.filter(q => !q.done)
+function purgeDoneQuests(): boolean {
+  const before = S.quests.length
+  S.quests = S.quests.filter(q => !(q.done && q.doneAt != null && Date.now() - q.doneAt >= QUEST_KEEP_MS))
+  return S.quests.length !== before
+}
+const keepLabel = (q: Quest) => {
+  if (!q.done || q.doneAt == null) return ''
+  const h = Math.max(0, Math.ceil((QUEST_KEEP_MS - (Date.now() - q.doneAt)) / 3600000))
+  return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${h}h`
+}
+function toggleTask(qid: number, tid: number) {
+  const q = S.quests.find(x => x.id === qid); const t = q?.tasks.find(x => x.id === tid)
+  if (!q || !t) return
+  t.done = !t.done; settleQuest(q); changed()
+}
+function addTask(qid: number, text: string) {
+  const q = S.quests.find(x => x.id === qid); text = text.trim()
+  if (!q || !text) return
+  q.tasks.push({ id: S.nextId++, text: text.slice(0, 40), done: false }); settleQuest(q); changed()
+}
+function deleteTask(qid: number, tid: number) {
+  const q = S.quests.find(x => x.id === qid); if (!q) return
+  q.tasks = q.tasks.filter(t => t.id !== tid); settleQuest(q); changed()
+}
+function addQuest(title: string, main: boolean, due: number | null = null) {
+  title = title.trim(); if (!title) return
+  S.quests.push({ id: S.nextId++, title: title.slice(0, 40), done: false, doneAt: null, main, due, tasks: [] })
+  changed()
+}
+function deleteQuest(id: number) {
+  S.quests = S.quests.filter(x => x.id !== id)
+  if (qOpen === id) qOpen = null
+  changed()
+}
+function togglePerk(id: number) {
+  const p = S.perks.find(x => x.id === id); if (!p) return
+  if (perkDoneToday(p)) { p.streak = Math.max(0, p.streak - 1); p.last = ''; reward(5, 5, -1) }
+  else { p.streak = p.last === yesterdayKey() ? p.streak + 1 : 1; p.last = dayKey(); reward(5, 5, 1) }
+  changed()
+}
+function addPerk(name: string) {
+  name = name.trim(); if (!name) return
+  S.perks.push({ id: S.nextId++, name: name.slice(0, 30), streak: 0, last: '' })
+  changed()
+}
+function deletePerk(id: number) { S.perks = S.perks.filter(x => x.id !== id); changed() }
+function setSpecial(i: number, v: number) { S.special[i] = Math.max(1, Math.min(10, v)); changed() }
+
+/* ───────────────────────── inventory: gear, shopping, aid, notes ───────────────────────── */
+
+/** A quest is due when it has a due time that has passed and is not finished (this replaced INV reminders). */
+const isDue = (q: Quest) => !q.done && q.due != null && q.due <= Date.now()
+function fmtDue(ms: number) {
+  const d = new Date(ms)
+  return dayKey(d) === dayKey()
+    ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+    : `${d.getDate()} ${MONTHS[d.getMonth()]}`
+}
+
+// notes
+const notesSorted = () => [...S.notes].sort((a, b) => Number(a.done) - Number(b.done) || b.id - a.id)
+function addNote(text: string) {
+  text = text.trim(); if (!text) return
+  S.notes.push({ id: S.nextId++, text: text.slice(0, 80), done: false }); changed()
+}
+/** One note per non-empty line; leading list markers ("- ", "* ", "[ ] ", "1. ") are stripped. */
+function importNotes(blob: string): number {
+  let n = 0
+  for (const raw of blob.split(/\r?\n/)) {
+    const text = raw.replace(/^\s*(?:[-*•]|\d+[.)])?\s*(?:\[[ xX]?\])?\s*/, '').trim()
+    if (!text) continue
+    S.notes.push({ id: S.nextId++, text: text.slice(0, 80), done: false }); n++
+  }
+  if (n) changed()
+  return n
+}
+function toggleNote(id: number) { const n = S.notes.find(x => x.id === id); if (n) { n.done = !n.done; changed() } }
+function deleteNote(id: number) { S.notes = S.notes.filter(x => x.id !== id); changed() }
+
+// gear / EDC checklist: weights are entered by you and stored in ounces
+const UNIT_OZ = { oz: 1, lb: 16, g: 0.035274, kg: 35.274 } as const
+const GEAR_PRESETS: { name: string; oz: number }[] = [ // rough ballpark weights; edit to match your own items
+  { name: 'Phone', oz: 7 }, { name: 'Wallet', oz: 3 }, { name: 'Keys', oz: 3 }, { name: 'Flashlight', oz: 4 },
+  { name: 'Multi-tool', oz: 6 }, { name: 'Power bank', oz: 10 }, { name: 'Earbuds', oz: 2 },
+  { name: 'Pen', oz: 1 }, { name: 'Small first-aid kit', oz: 6 }, { name: 'Water bottle (empty)', oz: 8 },
+]
+const fmtWt = (oz: number) => (oz >= 16 ? `${(oz / 16).toFixed(1)} LB` : `${Math.round(oz * 10) / 10} OZ`)
+function gearTotals() {
+  const packed = S.gear.filter(g => g.packed)
+  return { n: S.gear.length, nPacked: packed.length,
+    packedOz: packed.reduce((a, g) => a + g.oz, 0), totalOz: S.gear.reduce((a, g) => a + g.oz, 0) }
+}
+function addGear(name: string, oz: number) {
+  name = name.trim(); if (!name || !Number.isFinite(oz) || oz < 0) return
+  S.gear.push({ id: S.nextId++, name: name.slice(0, 30), oz, packed: false }); changed()
+}
+function toggleGear(id: number) { const g = S.gear.find(x => x.id === id); if (g) { g.packed = !g.packed; changed() } }
+function deleteGear(id: number) { S.gear = S.gear.filter(x => x.id !== id); changed() }
+
+// shopping holotape: each item cycles open -> bought -> missing
+function addList(name: string) {
+  name = name.trim(); if (!name) return
+  S.lists.push({ id: S.nextId++, name: name.slice(0, 24), items: [] }); changed()
+}
+function deleteList(id: number) { S.lists = S.lists.filter(l => l.id !== id); if (openList === id) { openList = null; holo = 'lists' } changed() }
+function addShopItem(listId: number, text: string) {
+  const l = S.lists.find(x => x.id === listId); text = text.trim()
+  if (!l || !text) return
+  l.items.push({ id: S.nextId++, text: text.slice(0, 40), state: 'open' }); changed()
+}
+function cycleShopItem(listId: number, itemId: number) {
+  const it = S.lists.find(x => x.id === listId)?.items.find(x => x.id === itemId); if (!it) return
+  it.state = it.state === 'open' ? 'bought' : it.state === 'bought' ? 'missing' : 'open'; changed()
+}
+function deleteShopItem(listId: number, itemId: number) {
+  const l = S.lists.find(x => x.id === listId); if (!l) return
+  l.items = l.items.filter(i => i.id !== itemId); changed()
+}
+const listLeft = (l: ShopList) => l.items.filter(i => i.state === 'open').length
+
+// aid: daily counters that reset each day (manual: the SDK exposes no health data)
+const aidCount = (a: AidItem) => (a.day === dayKey() ? a.count : 0)
+function bumpAid(id: number) {
+  const a = S.aid.find(x => x.id === id); if (!a) return
+  const c = aidCount(a)
+  a.day = dayKey(); a.count = c >= a.target ? 0 : c + 1; changed()
+}
+function addAid(name: string, target: number) {
+  name = name.trim(); if (!name) return
+  S.aid.push({ id: S.nextId++, name: name.slice(0, 24), target: Math.max(1, Math.min(99, Math.round(target) || 1)), count: 0, day: '' }); changed()
+}
+function deleteAid(id: number) { S.aid = S.aid.filter(x => x.id !== id); changed() }
+
+/* ───────────────────────── utilities: flashlight ───────────────────────── */
+
+// The Even SDK has no flashlight API, and a plugin cannot bring its own WebView (it runs inside Even's). Two routes:
+//  1. the WebView camera torch: open the rear camera and switch its torch constraint on (needs a WebView that supports it);
+//  2. the optional TorchBridge helper app (android-torchbridge/), which turns the LED on natively through Android's
+//     CameraManager and answers on http://127.0.0.1:8081. It needs no camera permission and no WebView support.
+const TORCH_HELPER = 'http://127.0.0.1:8081'
+type Torch = { kind: 'webview'; track: MediaStreamTrack; video: HTMLVideoElement } | { kind: 'helper' }
+let torch: Torch | null = null
+let torchMsg = ''
+let torchBusy = false
+
+async function helper(path: string): Promise<{ torch?: boolean; on?: boolean } | null> {
+  try {
+    const r = await fetch(`${TORCH_HELPER}${path}`, { cache: 'no-store' })
+    return r.ok ? await r.json() : null
+  } catch { return null }
+}
+
+function dropVideo(v?: HTMLVideoElement) { if (v) { v.srcObject = null; v.remove() } }
+
+async function webviewTorch(): Promise<{ ok: true; track: MediaStreamTrack; video: HTMLVideoElement } | { ok: false; reason: string }> {
+  if (!navigator.mediaDevices?.getUserMedia) return { ok: false, reason: 'NO CAMERA API IN THIS WEBVIEW' }
+  let reason = 'FLASHLIGHT FAILED'
+  // rear camera first; some phones only honour the torch on a camera that is also streaming into a video element
+  for (const video of [{ facingMode: { exact: 'environment' } }, { facingMode: { ideal: 'environment' } }]) {
+    let stream: MediaStream | null = null
+    let el: HTMLVideoElement | undefined
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video })
+      const track = stream.getVideoTracks()[0]
+      el = document.createElement('video')
+      el.muted = true; el.playsInline = true; el.srcObject = stream
+      el.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none'
+      document.body.appendChild(el)
+      await el.play().catch(() => {})
+      await track.applyConstraints({ advanced: [{ torch: true } as MediaTrackConstraintSet] })
+      // advanced constraints fail silently when unsupported, so confirm from the track's actual settings
+      const set = track.getSettings() as { torch?: boolean }
+      const cap = (track.getCapabilities?.() ?? {}) as { torch?: boolean }
+      if (set.torch === true || (set.torch === undefined && cap.torch === true)) return { ok: true, track, video: el }
+      reason = 'THIS WEBVIEW HAS NO TORCH CONTROL'
+    } catch (e) {
+      const n = (e as { name?: string }).name
+      reason = n === 'NotAllowedError' ? 'CAMERA PERMISSION DENIED' : n === 'NotReadableError' ? 'CAMERA IS BUSY IN ANOTHER APP'
+        : n === 'NotFoundError' || n === 'OverconstrainedError' ? reason : 'FLASHLIGHT FAILED'
+      console.error('torch attempt failed', n, e)
+      if (n === 'NotAllowedError' || n === 'NotReadableError') { stream?.getTracks().forEach(t => t.stop()); dropVideo(el); return { ok: false, reason } }
+    }
+    stream?.getTracks().forEach(t => t.stop()); dropVideo(el)
+  }
+  return { ok: false, reason }
+}
+
+async function setTorch(on: boolean) {
+  if (torchBusy) return
+  torchBusy = true; render(); renderPhone()
+  try {
+    if (!on) {
+      if (torch?.kind === 'webview') { torch.track.stop(); dropVideo(torch.video) }
+      else if (torch?.kind === 'helper') await helper('/torch?on=0')
+      torch = null; torchMsg = ''
+      return
+    }
+    const w = await webviewTorch()
+    if (w.ok) {
+      w.track.onended = () => { torch = null; render(); renderPhone() }
+      torch = { kind: 'webview', track: w.track, video: w.video }; torchMsg = ''
+      return
+    }
+    const h = await helper('/torch?on=1') // fall back to the TorchBridge helper app if it is running
+    if (h?.on) { torch = { kind: 'helper' }; torchMsg = ''; return }
+    torchMsg = h === null ? `${w.reason}. HELPER APP NOT RUNNING.` : `${w.reason}. HELPER COULD NOT SWITCH ON THE LED.`
+  } finally { torchBusy = false; render(); renderPhone() }
+}
+
+/** Phone-side check: asks for camera access, reports torch support in this WebView, and looks for the helper app. No light is switched on. */
+async function requestUtilityAccess(): Promise<string> {
+  const out: string[] = []
+  if (!navigator.mediaDevices?.getUserMedia) out.push('WebView: no camera API.')
+  else {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } })
+      const cap = (stream.getVideoTracks()[0]?.getCapabilities?.() ?? {}) as { torch?: boolean }
+      stream.getTracks().forEach(t => t.stop())
+      out.push(cap.torch ? 'WebView: camera allowed and torch control available.' : 'WebView: camera allowed, but this WebView does not report torch control.')
+    } catch (e) {
+      const n = (e as { name?: string }).name
+      out.push(n === 'NotAllowedError' ? 'WebView: camera denied.' : n === 'NotReadableError' ? 'WebView: camera busy in another app.' : 'WebView: no usable camera.')
+    }
+  }
+  const h = await helper('/status')
+  out.push(h ? `Helper app: running, LED ${h.torch === false ? 'not available' : 'available'}.` : 'Helper app: not running.')
+  return out.join(' ')
+}
+async function utilPermState(): Promise<string> {
+  try {
+    const r = await navigator.permissions?.query({ name: 'camera' as PermissionName })
+    return r ? `Camera permission: ${r.state}` : 'Camera permission: unknown'
+  } catch { return 'Camera permission: unknown (this WebView does not report it)' }
+}
+
+/* ───────────────────────── calendar ───────────────────────── */
+
+const DAY_MS = 86400000
+const DOW3 = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+const dayStart = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
+const addDays = (t: number, n: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime() }
+const addMonths = (t: number, n: number) => {
+  const d = new Date(t)
+  const last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate() // clamp 31 Jan + 1 month to the end of Feb
+  return new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last)).getTime()
+}
+
+function tzOffsetMs(utc: number, tz: string): number {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  const p: Record<string, string> = {}
+  for (const x of f.formatToParts(new Date(utc))) p[x.type] = x.value
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - utc
+}
+function tzToEpoch(y: number, mo: number, d: number, h: number, mi: number, sec: number, tz: string): number {
+  const wall = Date.UTC(y, mo - 1, d, h, mi, sec)
+  try { let t = wall - tzOffsetMs(wall, tz); t = wall - tzOffsetMs(t, tz); return t }
+  catch { return new Date(y, mo - 1, d, h, mi, sec).getTime() } // unknown zone name: treat as local time
+}
+function parseIcsDate(val: string, params: Record<string, string>): { t: number; allDay: boolean } | null {
+  const m = val.trim().match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/)
+  if (!m) return null
+  const y = +m[1], mo = +m[2], d = +m[3]
+  if (m[4] === undefined) return { t: new Date(y, mo - 1, d).getTime(), allDay: true }
+  const h = +m[4], mi = +m[5], sec = +(m[6] ?? 0)
+  if (m[7]) return { t: Date.UTC(y, mo - 1, d, h, mi, sec), allDay: false }
+  if (params.TZID) return { t: tzToEpoch(y, mo, d, h, mi, sec, params.TZID), allDay: false }
+  return { t: new Date(y, mo - 1, d, h, mi, sec).getTime(), allDay: false }
+}
+const icsText = (v: string) => v.replace(/\\[nN]/g, ' ').replace(/\\([,;\\])/g, '$1')
+
+/** Parses .ics text (Google Calendar export or "secret address in iCal format" file) into events. */
+function parseICS(text: string): Omit<CalEvent, 'id'>[] {
+  const lines = text.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n')
+  type D = { t: number; allDay: boolean }
+  type Raw = { uid?: string; title: string; start?: D; end?: D; rrule?: string; ex: number[]; recur?: number; cancelled: boolean }
+  const raws: Raw[] = []
+  let cur: Raw | null = null
+  for (const line of lines) {
+    if (line === 'BEGIN:VEVENT') { cur = { title: '', ex: [], cancelled: false }; continue }
+    if (line === 'END:VEVENT') { if (cur) raws.push(cur); cur = null; continue }
+    if (!cur) continue
+    const colon = line.indexOf(':'); if (colon < 0) continue
+    const [name, ...ps] = line.slice(0, colon).split(';')
+    const params: Record<string, string> = {}
+    for (const p of ps) { const [k, v] = p.split('='); if (k) params[k.toUpperCase()] = (v ?? '').replace(/"/g, '') }
+    const val = line.slice(colon + 1)
+    switch (name.toUpperCase()) {
+      case 'UID': cur.uid = val.trim(); break
+      case 'SUMMARY': cur.title = icsText(val); break
+      case 'DTSTART': cur.start = parseIcsDate(val, params) ?? undefined; break
+      case 'DTEND': cur.end = parseIcsDate(val, params) ?? undefined; break
+      case 'RRULE': cur.rrule = val.trim(); break
+      case 'EXDATE': for (const v of val.split(',')) { const d = parseIcsDate(v, params); if (d) cur.ex.push(d.t) } break
+      case 'RECURRENCE-ID': { const d = parseIcsDate(val, params); if (d) cur.recur = d.t; break }
+      case 'STATUS': if (val.trim().toUpperCase() === 'CANCELLED') cur.cancelled = true; break
+    }
+  }
+  // edited or cancelled single instances of a repeating event: hide the original instance on the master
+  for (const r of raws) {
+    if (r.recur == null) continue
+    const master = raws.find(m => m.uid === r.uid && m.rrule && m.recur == null)
+    if (master) master.ex.push(r.recur)
+  }
+  const out: Omit<CalEvent, 'id'>[] = []
+  for (const r of raws) {
+    if (!r.start || r.cancelled) continue
+    out.push({
+      title: (r.title || '(no title)').slice(0, 80), start: r.start.t, allDay: r.start.allDay,
+      end: r.end ? r.end.t : r.start.allDay ? r.start.t + DAY_MS : null,
+      rrule: r.recur == null ? r.rrule : undefined, exdates: r.ex.length ? r.ex : undefined, src: 'ics',
+    })
+    if (out.length >= 3000) break
+  }
+  return out
+}
+
+type Rule = { freq: string; interval: number; count: number; until: number; byday: number[] }
+const WD: Record<string, number> = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 }
+function parseRule(r: string): Rule | null {
+  const m: Record<string, string> = {}
+  for (const part of r.replace(/^RRULE:/i, '').split(';')) { const [k, v] = part.split('='); if (k && v) m[k.toUpperCase()] = v }
+  if (!['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(m.FREQ)) return null
+  let until = 0
+  if (m.UNTIL) { const u = parseIcsDate(m.UNTIL, {}); if (u) until = u.allDay ? u.t + DAY_MS - 1 : u.t }
+  return {
+    freq: m.FREQ, interval: Math.max(1, parseInt(m.INTERVAL) || 1), count: parseInt(m.COUNT) || 0, until,
+    byday: (m.BYDAY ?? '').split(',').map(x => WD[x.replace(/^[+-]?\d+/, '')]).filter(x => x !== undefined),
+  }
+}
+
+/** Start times of one event inside [from, to). Supports DAILY / WEEKLY (BYDAY) / MONTHLY (same day) / YEARLY with INTERVAL, COUNT, UNTIL, EXDATE. */
+function occurrences(ev: CalEvent, from: number, to: number): number[] {
+  const dur = ev.end != null ? ev.end - ev.start : ev.allDay ? DAY_MS : 0
+  const hit = (t: number) => (dur > 0 ? t < to && t + dur > from : t >= from && t < to)
+  const rule = ev.rrule ? parseRule(ev.rrule) : null
+  if (!rule) return hit(ev.start) ? [ev.start] : []
+  const out: number[] = []
+  const ex = ev.exdates ?? []
+  const b = new Date(ev.start)
+  const h = b.getHours(), mi = b.getMinutes(), sec = b.getSeconds()
+  let n = 0, guard = 0
+  const take = (t: number): boolean => { // false = stop generating
+    if (t < ev.start) return true
+    if (rule.until && t > rule.until) return false
+    if (rule.count && ++n > rule.count) return false
+    if (t >= to) return false
+    if (hit(t) && !ex.some(x => Math.abs(x - t) < 60000)) out.push(t)
+    return true
+  }
+  if (rule.freq === 'DAILY') {
+    for (let i = 0; guard++ < 20000; i += rule.interval)
+      if (!take(new Date(b.getFullYear(), b.getMonth(), b.getDate() + i, h, mi, sec).getTime())) break
+  } else if (rule.freq === 'WEEKLY') {
+    const days = rule.byday.length ? [...rule.byday].sort((x, y) => x - y) : [b.getDay()]
+    const sunday = b.getDate() - b.getDay()
+    outer: for (let w = 0; guard++ < 5000; w += rule.interval)
+      for (const wd of days) if (!take(new Date(b.getFullYear(), b.getMonth(), sunday + w * 7 + wd, h, mi, sec).getTime())) break outer
+  } else if (rule.freq === 'MONTHLY') {
+    for (let i = 0; guard++ < 2000; i += rule.interval) {
+      const t = new Date(b.getFullYear(), b.getMonth() + i, b.getDate(), h, mi, sec)
+      if (t.getDate() !== b.getDate()) continue // e.g. the 31st in a 30-day month
+      if (!take(t.getTime())) break
+    }
+  } else {
+    for (let i = 0; guard++ < 500; i += rule.interval) {
+      const t = new Date(b.getFullYear() + i, b.getMonth(), b.getDate(), h, mi, sec)
+      if (t.getDate() !== b.getDate()) continue
+      if (!take(t.getTime())) break
+    }
+  }
+  return out
+}
+
+type Occ = { title: string; start: number; end: number | null; allDay: boolean; quest?: boolean }
+function occurrencesBetween(from: number, to: number): Occ[] {
+  const out: Occ[] = []
+  for (const ev of S.events) {
+    for (const t of occurrences(ev, from, to)) out.push({ title: ev.title, start: t, end: ev.end != null ? t + (ev.end - ev.start) : null, allDay: ev.allDay })
+  }
+  for (const q of S.quests) if (!q.done && q.due != null && q.due >= from && q.due < to) out.push({ title: q.title, start: q.due, end: null, allDay: false, quest: true })
+  return out.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start - b.start)
+}
+let evVersion = 0
+let memoVer = -1
+const dayMemo = new Map<string, Occ[]>()
+function eventsOnDay(t: number): Occ[] {
+  if (memoVer !== evVersion) { dayMemo.clear(); memoVer = evVersion }
+  const k = dayKey(new Date(t))
+  let r = dayMemo.get(k)
+  if (!r) { const st = dayStart(t); r = occurrencesBetween(st, addDays(st, 1)); dayMemo.set(k, r) }
+  return r
+}
+const occLabel = (o: Occ) => {
+  const d = new Date(o.start)
+  return `${o.allDay ? 'ALL DAY' : `${pad2(d.getHours())}:${pad2(d.getMinutes())}`} ${o.quest ? '[Q] ' : ''}${o.title}`
+}
+
+function addEvent(title: string, start: number, end: number | null, allDay: boolean, repeat: string) {
+  title = title.trim(); if (!title || !Number.isFinite(start)) return
+  const st = allDay ? dayStart(start) : start
+  const en = allDay ? (end != null && Number.isFinite(end) ? dayStart(end) + DAY_MS : st + DAY_MS) : end != null && Number.isFinite(end) && end > st ? end : null
+  S.events.push({ id: S.nextId++, title: title.slice(0, 80), start: st, end: en, allDay, src: 'manual',
+    rrule: repeat ? `FREQ=${repeat}` : undefined })
+  changed()
+}
+function deleteEvent(id: number) { S.events = S.events.filter(e => e.id !== id); changed() }
+function importICS(text: string): number {
+  const parsed = parseICS(text)
+  if (!parsed.length) return 0
+  S.events = S.events.filter(e => e.src !== 'ics') // re-importing replaces the previous import
+  for (const e of parsed) S.events.push({ ...e, id: S.nextId++ })
+  changed(); return parsed.length
+}
+function clearImported(): number {
+  const n = S.events.filter(e => e.src === 'ics').length
+  S.events = S.events.filter(e => e.src !== 'ics'); changed(); return n
+}
+
+/* ───────────────────────── map & compass logic (no API key needed) ───────────────────────── */
+
+let fix: AppLocation | null = null
+let lastHeading: number | null = null // GPS course only exists while moving, so keep the last good one
+let locOn = false
+
+const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+const compass = (deg: number) => DIRS[Math.round(((deg % 360) + 360) % 360 / 45) % 8]
+const rad = (d: number) => (d * Math.PI) / 180
+
+function noteFix(l: AppLocation) {
+  fix = l
+  if (typeof l.heading === 'number' && Number.isFinite(l.heading) && l.heading >= 0) lastHeading = l.heading
+}
+
+function distanceM(a: number, b: number, c: number, d: number) {
+  const dLat = rad(c - a), dLon = rad(d - b)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dLon / 2) ** 2
+  return 2 * 6371000 * Math.asin(Math.sqrt(h))
+}
+function bearingDeg(a: number, b: number, c: number, d: number) {
+  const y = Math.sin(rad(d - b)) * Math.cos(rad(c))
+  const x = Math.cos(rad(a)) * Math.sin(rad(c)) - Math.sin(rad(a)) * Math.cos(rad(c)) * Math.cos(rad(d - b))
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
+}
+const fmtDist = (m: number) => (m < 160 ? `${Math.round(m * 3.281)} FT` : `${(m / 1609.34).toFixed(1)} MI`)
+
+function relArrow(brg: number) {
+  if (lastHeading == null) return ''
+  const diff = (brg - lastHeading + 360) % 360
+  return diff < 45 || diff >= 315 ? '▲' : diff < 135 ? '▶' : diff < 225 ? '▼' : '◀'
+}
+function wpInfo(w: Waypoint) {
+  if (!fix) return { dist: '--', dir: '', arrow: '' }
+  const m = distanceM(fix.latitude, fix.longitude, w.lat, w.lng)
+  const b = bearingDeg(fix.latitude, fix.longitude, w.lat, w.lng)
+  return { dist: fmtDist(m), dir: compass(b), arrow: relArrow(b) }
+}
+
+/** Accepts "lat,lng" or a full Google Maps link containing coordinates. Short links (maps.app.goo.gl) can't be resolved offline. */
+function parseCoords(text: string): { lat: number; lng: number } | null {
+  let t = text.trim()
+  try { t = decodeURIComponent(t) } catch { /* keep raw */ }
+  const pats = [
+    /@(-?\d+\.\d+),(-?\d+\.\d+)/,
+    /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
+    /[?&](?:query|destination|q|ll)=(-?\d+\.?\d*),(-?\d+\.?\d*)/,
+    /^\s*(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)\s*$/,
+  ]
+  for (const p of pats) {
+    const m = t.match(p)
+    if (m) {
+      const lat = parseFloat(m[1]), lng = parseFloat(m[2])
+      if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng }
+    }
+  }
+  return null
+}
+function addWaypoint(name: string, lat: number, lng: number) {
+  S.waypoints.push({ id: S.nextId++, name: (name.trim() || `MARKER ${S.waypoints.length + 1}`).slice(0, 30), lat, lng })
+  changed()
+}
+function deleteWaypoint(id: number) {
+  S.waypoints = S.waypoints.filter(w => w.id !== id)
+  if (S.trackedId === id) S.trackedId = null
+  changed()
+}
+async function markHere(): Promise<boolean> {
+  let f = fix
+  if (!f) { try { f = await bridge.getAppLocation({ accuracy: AppLocationAccuracy.Medium, timeoutMs: 4000 }) } catch { /* no permission */ } }
+  if (!f) return false
+  noteFix(f)
+  addWaypoint('', f.latitude, f.longitude)
+  return true
+}
+
+bridge.onAppLocationChanged(l => { noteFix(l); render(); renderPhone() })
+
+/** GPS runs only while the HUD is visible and something needs it (compass strip or MAP tab). */
+async function syncLocation() {
+  const want = !hidden && (S.compass || tab === T.MAP)
+  if (want === locOn) return
+  locOn = want
+  try {
+    if (want) {
+      const f = await bridge.getAppLocation({ accuracy: AppLocationAccuracy.Medium, timeoutMs: 4000 })
+      if (f) noteFix(f)
+      await bridge.startAppLocationUpdates({ accuracy: AppLocationAccuracy.Medium, intervalMs: 2000, distanceFilter: 5 })
+    } else {
+      await bridge.stopAppLocationUpdates()
+    }
+  } catch { /* location permission denied or unavailable in simulator */ }
+  render(); renderPhone()
+}
+
+/* ───────────────────────── weather (Open-Meteo, no API key) ───────────────────────── */
+
+type Weather = {
+  at: number; temp: number; feels: number; humidity: number; wind: number; code: number; precipNow: number
+  popNext6: number; temp6: number
+  days: { label: string; hi: number; lo: number; pop: number; code: number }[]
+}
+let weather: Weather | null = null
+let wxState: 'idle' | 'loading' | 'error' | 'nolocation' = 'idle'
+let wxTried = 0
+const WX_STALE_MS = 20 * 60 * 1000
+const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+
+function wxText(code: number): string {
+  if (code === 0) return 'CLEAR'
+  if (code === 1) return 'MOSTLY CLEAR'
+  if (code === 2) return 'PARTLY CLOUDY'
+  if (code === 3) return 'OVERCAST'
+  if (code === 45 || code === 48) return 'FOG'
+  if (code >= 51 && code <= 57) return 'DRIZZLE'
+  if (code === 66 || code === 67) return 'FREEZING RAIN'
+  if (code >= 61 && code <= 65) return 'RAIN'
+  if (code >= 80 && code <= 82) return 'SHOWERS'
+  if (code === 71 || code === 73 || code === 75 || code === 77 || code === 85 || code === 86) return 'SNOW'
+  if (code >= 95) return 'THUNDERSTORM'
+  return 'UNKNOWN'
+}
+const wxIsSnow = (c: number) => [71, 73, 75, 77, 85, 86].includes(c)
+const wxIsWet = (c: number) => (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95
+
+async function fetchWeather() {
+  if (wxState === 'loading') return
+  wxTried = Date.now(); wxState = 'loading'; render()
+  try {
+    let f = fix
+    if (!f) f = await bridge.getAppLocation({ accuracy: AppLocationAccuracy.Medium, timeoutMs: 5000 })
+    if (!f) { wxState = 'nolocation'; return }
+    noteFix(f)
+    const q = new URLSearchParams({
+      latitude: f.latitude.toFixed(2), longitude: f.longitude.toFixed(2), // rounded to ~1 km before leaving the phone
+      current: 'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m',
+      hourly: 'temperature_2m,precipitation_probability',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+      temperature_unit: 'fahrenheit', wind_speed_unit: 'mph', precipitation_unit: 'inch',
+      timezone: 'auto', forecast_days: '3',
+    })
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`)
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    const j = await r.json()
+    const c = j.current
+    const nowHour = String(c.time).slice(0, 13) + ':00'
+    let idx = (j.hourly.time as string[]).findIndex(t => t >= nowHour)
+    if (idx < 0) idx = 0
+    const pops = (j.hourly.precipitation_probability as (number | null)[]).slice(idx, idx + 6).map(x => x ?? 0)
+    const temps = (j.hourly.temperature_2m as number[]).slice(idx, idx + 6)
+    weather = {
+      at: Date.now(), temp: c.temperature_2m, feels: c.apparent_temperature, humidity: c.relative_humidity_2m,
+      wind: c.wind_speed_10m, code: c.weather_code, precipNow: c.precipitation,
+      popNext6: pops.length ? Math.max(...pops) : 0, temp6: temps.length ? temps[temps.length - 1] : c.temperature_2m,
+      days: (j.daily.time as string[]).map((t, i) => ({
+        label: i === 0 ? 'TODAY' : i === 1 ? 'TOMORROW' : DOW[new Date(`${t}T12:00:00`).getDay()],
+        hi: j.daily.temperature_2m_max[i], lo: j.daily.temperature_2m_min[i],
+        pop: j.daily.precipitation_probability_max[i] ?? 0, code: j.daily.weather_code[i],
+      })),
+    }
+    wxState = 'idle'
+  } catch (e) {
+    console.error('weather fetch failed', e); wxState = 'error'
+  } finally { render(); renderPhone() }
+}
+
+/** Plain rule-of-thumb clothing advice from the feels-like temperature, rain chance and wind, plus the icons to draw for it. */
+function outfit(w: Weather): { text: string; icons: Icon[] } {
+  const t = Math.min(w.feels, w.temp6)
+  let base: string
+  let icons: Icon[]
+  if (t >= 85) { base = 'light shorts, a tee and a hat'; icons = ['tee', 'shorts', 'cap'] }
+  else if (t >= 70) { base = 'a tee and light pants or shorts'; icons = ['tee', 'shorts'] }
+  else if (t >= 55) { base = 'a long sleeve or light layer with pants'; icons = ['longsleeve', 'pants'] }
+  else if (t >= 40) { base = 'a jacket over a layer, with pants'; icons = ['jacket', 'pants'] }
+  else if (t >= 25) { base = 'a warm coat, hat and gloves'; icons = ['coat', 'beanie', 'gloves'] }
+  else { base = 'a heavy coat, thermal base layer, hat and gloves'; icons = ['coat', 'beanie', 'gloves'] }
+  const bring: string[] = []
+  let note = ''
+  if (w.code >= 95) { note = ' Storms nearby: stay inside if you can.'; icons.push('bolt') }
+  else if (wxIsSnow(w.code) || (w.popNext6 >= 40 && w.feels <= 32)) { bring.push('waterproof boots'); icons.push('boots') }
+  else if (w.popNext6 >= 40 || wxIsWet(w.code)) { bring.push('a rain shell or umbrella'); icons.push('umbrella') }
+  if (w.wind >= 20) { bring.push('a windbreaker'); icons.push('windbreaker') }
+  if (w.feels >= 80) { bring.push('sunscreen and water'); icons.push('sun') }
+  if (w.feels - w.temp6 >= 10) { bring.push('an extra layer for later'); icons.push('longsleeve') }
+  const text = `Wear ${base}.${bring.length ? ` Bring ${bring.join(', ')}.` : ''}${note}`
+  return { text, icons: [...new Set(icons)].slice(0, 6) }
+}
+
+const skyOf = (code: number): Sky =>
+  code <= 1 ? 'clear' : code === 2 ? 'partly' : code === 3 ? 'cloud' : code === 45 || code === 48 ? 'fog'
+  : wxIsSnow(code) ? 'snow' : code >= 95 ? 'storm' : wxIsWet(code) ? 'rain' : 'cloud'
+
+/* ───────────────────────── radio: Glance Companion media bridge ───────────────────────── */
+
+// Glance Companion (Android) runs a WebSocket server on the phone. It reads the active media session through a
+// notification listener, pushes JSON state, and runs plain-text commands through MediaController transport controls.
+const BRIDGE_URL = 'ws://127.0.0.1:8080/'
+
+type Media = {
+  title: string; artist: string; isPlaying: boolean
+  position: number; duration: number // milliseconds
+  volume: number | null; sourceApp: string | null; version: string | null
+  at: number // when this snapshot arrived, so position can advance locally between pushes
+}
+let media: Media | null = null
+let ws: WebSocket | null = null
+let wsState: 'connecting' | 'open' | 'closed' = 'closed'
+let wsRetryAt = 0
+let sentVisible: boolean | null = null
+let lastCmd = ''
+
+const CTRL: { label: string; cmd: string }[] = [
+  { label: '◀10', cmd: 'seek_backward:10' },
+  { label: '◀◀', cmd: 'prev' },
+  { label: '▶', cmd: 'play_pause' }, // shows II while playing (see radioText)
+  { label: '▶▶', cmd: 'next' },
+  { label: '10▶', cmd: 'seek_forward:10' },
+  { label: 'V-', cmd: 'vol_down' },
+  { label: 'V+', cmd: 'vol_up' },
+]
+let ctrlIdx = 2
+
+function connectBridge() {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
+  wsRetryAt = Date.now() + 5000
+  let sock: WebSocket
+  try { sock = new WebSocket(BRIDGE_URL) } catch { wsState = 'closed'; return }
+  ws = sock; wsState = 'connecting'
+  sock.onopen = () => { wsState = 'open'; sentVisible = null; syncBridgeVisibility(); render(); renderPhone() }
+  sock.onmessage = ev => {
+    if (typeof ev.data !== 'string') return
+    try {
+      const m = JSON.parse(ev.data)
+      media = {
+        title: String(m.title ?? ''), artist: String(m.artist ?? ''), isPlaying: !!m.isPlaying,
+        position: Number(m.position) || 0, duration: Number(m.duration) || 0,
+        volume: typeof m.volume === 'number' ? m.volume : null,
+        sourceApp: typeof m.sourceApp === 'string' ? m.sourceApp : null,
+        version: typeof m.companionVersion === 'string' ? m.companionVersion : null,
+        at: Date.now(),
+      }
+      if (typeof m.phoneBattery === 'number') { // the bridge also reports the phone's battery: feeds the HP bar
+        phoneBattery = Math.max(0, Math.min(100, Math.round(m.phoneBattery)))
+        phoneBatteryNote = `Phone battery: ${phoneBattery}% (from Glance Companion)`
+      }
+      render(); renderPhone()
+    } catch { /* ignore non-JSON frames */ }
+  }
+  sock.onclose = () => {
+    if (ws !== sock) return
+    ws = null; wsState = 'closed'; sentVisible = null; render(); renderPhone()
+  }
+  sock.onerror = () => { /* onclose follows */ }
+}
+
+/** Tells the companion whether the HUD is on screen: it only streams updates while visible. */
+function syncBridgeVisibility() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return
+  const want = !hidden
+  if (sentVisible === want) return
+  ws.send(want ? 'ui_visible' : 'ui_hidden'); sentVisible = want
+}
+
+function sendCmd(cmd: string): boolean {
+  if (!ws || ws.readyState !== WebSocket.OPEN) { lastCmd = 'NOT CONNECTED'; render(); return false }
+  ws.send(cmd); lastCmd = cmd
+  // the companion answers 'ui_visible' with a fresh snapshot, so the screen catches up right after the command lands
+  window.setTimeout(() => { if (ws?.readyState === WebSocket.OPEN && !hidden) ws.send('ui_visible') }, 500)
+  return true
+}
+
+function mediaPosition(): number {
+  if (!media) return 0
+  let p = media.position
+  if (media.isPlaying) p += Date.now() - media.at
+  return media.duration > 0 ? Math.max(0, Math.min(p, media.duration)) : Math.max(0, p)
+}
+const clockMs = (ms: number) => {
+  const t = Math.floor(ms / 1000), h = Math.floor(t / 3600)
+  return h ? `${h}:${pad2(Math.floor((t % 3600) / 60))}:${pad2(t % 60)}` : `${Math.floor(t / 60)}:${pad2(t % 60)}`
+}
+
+/* ───────────────────────── batteries ───────────────────────── */
+
+let glassesBattery: number | undefined // RAD meter
+let glassesCharging = false
+let glassesWearing: boolean | undefined
+// The SDK reports a battery level for other paired devices but doesn't label them; any second device is treated as the R1 ring.
+let ring: { battery?: number; charging?: boolean } | null = null
+let phoneBattery: number | undefined   // HP bar
+let phoneBatteryNote = 'Checking…'
+
+/** The phone's battery is not part of the Even SDK, so this relies on the WebView's Battery Status API (Chromium/Android). */
+async function initPhoneBattery() {
+  const nav = navigator as Navigator & { getBattery?: () => Promise<{ level: number; addEventListener: (t: string, f: () => void) => void }> }
+  if (!nav.getBattery) { phoneBatteryNote = 'Not available in this WebView, so HP shows --.'; return }
+  try {
+    const b = await nav.getBattery()
+    const upd = () => { phoneBattery = Math.round(b.level * 100); phoneBatteryNote = `Phone battery: ${phoneBattery}%`; render(); renderPhone() }
+    b.addEventListener('levelchange', upd)
+    upd()
+  } catch { phoneBatteryNote = 'Battery API blocked, so HP shows --.' }
+}
+
+/* ───────────────────────── view state ───────────────────────── */
+
+let tab = 0
+const cursor = [0, 0, 0, 0, 0] // per-tab selection (DATA uses dcur instead)
+let statView: 'home' | 'special' = 'home'
+let spCursor = 0
+let editing = false
+// boot sequence: plays once at launch while input is ignored
+let booting = true
+let bootStep = 0
+const BOOT_N = 10
+const BOOT_LINES = ['MEMORY CHECK ..... OK', 'DISPLAY LINK ...... OK', 'LOADING QUESTS ... OK', 'LOADING PERKS .... OK']
+let bootSkip = false // any input during boot skips the animation
+let bootPic = true   // false if the glasses refuse the boot pictures: text-only boot
+let hidden = false // HUD hidden: glasses show only the optional corner readout
+let lastInput = ''
+
+// DATA tab: three sub-sections, plus a task view for one open quest
+let dataSec = 0
+const dcur = [0, 0, 0]
+let qOpen: number | null = null
+let tcur = 0
+
+// DATA > CAL
+let calDay = dayStart(Date.now())
+let calEdit = false
+let calStep: 1 | 7 | 30 = 1
+let calCur = 0
+let calView: 'main' | 'agenda' = 'main'
+let agCur = 0
+
+// INV tab: four sections, plus a holotape sub-menu
+const INV_SECTIONS = ['WEAPONS', 'APPAREL', 'AID', 'HOLO'] as const
+let invSec = 0
+const icur = [0, 0, 0, 0]
+let apPage = 0 // APPAREL page: 0 now, 1 forecast, 2 what to wear
+type Holo = 'menu' | 'lists' | 'items' | 'clock' | 'notes' | 'utils'
+let holo: Holo = 'menu'
+let openList: number | null = null
+const hcur = { lists: 0, items: 0, clock: 0, notes: 0, utils: 0 }
+
+type CD = { state: 'idle' | 'run' | 'pause' | 'done'; end: number; left: number }
+const cdTimer: CD = { state: 'idle', end: 0, left: 0 }
+const cdFocus: CD = { state: 'idle', end: 0, left: 0 }
+const cdShown = (cd: CD, min: number) =>
+  cd.state === 'run' ? cd.end - Date.now() : cd.state === 'pause' ? cd.left : min * 60000
+function cdGo(cd: CD, min: number) {
+  if (cd.state === 'idle') { cd.end = Date.now() + min * 60000; cd.state = 'run' }
+  else if (cd.state === 'run') { cd.left = cd.end - Date.now(); cd.state = 'pause' }
+  else if (cd.state === 'pause') { cd.end = Date.now() + cd.left; cd.state = 'run' }
+  else cd.state = 'idle'
+}
+type Mode = 'timer' | 'stopwatch' | 'focus'
+const MODES: Mode[] = ['timer', 'stopwatch', 'focus']
+const MODE_LABEL: Record<Mode, string> = { timer: 'TIMER', stopwatch: 'STOPWATCH', focus: 'FOCUS' }
+let timeMode: Mode = 'timer'
+let swState: 'idle' | 'run' | 'pause' = 'idle'
+let swStart = 0
+let swElapsed = 0
+let swLaps: number[] = []
+const swNow = () => (swState === 'run' ? Date.now() - swStart : swElapsed)
+
+let battTick = 0
+const bar = (v: number, max: number, w = 14) => {
+  const n = Math.max(0, Math.min(w, Math.round((v / max) * w)))
+  return '━'.repeat(n) + '─'.repeat(w - n)
+}
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const mmss = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000))
+  return `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`
+}
+const hms = (ms: number) => {
+  const t = Math.floor(ms / 1000), h = Math.floor(t / 3600)
+  return h ? `${h}:${pad2(Math.floor((t % 3600) / 60))}:${pad2(t % 60)}` : `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`
+}
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+
+/* Text is fitted by real pixel width (firmware font metrics) so lines use the whole screen instead of a fixed character count. */
+const BODY_PX = 556 // usable width inside the body container (576 minus border and padding, with a little safety)
+const CUR_W = getTextWidth('▶ ') // room reserved for the list cursor
+const wPx = (t: string) => getTextWidth(t)
+function fitPx(t: string, px: number): string {
+  if (px <= 0) return ''
+  if (wPx(t) <= px) return t
+  let lo = 0, hi = t.length
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (wPx(t.slice(0, mid).trimEnd() + '…') <= px) lo = mid; else hi = mid - 1 }
+  return t.slice(0, lo).trimEnd() + '…'
+}
+/** left + text (shortened only if it must be) + right, all within px. */
+const fit = (left: string, text: string, right = '', px = BODY_PX) => left + fitPx(text, px - wPx(left) - wPx(right)) + right
+function wrapPx(t: string, px: number, maxLines: number): string[] {
+  const lines: string[] = []
+  let cur = ''
+  for (const word of t.split(/\s+/).filter(Boolean)) {
+    let wd = word
+    while (wPx(wd) > px) { // a single word wider than a whole line
+      if (cur) { lines.push(cur); cur = '' }
+      let k = wd.length
+      while (k > 1 && wPx(wd.slice(0, k)) > px) k--
+      lines.push(wd.slice(0, k)); wd = wd.slice(k)
+    }
+    if (!cur) cur = wd
+    else if (wPx(`${cur} ${wd}`) <= px) cur += ` ${wd}`
+    else { lines.push(cur); cur = wd }
+  }
+  if (cur) lines.push(cur)
+  if (lines.length <= maxLines) return lines
+  const keep = lines.slice(0, maxLines - 1)
+  keep.push(fitPx(lines.slice(maxLines - 1).join(' '), px)) // the last allowed line carries the rest, ending in an ellipsis
+  return keep
+}
+
+function listWindow(total: number, sel: number, rows = ROWS) {
+  const start = Math.max(0, Math.min(sel - Math.floor(rows / 2), total - rows))
+  return { start, end: Math.min(total, start + rows) }
+}
+
+/* ───────────────────────── screens ───────────────────────── */
+
+function bootText(): string {
+  // start the text just right of the picture: picture edge + 8 px gap - the body's own border + padding (5 px), in real space widths
+  const pad = bootPic ? ' '.repeat(Math.ceil((IMG_BOX.boot.x + IMG_BOX.boot.w + 8 - 5) / SPACE_W)) : ''
+  const shown = Math.min(BOOT_LINES.length, Math.floor(bootStep / 2))
+  const lines = ['PIP-BOY TASK.IO  v0.8.0', ...BOOT_LINES.slice(0, shown)]
+  while (lines.length < 5) lines.push(' ')
+  lines.push(bootStep >= BOOT_N ? '■ SYSTEM READY' : `${bar(bootStep, BOOT_N, 14)} ${Math.round((100 * bootStep) / BOOT_N)}%`)
+  return lines.map(l => (l.trim() ? pad + l : l)).join('\n')
+}
+
+function bodyText(): string {
+  if (booting) return bootText()
+  switch (tab) {
+    case T.STAT: return statText()
+    case T.DATA: return dataText()
+    case T.INV: return invText()
+    case T.MAP: return mapText()
+    default: return radioText()
+  }
+}
+
+function statText(): string {
+  if (statView === 'special') {
+    const total = S.special.reduce((a, b) => a + b, 0)
+    const head = `S.P.E.C.I.A.L.   TOTAL ${total}`
+    const { start, end } = listWindow(8, spCursor)
+    const rows: string[] = []
+    for (let i = start; i < end; i++) {
+      const cur = i === spCursor ? '▶' : ' '
+      if (i === 7) rows.push(`${cur} ◀ BACK`)
+      else {
+        const v = S.special[i]
+        rows.push(`${cur} ${SPECIAL[i]}  ${bar(v, 10, 10)}  ${editing && i === spCursor ? `◀ ${v} ▶` : v}`)
+      }
+    }
+    return [head, ...rows].join('\n')
+  }
+  const openQ = activeQuests().length
+  const pd = S.perks.filter(perkDoneToday).length
+  const dueN = S.quests.filter(isDue).length
+  const carry = gearTotals().packedOz
+  const hp = phoneBattery == null ? `${'─'.repeat(6)} --` : `${bar(phoneBattery, 100, 6)} ${phoneBattery}%`
+  const rad = glassesBattery == null ? `${'─'.repeat(6)} --` : `${bar(glassesBattery, 100, 6)} ${glassesBattery}%`
+  return [
+    `LVL ${level()}      CAPS ${S.caps}`,
+    `XP  ${bar(S.xp % 100, 100)} ${S.xp % 100}/100`,
+    `HP ${hp}   RAD ${rad}`,
+    `QUESTS ${openQ} OPEN    PERKS ${pd}/${S.perks.length}`,
+    dueN ? `! ${dueN} QUEST${dueN > 1 ? 'S' : ''} DUE` : `CARRY ${fmtWt(carry)}`,
+    '▶ S.P.E.C.I.A.L.',
+  ].join('\n')
+}
+
+const sectionStrip = () => SECTIONS.map((s, i) => (i === dataSec ? `[${s}]` : s)).join('  ')
+const nextSectionLabel = () => `NEXT SECTION: ${SECTIONS[(dataSec + 1) % SECTIONS.length]}`
+
+function timeItems(first = nextSectionLabel()): string[] {
+  const nextMode = MODE_LABEL[MODES[(MODES.indexOf(timeMode) + 1) % MODES.length]]
+  const head = [first, `MODE: ${MODE_LABEL[timeMode]}  ▶ ${nextMode}`]
+  if (timeMode === 'stopwatch') {
+    const go = swState === 'idle' ? 'START' : swState === 'run' ? 'PAUSE' : 'RESUME'
+    return [...head, go, 'RESET', 'LAP']
+  }
+  const cd = timeMode === 'timer' ? cdTimer : cdFocus
+  const go = cd.state === 'idle' ? 'START' : cd.state === 'run' ? 'PAUSE' : cd.state === 'pause' ? 'RESUME' : 'DISMISS'
+  return [...head, go, 'RESET', '+5 MIN', '-5 MIN']
+}
+
+function dataCount(): number {
+  if (dataSec === 0) return qOpen !== null ? (S.quests.find(q => q.id === qOpen)?.tasks.length ?? 0) + 1 : 1 + activeQuests().length
+  if (dataSec === 1) return 1 + S.perks.length
+  return timeItems().length
+}
+
+function dataText(): string {
+  if (dataSec === 0) {
+    if (qOpen !== null) {
+      const q = S.quests.find(x => x.id === qOpen)
+      if (q) {
+        const pct = questPct(q)
+        const head = fit(q.main ? '★ ' : '', q.title, ` ${bar(pct, 100, 8)} ${pct}%`)
+        const items = [...q.tasks.map(t => fit(`${t.done ? '■' : '□'} `, t.text, '', BODY_PX - CUR_W)), '◀ BACK']
+        const { start, end } = listWindow(items.length, tcur)
+        return [head, ...items.slice(start, end).map((it, i) => `${start + i === tcur ? '▶' : ' '} ${it}`)].join('\n')
+      }
+    }
+    const act = activeQuests()
+    const strip = `${sectionStrip()}   ${act.length} OPEN`
+    const items = [nextSectionLabel(), ...act.map(q => {
+      const extra = (q.due ? ` ${fmtDue(q.due)}` : '') + (q.tasks.length ? ` ${questPct(q)}%` : '')
+      return fit(`${q.done ? '■' : '□'} ${q.main ? '★ ' : ''}${isDue(q) ? '! ' : ''}`, q.title, extra, BODY_PX - CUR_W)
+    })]
+    const { start, end } = listWindow(items.length, dcur[0])
+    const rows = items.slice(start, end).map((it, i) => `${start + i === dcur[0] ? '▶' : ' '} ${it}`)
+    if (!act.length) rows.push('  NO OPEN QUESTS.')
+    return [strip, ...rows].join('\n')
+  }
+  if (dataSec === 1) {
+    const pd = S.perks.filter(perkDoneToday).length
+    const strip = `${sectionStrip()}   ${pd}/${S.perks.length}`
+    const items = [nextSectionLabel(), ...S.perks.map(p => fit(`${perkDoneToday(p) ? '■' : '□'} `, p.name, `  ${perkStreak(p)}d`, BODY_PX - CUR_W))]
+    const { start, end } = listWindow(items.length, dcur[1])
+    const rows = items.slice(start, end).map((it, i) => `${start + i === dcur[1] ? '▶' : ' '} ${it}`)
+    if (!S.perks.length) rows.push('  NO PERKS. ADD ON PHONE.')
+    return [strip, ...rows].join('\n')
+  }
+  return calText()
+}
+
+const CAL_ITEMS = ['CHANGE DATE', 'TODAY', 'AGENDA']
+const stepLabel = () => (calStep === 30 ? 'MONTH' : calStep === 7 ? 'WEEK' : 'DAY')
+
+function calText(): string {
+  const evs = eventsOnDay(calDay)
+  const d = new Date(calDay)
+  const dateLabel = `${DOW3[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`
+  if (calView === 'agenda') {
+    const labels = ['◀ BACK', ...evs.map(occLabel)]
+    const c = Math.min(agCur, labels.length - 1)
+    return [`AGENDA  ${dateLabel}`, ...(evs.length ? expandList(labels, c, ROWS) : ['▶ ◀ BACK', ' ', 'NO EVENTS THIS DAY.'])].join('\n')
+  }
+  // week strip, Sunday first; a ● marks days that have something on them
+  const sun = addDays(calDay, -d.getDay())
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const t = addDays(sun, i)
+    const tok = `${'SMTWTFS'[i]}${new Date(t).getDate()}${eventsOnDay(t).length ? '●' : ''}`
+    return t === calDay ? `[${tok}]` : tok
+  }).join(' ')
+  const head = calEdit ? `◀ ${dateLabel} ▶   ±${stepLabel()}` : `${dateLabel}   ${evs.length} EVENT${evs.length === 1 ? '' : 'S'}`
+  const lines = evs.length ? evs.slice(0, 2).map(e => fitPx(occLabel(e), BODY_PX)) : ['NO EVENTS']
+  while (lines.length < 2) lines.push(' ')
+  if (evs.length > 2) lines[1] = fit('', occLabel(evs[1]), `  +${evs.length - 2} MORE`)
+  const items = [nextSectionLabel(), ...CAL_ITEMS]
+  const ctl = calEdit ? 'CHANGE DATE: SWIPE, PRESS = NEXT STEP' : `${items[calCur]}`
+  return [sectionStrip(), week, head, ...lines, `▶ ${ctl}`].join('\n')
+}
+/** Timer / stopwatch / focus screen, shared by the DATA tab and the INV clock holotape (same state, same controls). */
+function timeScreen(strip: string, first: string, cur: number): string {
+  let big: string, sub: string
+  if (timeMode === 'stopwatch') {
+    big = hms(swNow())
+    sub = swLaps.length ? `LAP ${swLaps.length}   ${hms(swLaps[swLaps.length - 1])}` : 'NO LAPS'
+  } else {
+    const focus = timeMode === 'focus'
+    const cd = focus ? cdFocus : cdTimer
+    const min = focus ? S.focusMin : S.timerMin
+    const shown = cdShown(cd, min)
+    big = mmss(shown)
+    sub = cd.state === 'done' ? (focus ? '■ TIME UP  +15 CAPS' : '■ TIME UP')
+      : cd.state === 'idle' ? `${focus ? 'V.A.T.S. FOCUS' : 'SET'}: ${min} MIN`
+      : bar(shown, min * 60000, 18)
+  }
+  const items = timeItems(first)
+  const { start, end } = listWindow(items.length, cur, 3)
+  const rows = items.slice(start, end).map((it, i) => `${start + i === cur ? '▶' : ' '} ${it}`)
+  return [strip, `        ${big}`, sub, ...rows].join('\n')
+}
+
+function timePress(c: number) {
+  if (c === 1) { timeMode = MODES[(MODES.indexOf(timeMode) + 1) % MODES.length]; return }
+  if (timeMode === 'stopwatch') {
+    if (c === 2) {
+      if (swState === 'idle') { swStart = Date.now(); swState = 'run' }
+      else if (swState === 'run') { swElapsed = Date.now() - swStart; swState = 'pause' }
+      else { swStart = Date.now() - swElapsed; swState = 'run' }
+    } else if (c === 3) { swState = 'idle'; swElapsed = 0; swLaps = [] }
+    else if (c === 4 && swState !== 'idle') swLaps = [...swLaps.slice(-19), swNow()]
+    return
+  }
+  const focus = timeMode === 'focus'
+  const cd = focus ? cdFocus : cdTimer
+  const key = focus ? 'focusMin' : 'timerMin'
+  if (c === 2) cdGo(cd, S[key])
+  else if (c === 3) cd.state = 'idle'
+  else if (c === 4 && cd.state === 'idle') { S[key] = Math.min(180, S[key] + 5); save() }
+  else if (c === 5 && cd.state === 'idle') { S[key] = Math.max(5, S[key] - 5); save() }
+}
+
+const LINE_CHARS = 40 // rough number of characters that fit on one body line; raise or lower to taste
+
+function wrapText(t: string, w: number, maxLines: number): string[] {
+  const lines: string[] = []
+  let cur = ''
+  for (const word of t.split(/\s+/).filter(Boolean)) {
+    let wd = word
+    while (wd.length > w) { // hard-split a word that is longer than a whole line
+      if (cur) { lines.push(cur); cur = '' }
+      lines.push(wd.slice(0, w)); wd = wd.slice(w)
+    }
+    if (!cur) cur = wd
+    else if (cur.length + 1 + wd.length <= w) cur += ' ' + wd
+    else { lines.push(cur); cur = wd }
+  }
+  if (cur) lines.push(cur)
+  if (lines.length > maxLines) {
+    const k = lines.slice(0, maxLines)
+    const l = k[maxLines - 1]
+    k[maxLines - 1] = (l.length >= w ? l.slice(0, w - 1) : l) + '…'
+    return k
+  }
+  return lines
+}
+
+/** Selected entry shows in full (wrapped over up to 3 lines); the rest are single lines using the whole width. */
+function expandList(labels: string[], c: number, budget: number): string[] {
+  const sel = wrapPx(labels[c], BODY_PX - CUR_W, 3)
+  const rem = budget - sel.length
+  let before = Math.min(Math.floor(rem / 2), c)
+  let after = Math.min(rem - Math.floor(rem / 2), labels.length - 1 - c)
+  const spare = rem - before - after // hand unused slots to whichever side still has entries
+  if (spare > 0) {
+    const a = Math.min(spare, labels.length - 1 - c - after)
+    after += a; before += Math.min(spare - a, c - before)
+  }
+  const out: string[] = []
+  for (let i = c - before; i < c; i++) out.push('  ' + fitPx(labels[i], BODY_PX - CUR_W))
+  sel.forEach((l, i) => out.push(i === 0 ? `▶ ${l}` : `    ${l}`))
+  for (let i = c + 1; i <= c + after; i++) out.push('  ' + fitPx(labels[i], BODY_PX - CUR_W))
+  return out
+}
+
+/** Plain scrolling list with a ▶ cursor. */
+function plainRows(labels: string[], c: number, rows: number): string[] {
+  const { start, end } = listWindow(labels.length, c, rows)
+  return labels.slice(start, end).map((l, i) => `${start + i === c ? '▶' : ' '} ${l}`)
+}
+
+const invStrip = () => INV_SECTIONS.map((x, i) => (i === invSec ? `[${x}]` : x)).join(' ')
+const nextInvLabel = () => `NEXT SECTION: ${INV_SECTIONS[(invSec + 1) % INV_SECTIONS.length]}`
+
+function invText(): string {
+  switch (invSec) {
+    case 0: return gearText()
+    case 1: return apparelText()
+    case 2: return aidText()
+    default: return holoText()
+  }
+}
+
+function gearText(): string {
+  const t = gearTotals()
+  const stat = `CARRY ${fmtWt(t.packedOz)}  PACKED ${t.nPacked}/${t.n}  ALL ${fmtWt(t.totalOz)}`
+  const rows = plainRows([nextInvLabel(), ...S.gear.map(g => fit(`${g.packed ? '■' : '□'} `, g.name, ` ${fmtWt(g.oz)}`, BODY_PX - CUR_W))], icur[0], 4)
+  if (!S.gear.length) rows.push('  ADD GEAR ON YOUR PHONE')
+  return [invStrip(), stat, ...rows].join('\n')
+}
+
+const AP_PX = 466 // apparel text stops short of the picture column on the right (it starts at x = 478)
+
+/** The glasses have a single font (no bold), so headers are CAPITALS and their values are lowercase / numbers. */
+function apparelText(): string {
+  const foot = `▶ NEXT: ${INV_SECTIONS[(invSec + 1) % INV_SECTIONS.length]}  ▲▼ ${apPage + 1}/3`
+  if (wxState === 'nolocation') return [invStrip(), 'no location fix.', 'allow location for the app,', 'then come back to this page.', ' ', foot].join('\n')
+  if (!weather) {
+    const msg = wxState === 'error' ? 'weather fetch failed. retrying.' : 'fetching weather…'
+    return [invStrip(), msg, ' ', ' ', ' ', foot].join('\n')
+  }
+  const w = weather
+  const lc = (c: number) => wxText(c).toLowerCase()
+  let lines: string[]
+  if (apPage === 0) {
+    lines = [
+      `NOW ${Math.round(w.temp)}F  FEELS ${Math.round(w.feels)}F`,
+      lc(w.code),
+      `WIND ${Math.round(w.wind)} mph  HUMIDITY ${Math.round(w.humidity)}%`,
+      `RAIN CHANCE ${w.popNext6}%  NOW ${w.precipNow} in`,
+    ]
+  } else if (apPage === 1) {
+    lines = [`NEXT 6H  ${Math.round(w.temp)}F ▶ ${Math.round(w.temp6)}F`,
+      ...w.days.slice(0, 3).map(d => fit(`${d.label} ${Math.round(d.hi)}/${Math.round(d.lo)}F ${d.pop}% `, lc(d.code)))]
+  } else {
+    lines = ['WEAR', ...wrapPx(outfit(w).text, AP_PX, 3)]
+  }
+  while (lines.length < 4) lines.push(' ')
+  return [invStrip(), ...lines.slice(0, 4), foot].join('\n')
+}
+
+function aidText(): string {
+  const g = glassesBattery == null ? 'GLASSES --' : `GLASSES ${glassesBattery}%${glassesCharging ? ' CHG' : glassesWearing ? ' ON' : ''}`
+  const r = ring ? `R1 ${ring.battery ?? '--'}%${ring.charging ? ' CHG' : ''}` : 'R1 --'
+  const items = [nextInvLabel(), ...S.aid.map(a => fit('', a.name, `  ${aidCount(a)}/${a.target}  ${bar(aidCount(a), a.target, 6)}`, BODY_PX - CUR_W))]
+  return [invStrip(), `${g}   ${r}`, ...plainRows(items, icur[2], 4)].join('\n')
+}
+
+function holoText(): string {
+  const strip = invStrip()
+  if (holo === 'menu') {
+    return [strip, 'HOLOTAPES IN YOUR PACK', ...plainRows([nextInvLabel(), 'SHOPPING LIST', 'CLOCK', 'NOTES', 'UTILITIES'], icur[3], 4)].join('\n')
+  }
+  if (holo === 'lists') {
+    const labels = ['◀ BACK', ...S.lists.map(l => fit('', l.name, `  ${listLeft(l)}/${l.items.length} LEFT`, BODY_PX - CUR_W))]
+    return ['HOLOTAPE: SHOPPING LISTS', ...plainRows(labels, hcur.lists, ROWS)].join('\n')
+  }
+  if (holo === 'items') {
+    const l = S.lists.find(x => x.id === openList)
+    if (!l) return 'LIST NOT FOUND'
+    const b = l.items.filter(i => i.state === 'bought').length
+    const m = l.items.filter(i => i.state === 'missing').length
+    const sym = { open: '□', bought: '■', missing: 'X' } as const
+    const labels = ['◀ BACK', ...l.items.map(i => fit(`${sym[i.state]} `, i.text, '', BODY_PX - CUR_W))]
+    const rows = plainRows(labels, hcur.items, ROWS)
+    if (!l.items.length) rows.push('  ADD ITEMS ON YOUR PHONE')
+    return [fit('', l.name, `  ${b} BOUGHT  ${m} MISSING  ${listLeft(l)} LEFT`), ...rows].join('\n')
+  }
+  if (holo === 'clock') return timeScreen('HOLOTAPE: CLOCK', '◀ BACK', hcur.clock)
+  if (holo === 'utils') {
+    const flash = torchBusy ? 'FLASHLIGHT  …' : `FLASHLIGHT  ${torch ? '■ ON' : '□ OFF'}`
+    const rows = plainRows(['◀ BACK', flash], hcur.utils, 2)
+    const msg = torchMsg ? wrapPx(torchMsg, BODY_PX, 3) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
+    return ['HOLOTAPE: UTILITIES', ...rows, ' ', ...msg].join('\n')
+  }
+  // notes
+  const notes = notesSorted()
+  const labels = ['◀ BACK', ...notes.map(n => `${n.done ? '■' : '□'} ${n.text}`)]
+  const c = Math.min(hcur.notes, labels.length - 1)
+  const head = `HOLOTAPE: NOTES ${notes.length ? `${Math.min(c, notes.length)}/${notes.length}` : ''}`
+  if (!notes.length) return [head, '▶ ◀ BACK', ' ', 'NO NOTES YET.', 'ADD NOTES ON YOUR PHONE.'].join('\n')
+  return [head, ...expandList(labels, c, ROWS)].join('\n')
+}
+
+function mapText(): string {
+  const hdg = lastHeading != null ? compass(lastHeading) : '--'
+  const spd = fix?.speed != null && fix.speed >= 0 ? `${Math.round(fix.speed * 2.237)} MPH` : '--'
+  const tracked = S.waypoints.find(w => w.id === S.trackedId)
+  let trackLine = 'TRACK: NONE  (PRESS A MARKER)'
+  if (tracked) { const i = wpInfo(tracked); trackLine = fit('TRACK ', tracked.name, ` ${i.arrow} ${i.dist} ${i.dir}`) }
+  const lines = [
+    `MAP  ${fix ? `${fix.latitude.toFixed(4)}, ${fix.longitude.toFixed(4)}` : 'NO SIGNAL'}`,
+    `HDG ${hdg}    SPD ${spd}`,
+    trackLine,
+  ]
+  const { start, end } = listWindow(1 + S.waypoints.length, cursor[T.MAP], 3)
+  for (let i = start; i < end; i++) {
+    const cur = i === cursor[T.MAP] ? '▶' : ' '
+    if (i === 0) lines.push(`${cur} + MARK HERE`)
+    else {
+      const w = S.waypoints[i - 1], info = wpInfo(w)
+      lines.push(`${cur} ${fit(`${w.id === S.trackedId ? '★' : '○'} `, w.name, `  ${info.dist}`, BODY_PX - CUR_W)}`)
+    }
+  }
+  return lines.join('\n')
+}
+
+function radioText(): string {
+  if (wsState !== 'open') {
+    return [wsState === 'connecting' ? 'CONNECTING…' : 'OFFLINE', ' ',
+      'GLANCE COMPANION NOT FOUND.', 'OPEN IT ON THE PHONE, ALLOW', 'NOTIFICATION ACCESS, START THE BRIDGE.', ' '].join('\n')
+  }
+  const idle = !media || !media.title || media.title === 'No Track'
+  const state = idle ? 'IDLE' : media!.isPlaying ? '▶ ON AIR' : 'PAUSED'
+  const head = `${state}${media?.sourceApp ? `   ${fitPx(media.sourceApp.toUpperCase(), 280)}` : ''}`
+  // every control is visible as a symbol; the selected one is bracketed. Play/pause shows the action a press will perform.
+  const sym = (i: number) => (CTRL[i].cmd === 'play_pause' && media?.isPlaying ? 'II' : CTRL[i].label)
+  const strip = centerLine(CTRL.map((_, i) => (i === ctrlIdx ? `[${sym(i)}]` : sym(i))).join('  '))
+  if (idle) return [head, ' ', 'NOTHING PLAYING.', 'START MUSIC IN YOUR PLAYER APP.', ' ', strip].join('\n')
+  const m = media!
+  const title = wrapPx(m.title, BODY_PX, 2)
+  const pos = mediaPosition()
+  const bar16 = m.duration > 0 ? bar(pos, m.duration, 14) : '─'.repeat(14)
+  const prog = `${clockMs(pos)} ${bar16} ${m.duration > 0 ? clockMs(m.duration) : 'LIVE'}${m.volume != null ? `   VOL ${m.volume}` : ''}`
+  const artist = fitPx(m.artist && m.artist !== 'Unknown Artist' ? m.artist : '', BODY_PX)
+  const lines = [head, ...title, artist || ' ', prog, strip]
+  return lines.join('\n')
+}
+
+// Text containers have no alignment option and the font is proportional, so centring uses estimated glyph widths.
+const textW = (t: string) => getTextWidth(t) // exact widths from the firmware font metrics (@evenrealities/pretext)
+const SPACE_W = getTextWidth(' ')
+const INNER_W = 568 // compass strip width minus border and padding
+const centerLine = (t: string) => ' '.repeat(Math.max(0, Math.round((INNER_W - textW(t)) / 2 / SPACE_W))) + t
+
+/** Fallout-style heading tape. The bracketed centre token (exact heading) sits on the strip's centre line. */
+function compassText(): string {
+  if (!S.compass) return centerLine('COMPASS OFF  (ENABLE ON PHONE)')
+  if (lastHeading == null) return centerLine(locOn ? 'MOVE TO GET A GPS HEADING' : 'WAITING FOR GPS')
+  const center = Math.round(lastHeading / 15) * 15
+  const tok = (k: number) => {
+    const d = (((center + 15 * k) % 360) + 360) % 360
+    return d % 45 === 0 ? DIRS[d / 45] : '.'
+  }
+  const left = [-5, -4, -3, -2, -1].map(tok).join(' ') + ' '
+  const right = ' ' + [1, 2, 3, 4, 5].map(tok).join(' ')
+  const mid = `[${compass(lastHeading)} ${String(Math.round(lastHeading) % 360).padStart(3, '0')}]`
+  const pad = Math.max(0, Math.round((INNER_W / 2 - textW(left) - textW(mid) / 2) / SPACE_W))
+  return ' '.repeat(pad) + left + mid + right
+}
+
+const headerText = () => TABS.map((t, i) => (i === tab ? `[${t}]` : t)).join(' ')
+const cornerText = () => {
+  const d = new Date()
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}  ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+const footerText = () => {
+  if (voiceMsg && Date.now() < voiceUntil) return fitPx(voiceMsg, 560)
+  const base = editing ? '▲▼ CHANGE   ● DONE'
+    : tab === T.DATA && dataSec === 2 && calEdit ? `▲▼ DATE ±${stepLabel()}  ● NEXT STEP`
+    : tab === T.RADIO ? '▲▼ CONTROL  ● SEND  ◇◇ TAB  HOLD: HIDE'
+    : '▲▼ MOVE  ● SELECT  ◇◇ TAB  HOLD: HIDE'
+  return DEBUG && lastInput ? `${base}  ${lastInput}` : base
+}
+
+/** Corner readout while the HUD is hidden: due reminders and every timer that is running, paused or finished. */
+function overlayText(): string {
+  if (!S.overlay) return ' '
+  const lines: string[] = []
+  const due = S.quests.filter(isDue).length
+  if (due) lines.push(`! ${due} DUE`)
+  const cdLine = (tag: string, cd: CD, min: number) => {
+    if (cd.state === 'idle') return
+    lines.push(`${tag} ${cd.state === 'done' ? 'DONE' : mmss(cdShown(cd, min))}${cd.state === 'pause' ? ' (P)' : ''}`)
+  }
+  cdLine('T', cdTimer, S.timerMin)
+  if (swState !== 'idle') lines.push(`S ${hms(swNow())}${swState === 'pause' ? ' (P)' : ''}`)
+  cdLine('F', cdFocus, S.focusMin)
+  return lines.length ? lines.join('\n') : ' '
+}
+
+/* ───────────────────────── glasses rendering ───────────────────────── */
+
+const C = { hdr: 1, clk: 2, body: 3, foot: 4, ovl: 5, cmp: 6 } as const
+const IMG = { wx: 7, cloth: 8, boot: 9 } as const
+// image containers sit in the right-hand column of the body and only show anything on INV > APPAREL
+const IMG_BOX = { wx: { x: 478, y: 40, w: 94, h: 66, name: 'wximg' }, cloth: { x: 478, y: 108, w: 94, h: 108, name: 'clothimg' },
+  boot: { x: 8, y: 40, w: 164, h: 144, name: 'bootimg' } } as const
+const NAME = { 1: 'hdr', 2: 'clk', 3: 'body', 4: 'foot', 5: 'ovl', 6: 'cmp' } as const
+type CId = 1 | 2 | 3 | 4 | 5 | 6
+
+const mk = (id: CId, x: number, y: number, w: number, h: number, content: string, o: Partial<TextContainerProperty> = {}) =>
+  new TextContainerProperty({
+    xPosition: x, yPosition: y, width: w, height: h,
+    borderWidth: 0, borderColor: 8, borderRadius: 6, paddingLength: 6,
+    containerID: id, containerName: NAME[id], content, isEventCapture: 0, ...o,
+  })
+
+// 576x288: header strip, body, compass strip, hint line
+const hudObjects = () => [
+  mk(C.hdr, 0, 0, 336, 34, headerText(), { borderWidth: 1, paddingLength: 2 }),
+  mk(C.clk, 338, 0, 238, 34, cornerText(), { borderWidth: 1, paddingLength: 2 }),
+  mk(C.body, 0, 36, 576, 182, bodyText(), { borderWidth: 1, borderColor: 12, paddingLength: 4, isEventCapture: 1 }),
+  mk(C.cmp, 0, 220, 576, 34, compassText(), { borderWidth: 1, borderColor: 10, paddingLength: 3 }),
+  mk(C.foot, 0, 256, 576, 32, footerText(), { textColor: 2, paddingLength: 3 }),
+]
+// Hidden layout: one small borderless container in the top-right corner. It still captures input so you can bring the HUD back.
+const hiddenObjects = () => [
+  mk(C.ovl, 416, 0, 160, 104, overlayText(), { paddingLength: 4, isEventCapture: 1 }),
+]
+const MENU_ITEMS = [...TABS, 'VOICE'] as const
+const menuObj = () => new MenuContainerProperty({ menuItems: MENU_ITEMS.map((n, i) => new MenuItemProperty({ itemName: n, itemID: i + 1 })) })
+
+const imageObjectsFor = (l: Layout) => (l === 'boot' ? [bootImage()] : l === 'wx' ? [wxImage()] : l === 'cloth' ? [clothImage()] : [])
+const wxImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.wx.x, yPosition: IMG_BOX.wx.y, width: IMG_BOX.wx.w, height: IMG_BOX.wx.h, containerID: IMG.wx, containerName: IMG_BOX.wx.name })
+const clothImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.cloth.x, yPosition: IMG_BOX.cloth.y, width: IMG_BOX.cloth.w, height: IMG_BOX.cloth.h, containerID: IMG.cloth, containerName: IMG_BOX.cloth.name })
+const bootImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.boot.x, yPosition: IMG_BOX.boot.y, width: IMG_BOX.boot.w, height: IMG_BOX.boot.h, containerID: IMG.boot, containerName: IMG_BOX.boot.name })
+
+/**
+ * Which containers exist right now. A blank image container still hides the text underneath it, so picture containers are
+ * only in the layout while they are used: the boot picture during boot, the weather pictures on INV > APPAREL.
+ */
+type Layout = 'boot' | 'hud' | 'wx' | 'cloth' | 'hidden'
+const wantLayout = (): Layout =>
+  hidden ? 'hidden' : booting && bootPic ? 'boot'
+  : tab === T.INV && invSec === 1 ? (apPage === 0 ? 'wx' : apPage === 2 ? 'cloth' : 'hud') : 'hud'
+const hudContent = (): Record<number, string> => ({
+  [C.hdr]: headerText(), [C.clk]: cornerText(), [C.body]: bodyText(), [C.cmp]: compassText(), [C.foot]: footerText(),
+})
+
+const created = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({
+  containerTotalNum: 6,
+  textObject: hudObjects(),
+  imageObject: imageObjectsFor('boot'),
+  menuObject: menuObj(),
+}))
+if (created !== 0) console.error('createStartUpPageContainer failed with code', created)
+
+let last: Record<number, string> = hudContent()
+let laidOut: Layout = 'boot'
+let rendering = false
+let dirty = false
+
+async function push() {
+  const want = wantLayout()
+  if (want !== laidOut) {
+    // layout change = full rebuild (brief flicker); the new containers already carry current content
+    laidOut = want
+    const text = want === 'hidden' ? hiddenObjects() : hudObjects()
+    const imgs = imageObjectsFor(want)
+    const ok = await bridge.rebuildPageContainer(new RebuildPageContainer({
+      containerTotalNum: text.length + imgs.length, textObject: text, ...(imgs.length ? { imageObject: imgs } : {}),
+      ...(want === 'hidden' ? {} : { menuObject: menuObj() }), // no custom menu while hidden, so a hold can never wake the display
+    }))
+    if (!ok) console.error('rebuildPageContainer failed for', want)
+    last = want === 'hidden' ? { [C.ovl]: overlayText() } : hudContent()
+    for (const k of Object.keys(imgSent)) delete imgSent[Number(k)] // rebuilt image containers start empty
+    return
+  }
+  const next = hidden ? { [C.ovl]: overlayText() } : hudContent()
+  for (const key of Object.keys(next)) {
+    const id = Number(key) as CId
+    if (last[id] === next[id]) continue
+    last[id] = next[id]
+    await bridge.textContainerUpgrade(new TextContainerUpgrade({
+      containerID: id, containerName: NAME[id], content: next[id],
+    }))
+  }
+  if (laidOut === 'wx' || laidOut === 'cloth') await syncImages()
+}
+
+/* weather + outfit pictures: drawn on a canvas, sent as PNG bytes (the host converts them to 4-bit grey) */
+const imgSent: Record<number, string> = {} // what each image container currently shows ('' = blank)
+
+function desiredImages(): { wx: string; cloth: string } {
+  if (!weather) return { wx: '', cloth: '' }
+  return { wx: skyOf(weather.code), cloth: outfit(weather).icons.join(',') }
+}
+async function pngBytes(w: number, h: number, draw?: (c: CanvasRenderingContext2D) => void): Promise<Uint8Array> {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h
+  const c = cv.getContext('2d')!
+  c.fillStyle = '#000'; c.fillRect(0, 0, w, h) // black = transparent on the glasses
+  c.strokeStyle = '#fff'; c.fillStyle = '#fff'; c.lineWidth = 2; c.lineJoin = 'round'; c.lineCap = 'round'
+  draw?.(c)
+  const blob = await new Promise<Blob>((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('toBlob failed'))), 'image/png'))
+  return new Uint8Array(await blob.arrayBuffer())
+}
+/** Image updates must not overlap (SDK rule), so every send goes through one queue. */
+let imgChain: Promise<unknown> = Promise.resolve()
+function sendImage(id: number, name: string, bytes: Uint8Array): Promise<boolean> {
+  const run = async () => {
+    try {
+      const r = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: id, containerName: name, imageData: bytes }))
+      if (r !== ImageRawDataUpdateResult.success) { console.error('image update failed:', r); return false }
+      return true
+    } catch (e) { console.error('image update error', e); return false }
+  }
+  const p = imgChain.then(run, run)
+  imgChain = p
+  return p
+}
+
+async function syncImages() {
+  const want = desiredImages()
+  const targets = laidOut === 'wx' ? [[IMG.wx, IMG_BOX.wx, want.wx]] as const : [[IMG.cloth, IMG_BOX.cloth, want.cloth]] as const
+  for (const [id, box, key] of targets) {
+    if ((imgSent[id] ?? '') === key) continue
+    imgSent[id] = key // set first so a failing update is not retried every second
+    try {
+      const bytes = await pngBytes(box.w, box.h, !key ? undefined : c => {
+        if (id === IMG.wx) drawSky(c, key as Sky, 4, 2, box.w - 8, box.h - 4)
+        else (key.split(',') as Icon[]).forEach((ic, i) => drawIcon(c, ic, (i % 2) * 47 + 3, Math.floor(i / 2) * 36 + 3, 41, 30))
+      })
+      await sendImage(id, box.name, bytes)
+    } catch (e) { console.error('image update error', e) }
+  }
+}
+// serialises updates so two upgrades never overlap
+async function render() {
+  dirty = true
+  if (rendering) return
+  rendering = true
+  try { while (dirty) { dirty = false; await push() } } finally { rendering = false }
+}
+
+/* ───────────────────────── input ───────────────────────── */
+
+type Act = 'up' | 'down' | 'select' | 'next' | 'hide'
+
+function toAct(ev: EvenHubEvent): { act: Act; label: string } | null {
+  const sys = ev.sysEvent
+  if (sys?.eventType === OsEventTypeList.LONG_PRESS_EVENT) return { act: 'hide', label: 'sys long' }
+
+  const e = ev.textEvent ?? ev.listEvent
+  if (e) {
+    const label = `${ev.textEvent ? 'text' : 'list'}:${e.eventType ?? 'click'}`
+    switch (e.eventType) {
+      case OsEventTypeList.SCROLL_TOP_EVENT: return { act: 'up', label }
+      case OsEventTypeList.SCROLL_BOTTOM_EVENT: return { act: 'down', label }
+      case OsEventTypeList.DOUBLE_CLICK_EVENT: return { act: 'next', label }
+      case OsEventTypeList.CLICK_EVENT:
+      case undefined: return { act: 'select', label }
+    }
+    return null
+  }
+  // Some sources (ring, temple) can arrive on sysEvent instead of the capturing container.
+  if (sys) {
+    const label = `sys:${sys.eventType ?? 'none'}/src${sys.eventSource ?? '-'}`
+    switch (sys.eventType) {
+      case OsEventTypeList.SCROLL_TOP_EVENT: return { act: 'up', label }
+      case OsEventTypeList.SCROLL_BOTTOM_EVENT: return { act: 'down', label }
+      case OsEventTypeList.DOUBLE_CLICK_EVENT: return { act: 'next', label }
+      case OsEventTypeList.CLICK_EVENT: return { act: 'select', label }
+      case undefined: if (sys.eventSource !== undefined) return { act: 'select', label }
+    }
+  }
+  return null
+}
+
+function setTab(i: number) {
+  tab = ((i % TABS.length) + TABS.length) % TABS.length
+  statView = 'home'; editing = false; qOpen = null; holo = 'menu'; calEdit = false; calView = 'main'
+}
+function switchTab(delta: number) { setTab(tab + delta) }
+
+/** Moves a list cursor; swiping past the last row wraps to the top, and past the first row wraps to the bottom. */
+const nav = (act: Act, c: number, n: number) =>
+  n <= 0 ? 0 : act === 'up' ? (c <= 0 ? n - 1 : c - 1) : act === 'down' ? (c >= n - 1 ? 0 : c + 1) : c
+
+function handle(act: Act) {
+  if (hidden) { // while hidden only a double press wakes the HUD; single presses, long presses and swipes are ignored
+    if (act === 'next') hidden = false
+    return
+  }
+  if (act === 'hide') { hidden = true; editing = false; return }
+  if (act === 'next') return switchTab(1)
+
+  if (tab === T.STAT) {
+    if (statView === 'home') {
+      if (act === 'select') { statView = 'special'; spCursor = 0; editing = false }
+      return
+    }
+    if (editing) {
+      if (act === 'up') setSpecial(spCursor, S.special[spCursor] + 1)
+      if (act === 'down') setSpecial(spCursor, S.special[spCursor] - 1)
+      if (act === 'select') editing = false
+      return
+    }
+    spCursor = nav(act, spCursor, 8)
+    if (act === 'select') { if (spCursor === 7) statView = 'home'; else editing = true }
+    return
+  }
+
+  if (tab === T.DATA) {
+    if (dataSec === 2) return handleCal(act)
+    if (dataSec === 0 && qOpen !== null) { // task view for one quest
+      const q = S.quests.find(x => x.id === qOpen)
+      if (!q) { qOpen = null; return }
+      tcur = nav(act, tcur, q.tasks.length + 1)
+      if (act === 'select') { if (tcur === q.tasks.length) qOpen = null; else toggleTask(q.id, q.tasks[tcur].id) }
+      return
+    }
+    dcur[dataSec] = nav(act, dcur[dataSec], dataCount())
+    if (act !== 'select') return
+    const c = dcur[dataSec]
+    if (c === 0) { dataSec = (dataSec + 1) % SECTIONS.length; calEdit = false; calView = 'main'; return }
+    if (dataSec === 0) {
+      const q = activeQuests()[c - 1]; if (!q) return
+      if (q.tasks.length) { qOpen = q.id; tcur = 0 } else toggleQuest(q.id)
+    } else {
+      const p = S.perks[c - 1]; if (p) togglePerk(p.id)
+    }
+    return
+  }
+
+  if (tab === T.INV) return handleInv(act)
+
+  if (tab === T.RADIO) { // swipe picks a control, press sends it
+    ctrlIdx = nav(act, ctrlIdx, CTRL.length)
+    if (act === 'select') sendCmd(CTRL[ctrlIdx].cmd)
+    return
+  }
+
+  // MAP list
+  const n = 1 + S.waypoints.length
+  const c = cursor[tab]
+  cursor[tab] = nav(act, c, n)
+  if (act !== 'select' || !n) return
+
+  if (tab === T.MAP) {
+    if (c === 0) void markHere()
+    else { const id = S.waypoints[c - 1].id; S.trackedId = S.trackedId === id ? null : id; changed() }
+  }
+}
+
+function handleCal(act: Act) {
+  const evs = eventsOnDay(calDay)
+  if (calView === 'agenda') {
+    agCur = nav(act, agCur, 1 + evs.length)
+    if (act === 'select' && agCur === 0) calView = 'main'
+    return
+  }
+  if (calEdit) { // swipe moves the date, press widens the step (day -> week -> month) and then finishes
+    const dir = act === 'up' ? 1 : act === 'down' ? -1 : 0
+    if (dir) calDay = calStep === 30 ? addMonths(calDay, dir) : addDays(calDay, dir * calStep)
+    if (act === 'select') { if (calStep === 30) { calEdit = false; calStep = 1 } else calStep = calStep === 1 ? 7 : 30 }
+    return
+  }
+  calCur = nav(act, calCur, 1 + CAL_ITEMS.length)
+  if (act !== 'select') return
+  if (calCur === 0) { dataSec = (dataSec + 1) % SECTIONS.length; calCur = 0 }
+  else if (calCur === 1) { calEdit = true; calStep = 1 }
+  else if (calCur === 2) calDay = dayStart(Date.now())
+  else { calView = 'agenda'; agCur = 0 }
+}
+
+const nextInv = () => { invSec = (invSec + 1) % INV_SECTIONS.length; holo = 'menu'; apPage = 0 }
+
+function handleInv(act: Act) {
+  if (invSec === 1) { // APPAREL: swipe = page, press = next section
+    if (act === 'up') apPage = Math.max(0, apPage - 1)
+    if (act === 'down') apPage = Math.min(2, apPage + 1)
+    if (act === 'select') nextInv()
+    return
+  }
+  if (invSec === 0 || invSec === 2) { // WEAPONS (gear) and AID: row 0 = next section
+    const list = invSec === 0 ? S.gear : S.aid
+    icur[invSec] = nav(act, icur[invSec], 1 + list.length)
+    if (act !== 'select') return
+    const c = icur[invSec]
+    if (c === 0) nextInv()
+    else if (invSec === 0) toggleGear(S.gear[c - 1].id)
+    else bumpAid(S.aid[c - 1].id)
+    return
+  }
+  // HOLO
+  if (holo === 'menu') {
+    icur[3] = nav(act, icur[3], 5)
+    if (act !== 'select') return
+    const c = icur[3]
+    if (c === 0) nextInv()
+    else holo = c === 1 ? 'lists' : c === 2 ? 'clock' : c === 3 ? 'notes' : 'utils'
+    return
+  }
+  if (holo === 'lists') {
+    hcur.lists = nav(act, hcur.lists, 1 + S.lists.length)
+    if (act !== 'select') return
+    if (hcur.lists === 0) holo = 'menu'
+    else { openList = S.lists[hcur.lists - 1].id; hcur.items = 0; holo = 'items' }
+    return
+  }
+  if (holo === 'items') {
+    const l = S.lists.find(x => x.id === openList)
+    if (!l) { holo = 'lists'; return }
+    hcur.items = nav(act, hcur.items, 1 + l.items.length)
+    if (act !== 'select') return
+    if (hcur.items === 0) holo = 'lists'
+    else cycleShopItem(l.id, l.items[hcur.items - 1].id)
+    return
+  }
+  if (holo === 'clock') {
+    hcur.clock = nav(act, hcur.clock, timeItems('').length)
+    if (act !== 'select') return
+    if (hcur.clock === 0) holo = 'menu'
+    else timePress(hcur.clock)
+    return
+  }
+  if (holo === 'utils') {
+    hcur.utils = nav(act, hcur.utils, 2)
+    if (act !== 'select') return
+    if (hcur.utils === 0) holo = 'menu'
+    else void setTorch(!torch)
+    return
+  }
+  // notes
+  const notes = notesSorted()
+  hcur.notes = nav(act, hcur.notes, 1 + notes.length)
+  if (act !== 'select') return
+  if (hcur.notes === 0) holo = 'menu'
+  else toggleNote(notes[hcur.notes - 1].id)
+}
+
+let lastAct = ''
+let lastActAt = 0
+bridge.onEvenHubEvent(ev => {
+  if (ev.audioEvent) { onAudio(ev.audioEvent); return }
+  if (booting) { bootSkip = true; return }
+  const mi = ev.menuItemClickEvent?.itemID
+  if (mi) { // contextual menu: 1-5 jump to a tab, 6 starts listening for a voice command
+    if (mi >= 1 && mi <= TABS.length) setTab(mi - 1)
+    else if (mi === TABS.length + 1) void startVoice()
+    void syncLocation(); render(); renderPhone(); return
+  }
+  const r = toAct(ev)
+  if (!r) return
+  const now = Date.now()
+  if (r.act === lastAct && now - lastActAt < 120) return // swallow duplicate deliveries
+  lastAct = r.act; lastActAt = now
+  lastInput = r.label
+  handle(r.act)
+  void syncLocation()
+  render()
+  renderPhone()
+})
+
+/* ───────────────────────── clocks & device ───────────────────────── */
+
+window.setInterval(() => {
+  let finished = false
+  for (const [cd, isFocus] of [[cdTimer, false], [cdFocus, true]] as const) {
+    if (cd.state === 'run' && cd.end - Date.now() <= 0) {
+      cd.state = 'done'; finished = true
+      if (isFocus) reward(15, 15, 1)
+    }
+  }
+  if (finished) { save(); renderPhone() }
+  if (wsState === 'closed' && Date.now() >= wsRetryAt) connectBridge()
+  syncBridgeVisibility()
+  if (tab === T.INV && invSec === 1 && !hidden && wxState !== 'loading'
+      && (!weather || Date.now() - weather.at > WX_STALE_MS) && Date.now() - wxTried > 60000) void fetchWeather()
+  if (++battTick % 60 === 0) { if (purgeDoneQuests()) changed(); else renderPhone() }
+  render() // diffed against the last frame, so only changed containers (countdown, clock, compass) are sent
+}, 1000)
+
+try {
+  const info = await bridge.getDeviceInfo()
+  glassesBattery = info?.status?.batteryLevel
+  glassesCharging = !!info?.status?.isCharging
+  glassesWearing = info?.status?.isWearing
+  bridge.onDeviceStatusChanged(s => {
+    if (info && s.sn === info.sn) {
+      glassesBattery = s.batteryLevel; glassesCharging = !!s.isCharging; glassesWearing = s.isWearing
+    } else {
+      ring = { battery: s.batteryLevel, charging: !!s.isCharging }
+    }
+    render(); renderPhone()
+  })
+} catch { /* battery is optional */ }
+void initPhoneBattery()
+
+/* ───────────────────────── phone companion UI ───────────────────────── */
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+
+function btn(label: string, onClick: () => void) {
+  const b = document.createElement('button'); b.textContent = label; b.onclick = onClick; return b
+}
+function link(label: string, href: string) {
+  const a = document.createElement('a'); a.textContent = label; a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a
+}
+function row(text: string, done: boolean, ...extras: HTMLElement[]) {
+  const el = document.createElement('li'); if (done) el.className = 'done'
+  const t = document.createElement('span'); t.className = 't'; t.textContent = text
+  el.append(t, ...extras); return el
+}
+const say = (id: string, msg: string) => { $(id).textContent = msg }
+
+/**
+ * Re-renders replace whole lists, which destroyed the focused "add task" input and dismissed the keyboard every time any
+ * state changed (media updates, location, timers...). Now a list that contains the focused input is left alone and refreshed
+ * once focus leaves, and typed-but-unsent text in keyed inputs survives a rebuild.
+ */
+let phonePending = false
+const isTextField = (el: Element | null) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
+function setKids(id: string, ...kids: Node[]) {
+  const el = $(id)
+  if (isTextField(document.activeElement) && el.contains(document.activeElement)) { phonePending = true; return }
+  const saved = new Map<string, string>()
+  el.querySelectorAll<HTMLInputElement>('input[data-key]').forEach(i => saved.set(i.dataset.key!, i.value))
+  el.replaceChildren(...kids)
+  el.querySelectorAll<HTMLInputElement>('input[data-key]').forEach(i => {
+    const v = saved.get(i.dataset.key!); if (v !== undefined) i.value = v
+  })
+}
+document.addEventListener('focusout', () => window.setTimeout(() => {
+  if (phonePending && !isTextField(document.activeElement)) { phonePending = false; renderPhone() }
+}, 150))
+const refocus = (key: string) => window.requestAnimationFrame(() =>
+  document.querySelector<HTMLInputElement>(`input[data-key="${key}"]`)?.focus())
+
+function questRow(q: Quest) {
+  const pct = questPct(q)
+  const dueTxt = (q.due ? ` · ${isDue(q) ? 'OVERDUE ' : 'due '}${fmtDue(q.due)}` : '') + (q.done ? ` · deletes in ${keepLabel(q)}` : '')
+  const li = row(`${q.main ? '★ ' : ''}${q.title}${q.tasks.length ? ` (${pct}%)` : ''}${dueTxt}`, q.done,
+    ...(q.tasks.length ? [] : [btn(q.done ? 'UNDO' : 'DONE', () => toggleQuest(q.id))]),
+    btn('X', () => deleteQuest(q.id)))
+  li.classList.add('quest')
+  const sub = document.createElement('div'); sub.className = 'sub-tasks'
+  for (const t of q.tasks) {
+    const tl = row(t.text, t.done, btn(t.done ? 'UNDO' : 'DONE', () => toggleTask(q.id, t.id)), btn('X', () => deleteTask(q.id, t.id)))
+    sub.append(tl)
+  }
+  const add = document.createElement('div'); add.className = 'row'
+  const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = 'Add task'; inp.maxLength = 40
+  inp.dataset.key = `task-${q.id}`
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addTask(q.id, inp.value); inp.value = ''; refocus(`task-${q.id}`) } }
+  add.append(inp, btn('+', () => { addTask(q.id, inp.value); inp.value = ''; refocus(`task-${q.id}`) }))
+  sub.append(add)
+  li.append(sub)
+  return li
+}
+
+function renderPhone() {
+  $('voiceMsgPhone').textContent = voiceLog ? `Last: ${voiceLog}` : ''
+  $('voiceKeyState').textContent = S.voice.key ? 'A speech-to-text key is saved on this phone.' : 'No speech-to-text key saved yet.'
+  $('torchBtn').textContent = torch ? 'TURN FLASHLIGHT OFF' : 'TURN FLASHLIGHT ON'
+  $('torchMsg').textContent = torchMsg.toLowerCase()
+  $('hideBtn').textContent = hidden ? 'SHOW GLASSES DISPLAY' : 'HIDE GLASSES DISPLAY'
+  $<HTMLInputElement>('overlayChk').checked = S.overlay
+  $<HTMLInputElement>('compassChk').checked = S.compass
+  $('battNote').textContent = `${phoneBatteryNote}${glassesBattery != null ? ` · Glasses: ${glassesBattery}%` : ''}${ring ? ` · R1 ring: ${ring.battery ?? '--'}%` : ''}`
+  $('stats').textContent = `LVL ${level()} | CAPS ${S.caps} | XP ${S.xp % 100}/100`
+
+  setKids('questList', ...[...S.quests].sort((a, b) => Number(a.done) - Number(b.done)).map(questRow))
+  setKids('perkList', ...S.perks.map(p =>
+    row(`${p.name} (${perkStreak(p)}d)`, perkDoneToday(p),
+      btn(perkDoneToday(p) ? 'UNDO' : 'DONE', () => togglePerk(p.id)), btn('X', () => deletePerk(p.id)))))
+
+  setKids('special', ...SPECIAL_FULL.map((name, i) => {
+    const li = row(`${SPECIAL[i]} ${name}`, false, btn('−', () => setSpecial(i, S.special[i] - 1)))
+    const v = document.createElement('span'); v.className = 'val'; v.textContent = String(S.special[i])
+    li.append(v, btn('+', () => setSpecial(i, S.special[i] + 1)))
+    return li
+  }))
+
+  setKids('noteList', ...notesSorted().map(n =>
+    row(n.text, n.done, btn(n.done ? 'UNDO' : 'DONE', () => toggleNote(n.id)), btn('X', () => deleteNote(n.id)))))
+
+  const gt = gearTotals()
+  $('gearTotals').textContent = `Carrying ${fmtWt(gt.packedOz)} (${gt.nPacked}/${gt.n} packed) · everything ${fmtWt(gt.totalOz)}`
+  setKids('gearList', ...S.gear.map(g =>
+    row(`${g.name} · ${fmtWt(g.oz)}`, g.packed, btn(g.packed ? 'UNPACK' : 'PACK', () => toggleGear(g.id)), btn('X', () => deleteGear(g.id)))))
+
+  setKids('shopLists', ...S.lists.map(l => {
+    const box = document.createElement('div'); box.className = 'shop'
+    const h = document.createElement('div'); h.className = 'row'
+    const t = document.createElement('strong'); t.className = 't'; t.textContent = `${l.name} (${listLeft(l)} left)`
+    h.append(t, btn('DEL LIST', () => deleteList(l.id)))
+    const ul = document.createElement('ul')
+    for (const it of l.items) {
+      const label = it.state === 'open' ? 'OPEN' : it.state === 'bought' ? 'BOUGHT' : 'MISSING'
+      ul.append(row(it.text, it.state === 'bought', btn(label, () => cycleShopItem(l.id, it.id)), btn('X', () => deleteShopItem(l.id, it.id))))
+    }
+    const add = document.createElement('div'); add.className = 'row'
+    const inp = document.createElement('input'); inp.type = 'text'; inp.placeholder = 'Add item'; inp.maxLength = 40
+    inp.dataset.key = `shop-${l.id}`
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addShopItem(l.id, inp.value); inp.value = ''; refocus(`shop-${l.id}`) } }
+    add.append(inp, btn('+', () => { addShopItem(l.id, inp.value); inp.value = ''; refocus(`shop-${l.id}`) }))
+    box.append(h, ul, add); return box
+  }))
+
+  setKids('aidList', ...S.aid.map(a =>
+    row(`${a.name} · ${aidCount(a)}/${a.target} today`, aidCount(a) >= a.target,
+      btn('+1', () => bumpAid(a.id)), btn('X', () => deleteAid(a.id)))))
+
+  $('wxState').textContent = weather
+    ? `${Math.round(weather.temp)}F (feels ${Math.round(weather.feels)}F), ${wxText(weather.code)}, rain chance next 6h ${weather.popNext6}%. Updated ${fmtDue(weather.at)}.`
+    : wxState === 'loading' ? 'Fetching weather…' : wxState === 'nolocation' ? 'No location fix. Allow location for the app and try again.'
+    : wxState === 'error' ? 'Weather fetch failed (network or whitelist). Try again.' : 'Not fetched yet. Opens automatically on the APPAREL section.'
+
+  {
+    const from = dayStart(Date.now()), to = addDays(from, 14)
+    const rows: { t: number; ev: CalEvent }[] = []
+    for (const ev of S.events) for (const t of occurrences(ev, from, to)) rows.push({ t, ev })
+    rows.sort((a, b) => a.t - b.t)
+    const imported = S.events.filter(e => e.src === 'ics').length
+    $('evCount').textContent = `${S.events.length} events stored (${imported} imported). Showing the next 14 days.`
+    setKids('evList', ...rows.slice(0, 40).map(({ t, ev }) => {
+      const d = new Date(t)
+      const when = `${DOW3[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${ev.allDay ? 'all day' : `${pad2(d.getHours())}:${pad2(d.getMinutes())}`}`
+      return row(`${when} · ${ev.title}${ev.rrule ? ' (repeats)' : ''}${ev.src === 'ics' ? ' [imported]' : ''}`, false,
+        ...(ev.src === 'manual' ? [btn('X', () => deleteEvent(ev.id))] : []))
+    }))
+  }
+
+  setKids('wpList', ...S.waypoints.map(w => {
+    const i = wpInfo(w)
+    return row(`${w.id === S.trackedId ? '★ ' : ''}${w.name} ${fix ? `· ${i.dist} ${i.dir}` : ''}`, false,
+      link('MAP', `https://www.google.com/maps/search/?api=1&query=${w.lat},${w.lng}`),
+      link('GO', `https://www.google.com/maps/dir/?api=1&destination=${w.lat},${w.lng}`),
+      btn(w.id === S.trackedId ? 'UNTRACK' : 'TRACK', () => { S.trackedId = w.id === S.trackedId ? null : w.id; changed() }),
+      btn('X', () => deleteWaypoint(w.id)))
+  }))
+
+  const idle = !media || !media.title || media.title === 'No Track'
+  $('radioState').textContent = wsState === 'open'
+    ? `Connected to Glance Companion${media?.version ? ` v${media.version}` : ''}${media?.sourceApp ? ` · player: ${media.sourceApp}` : ''}`
+    : wsState === 'connecting' ? 'Connecting to Glance Companion…'
+    : 'Not connected. Open Glance Companion, allow notification access and start the bridge.'
+  $('radioNow').textContent = wsState === 'open' && !idle
+    ? `${media!.isPlaying ? 'Playing' : 'Paused'}: ${media!.title}${media!.artist && media!.artist !== 'Unknown Artist' ? ' - ' + media!.artist : ''} (${clockMs(mediaPosition())}${media!.duration ? ' / ' + clockMs(media!.duration) : ''})${media!.volume != null ? ` · volume ${media!.volume}%` : ''}`
+    : wsState === 'open' ? 'Nothing playing.' : ''
+}
+
+$('torchBtn').onclick = () => { void setTorch(!torch) }
+$('utilPerm').onclick = async () => {
+  say('utilMsg', 'Requesting…')
+  say('utilMsg', await requestUtilityAccess())
+  say('utilPermState', await utilPermState())
+}
+void utilPermState().then(t => say('utilPermState', t))
+$('hideBtn').onclick = () => { hidden = !hidden; void syncLocation(); render(); renderPhone() }
+$<HTMLInputElement>('overlayChk').onchange = e => { S.overlay = (e.target as HTMLInputElement).checked; changed() }
+$<HTMLInputElement>('compassChk').onchange = e => { S.compass = (e.target as HTMLInputElement).checked; changed(); void syncLocation() }
+$('questAdd').onclick = () => {
+  const i = $<HTMLInputElement>('questIn'), m = $<HTMLInputElement>('questMain')
+  const d = $<HTMLInputElement>('questDue')
+  const due = d.value ? new Date(d.value).getTime() : null
+  addQuest(i.value, m.checked, due && Number.isFinite(due) ? due : null); i.value = ''; m.checked = false; d.value = ''
+}
+$('perkAdd').onclick = () => { const i = $<HTMLInputElement>('perkIn'); addPerk(i.value); i.value = '' }
+$('noteAdd').onclick = () => { const t = $<HTMLInputElement>('noteIn'); addNote(t.value); t.value = '' }
+$('gearAdd').onclick = () => {
+  const n = $<HTMLInputElement>('gearName'), w = $<HTMLInputElement>('gearWt'), u = $<HTMLSelectElement>('gearUnit')
+  const oz = parseFloat(w.value) * UNIT_OZ[u.value as keyof typeof UNIT_OZ]
+  if (!n.value.trim() || !Number.isFinite(oz)) { say('gearMsg', 'Enter a name and a weight.'); return }
+  addGear(n.value, oz); n.value = ''; w.value = ''; say('gearMsg', '')
+}
+$<HTMLSelectElement>('gearPreset').onchange = e => {
+  const sel = e.target as HTMLSelectElement, p = GEAR_PRESETS[Number(sel.value)]
+  if (!p) return
+  $<HTMLInputElement>('gearName').value = p.name; $<HTMLInputElement>('gearWt').value = String(p.oz)
+  $<HTMLSelectElement>('gearUnit').value = 'oz'; sel.value = ''
+}
+$('listAdd').onclick = () => { const n = $<HTMLInputElement>('listName'); addList(n.value); n.value = '' }
+$('aidAdd').onclick = () => {
+  const n = $<HTMLInputElement>('aidName'), t = $<HTMLInputElement>('aidTarget')
+  addAid(n.value, parseFloat(t.value) || 1); n.value = ''; t.value = ''
+}
+$('evAdd').onclick = () => {
+  const t = $<HTMLInputElement>('evTitle'), a = $<HTMLInputElement>('evStart'), b = $<HTMLInputElement>('evEnd')
+  const all = $<HTMLInputElement>('evAllDay'), rp = $<HTMLSelectElement>('evRepeat')
+  const st = a.value ? new Date(a.value).getTime() : NaN
+  if (!t.value.trim() || !Number.isFinite(st)) { say('evMsg', 'Enter a title and a start date.'); return }
+  addEvent(t.value, st, b.value ? new Date(b.value).getTime() : null, all.checked, rp.value)
+  t.value = ''; a.value = ''; b.value = ''; all.checked = false; rp.value = ''; say('evMsg', '')
+}
+$('icsImport').onclick = async () => {
+  const f = $<HTMLInputElement>('icsFile').files?.[0]
+  const ta = $<HTMLTextAreaElement>('icsText')
+  let text = ta.value
+  try { if (f) text = await f.text() } catch { say('icsMsg', 'Could not read that file. Paste its text below instead.'); return }
+  if (!text.trim()) { say('icsMsg', 'Choose a .ics file or paste its text first.'); return }
+  const n = importICS(text)
+  say('icsMsg', n ? `Imported ${n} events. Importing again replaces the previous import.` : 'No events found in that text.')
+  if (n) { ta.value = ''; $<HTMLInputElement>('icsFile').value = '' }
+}
+$('icsClear').onclick = () => say('icsMsg', `Removed ${clearImported()} imported events.`)
+$('voiceRun').onclick = () => { const i = $<HTMLInputElement>('voiceCmd'); runVoiceText(i.value); i.value = '' }
+$<HTMLInputElement>('voiceCmd').onkeydown = e => { if (e.key === 'Enter') $('voiceRun').click() }
+$('voiceSave').onclick = () => {
+  S.voice.preset = $<HTMLSelectElement>('voiceProv').value as 'openai' | 'groq'
+  S.voice.source = $<HTMLSelectElement>('voiceSrc').value as 'glasses' | 'phone'
+  const k = $<HTMLInputElement>('voiceKey').value.trim(); if (k) S.voice.key = k
+  const r = parseInt($<HTMLInputElement>('voiceRate').value, 10); S.voice.rate = Number.isFinite(r) && r >= 8000 && r <= 48000 ? r : 16000
+  $<HTMLInputElement>('voiceKey').value = ''; save(); say('voiceMsgPhone', 'Saved.'); renderPhone()
+}
+$('voiceTalk').onclick = () => { void startVoice() }
+$('voiceWeb').onclick = () => webSpeech()
+$<HTMLSelectElement>('voiceProv').value = S.voice.preset
+$<HTMLSelectElement>('voiceSrc').value = S.voice.source
+$<HTMLInputElement>('voiceRate').value = String(S.voice.rate)
+$('wxRefresh').onclick = () => { void fetchWeather() }
+$('noteImport').onclick = () => {
+  const ta = $<HTMLTextAreaElement>('noteBulk')
+  const n = importNotes(ta.value)
+  say('noteMsg', n ? `Imported ${n} note${n === 1 ? '' : 's'}.` : 'Nothing to import.'); if (n) ta.value = ''
+}
+$('wpAdd').onclick = () => {
+  const n = $<HTMLInputElement>('wpName'), c = $<HTMLInputElement>('wpCoords')
+  const p = parseCoords(c.value)
+  if (!p) { say('mapMsg', 'Could not find coordinates. Use "lat,lng" or a full Google Maps link (short maps.app.goo.gl links are not supported).'); return }
+  addWaypoint(n.value, p.lat, p.lng); n.value = ''; c.value = ''; say('mapMsg', '')
+}
+$('wpHere').onclick = async () => { say('mapMsg', (await markHere()) ? '' : 'No location fix. Check the location permission and try again outdoors.') }
+for (const [id, cmd] of [['rPrev', 'prev'], ['rPlay', 'play_pause'], ['rNext', 'next'], ['rBack', 'seek_backward:10'],
+  ['rFwd', 'seek_forward:10'], ['rVd', 'vol_down'], ['rVu', 'vol_up']] as const) {
+  $(id).onclick = () => { if (!sendCmd(cmd)) say('radioMsg', 'Not connected to Glance Companion.'); else say('radioMsg', '') }
+}
+$('rReconnect').onclick = () => { ws?.close(); ws = null; wsState = 'closed'; connectBridge(); renderPhone() }
+
+/* ───────────────────────── voice control ───────────────────────── */
+
+// The glasses give raw microphone audio but no speech-to-text, so a recognizer is needed. Three ways in:
+//  1. glasses/phone mic -> OpenAI-compatible transcription (OpenAI or Groq, your own key from the phone page);
+//  2. the WebView's SpeechRecognition, if it has one (no key, phone mic only);
+//  3. a command typed or dictated into the phone page.
+let voiceMsg = ''
+let voiceUntil = 0
+let voiceLog = ''
+let voiceState: 'idle' | 'listening' | 'thinking' = 'idle'
+let voiceBuf: Uint8Array[] = []
+let voiceSpoke = false
+let voiceLoudAt = 0
+let voiceStart = 0
+let voiceNoise = 0
+let voiceSrc: 'glasses' | 'phone' = 'glasses'
+
+function voiceSay(m: string, ms = 4500) { voiceMsg = m; voiceUntil = Date.now() + ms; voiceLog = m; void render(); renderPhone() }
+
+async function startVoice(source: 'glasses' | 'phone' = S.voice.source) {
+  if (voiceState !== 'idle') return
+  if (!S.voice.key) { voiceSay('VOICE: ADD A SPEECH KEY ON THE PHONE PAGE', 6000); return }
+  voiceBuf = []; voiceSpoke = false; voiceLoudAt = 0; voiceNoise = 0; voiceStart = Date.now(); voiceSrc = source
+  let ok = false
+  try { ok = await bridge.audioControl(true, source === 'phone' ? AudioInputSource.Phone : AudioInputSource.Glasses) } catch { ok = false }
+  if (!ok) { voiceSay('MICROPHONE UNAVAILABLE'); return }
+  voiceState = 'listening'; voiceSay('LISTENING…', 12000)
+}
+
+function onAudio(a: { audioPcm?: unknown }) {
+  if (voiceState !== 'listening') return
+  if ((a as { speakerRole?: string }).speakerRole === 'other') return // the app's own classifier says this is someone else talking
+  const b = toBytes(a.audioPcm)
+  if (!b.length) return
+  voiceBuf.push(b)
+  const level = rms16(b), now = Date.now()
+  if (now - voiceStart < 300) voiceNoise = Math.max(voiceNoise, level) // first moments set the noise floor
+  else if (level > Math.max(400, voiceNoise * 2.5)) { voiceSpoke = true; voiceLoudAt = now }
+  const quiet = voiceSpoke && now - voiceLoudAt > 900
+  if (quiet || now - voiceStart > 9000 || (!voiceSpoke && now - voiceStart > 6000)) void finishVoice()
+}
+
+async function finishVoice() {
+  if (voiceState !== 'listening') return
+  voiceState = 'thinking'
+  try { await bridge.audioControl(false) } catch { /* ignore */ }
+  if (!voiceSpoke) { voiceState = 'idle'; voiceSay('NO SPEECH HEARD'); return }
+  voiceSay('THINKING…', 15000)
+  try {
+    const p = VOICE_PRESETS[S.voice.preset]
+    const text = await transcribe(p.base, S.voice.key, p.model, wav16(voiceBuf, voiceSrc === 'glasses' ? 16000 : S.voice.rate)) // glasses audio is documented as 16 kHz, 16-bit, mono
+    voiceState = 'idle'
+    runVoiceText(text)
+  } catch (e) {
+    voiceState = 'idle'; console.error('transcription failed', e)
+    voiceSay(`VOICE ERROR: ${(e as Error).message ?? 'FAILED'}`.toUpperCase())
+  } finally { voiceBuf = [] }
+}
+
+function webSpeech() {
+  const SR = (window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any }).SpeechRecognition
+    ?? (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition
+  if (!SR) { voiceSay('NO SPEECH RECOGNITION IN THIS WEBVIEW', 6000); return }
+  const r = new SR()
+  r.lang = 'en-US'; r.interimResults = false; r.maxAlternatives = 1
+  r.onresult = (e: any) => runVoiceText(String(e.results?.[0]?.[0]?.transcript ?? ''))
+  r.onerror = (e: any) => voiceSay(`VOICE ERROR: ${String(e.error ?? 'FAILED')}`.toUpperCase())
+  try { r.start(); voiceSay('LISTENING (PHONE)…', 8000) } catch { voiceSay('COULD NOT START PHONE SPEECH') }
+}
+
+function cursorToTop() {
+  cursor.fill(0); dcur.fill(0); icur.fill(0); spCursor = 0; calCur = 0; agCur = 0; tcur = 0
+  hcur.lists = hcur.items = hcur.clock = hcur.notes = hcur.utils = 0
+}
+
+function clockOp(which: 'timer' | 'focus' | 'stopwatch', op: 'start' | 'pause' | 'reset' | 'lap', minutes?: number) {
+  if (which === 'stopwatch') {
+    if (op === 'start') {
+      if (swState === 'idle') { swStart = Date.now(); swState = 'run' } else if (swState === 'pause') { swStart = Date.now() - swElapsed; swState = 'run' }
+    } else if (op === 'pause' && swState === 'run') { swElapsed = Date.now() - swStart; swState = 'pause' }
+    else if (op === 'reset') { swState = 'idle'; swElapsed = 0; swLaps = [] }
+    else if (op === 'lap' && swState !== 'idle') swLaps = [...swLaps.slice(-19), swNow()]
+    return
+  }
+  const cd = which === 'focus' ? cdFocus : cdTimer
+  const key = which === 'focus' ? 'focusMin' : 'timerMin'
+  if (op === 'start') {
+    if (minutes) { S[key] = Math.max(1, Math.min(180, minutes)); save() }
+    if (cd.state === 'idle' || cd.state === 'done') { cd.end = Date.now() + S[key] * 60000; cd.state = 'run' }
+    else if (cd.state === 'pause') { cd.end = Date.now() + cd.left; cd.state = 'run' }
+  } else if (op === 'pause' && cd.state === 'run') { cd.left = cd.end - Date.now(); cd.state = 'pause' }
+  else if (op === 'reset') cd.state = 'idle'
+}
+
+/** Runs one parsed command and returns the short confirmation shown in the footer. */
+function execVoice(c: VoiceCmd): string {
+  if (hidden && c.kind !== 'torch' && c.kind !== 'media' && c.kind !== 'clock' && c.kind !== 'addQuest' && c.kind !== 'addNote') return 'DISPLAY IS HIDDEN'
+  switch (c.kind) {
+    case 'tab': setTab(TABS.indexOf(c.tab as TabName)); return c.tab
+    case 'tabstep': switchTab(c.delta); return TABS[tab]
+    case 'nav': if (c.act === 'top') { cursorToTop(); return 'TOP' } handle(c.act); return c.act.toUpperCase()
+    case 'hide': handle('hide'); return 'HIDDEN'
+    case 'media': return sendCmd(c.cmd) ? c.label : 'RADIO NOT CONNECTED'
+    case 'clock': clockOp(c.which, c.op, c.minutes); return `${c.which.toUpperCase()} ${c.op.toUpperCase()}${c.minutes ? ` ${c.minutes} MIN` : ''}`
+    case 'addQuest': addQuest(c.text, false); return `QUEST ADDED: ${c.text}`.toUpperCase()
+    case 'addNote': addNote(c.text); return `NOTE ADDED: ${c.text}`.toUpperCase()
+    case 'torch': void setTorch(c.on); return `FLASHLIGHT ${c.on ? 'ON' : 'OFF'}`
+    case 'cal': {
+      setTab(TABS.indexOf('DATA')); dataSec = 2
+      if (c.to === 'today') calDay = dayStart(Date.now())
+      else if (c.to === 'tomorrow') calDay = addDays(dayStart(Date.now()), 1)
+      else calDay = c.unit === 'month' ? addMonths(calDay, c.delta ?? 1) : addDays(calDay, (c.delta ?? 1) * (c.unit === 'week' ? 7 : 1))
+      return 'CALENDAR'
+    }
+    case 'bought': {
+      const all = S.lists.flatMap(l => l.items.filter(i => i.state !== 'bought').map(i => ({ l, i })))
+      const hit = bestMatch(c.query, all, x => x.i.text)
+      if (!hit) return `NO SHOPPING ITEM: ${c.query}`.toUpperCase()
+      hit.i.state = 'bought'; changed(); return `BOUGHT: ${hit.i.text}`.toUpperCase()
+    }
+    case 'log': {
+      const a = bestMatch(c.query, S.aid, x => x.name)
+      if (!a) return `NO COUNTER: ${c.query}`.toUpperCase()
+      bumpAid(a.id); return `${a.name} ${aidCount(a)}/${a.target}`.toUpperCase()
+    }
+    case 'complete': {
+      const tasks = activeQuests().flatMap(q => q.tasks.filter(t => !t.done).map(t => ({ q, t })))
+      const th = bestMatch(c.query, tasks, x => x.t.text)
+      if (th) { toggleTask(th.q.id, th.t.id); return `TASK DONE: ${th.t.text}`.toUpperCase() }
+      const q = bestMatch(c.query, activeQuests(), x => x.title)
+      if (q) {
+        if (q.tasks.length) return 'THAT QUEST HAS TASKS: NAME ONE'
+        toggleQuest(q.id); return `QUEST DONE: ${q.title}`.toUpperCase()
+      }
+      const p = bestMatch(c.query, S.perks.filter(x => !perkDoneToday(x)), x => x.name)
+      if (p) { togglePerk(p.id); return `PERK DONE: ${p.name}`.toUpperCase() }
+      return `NOT FOUND: ${c.query}`.toUpperCase()
+    }
+  }
+}
+
+function runVoiceText(text: string) {
+  const cmd = parseCommand(text)
+  if (!cmd) { voiceSay(`? "${text.slice(0, 40)}"`); return }
+  const msg = execVoice(cmd)
+  void syncLocation(); voiceSay(msg)
+}
+
+/* ───────────────────────── glue ───────────────────────── */
+
+function changed() {
+  evVersion++
+  icur[0] = Math.min(icur[0], S.gear.length)
+  icur[2] = Math.min(icur[2], S.aid.length)
+  hcur.lists = Math.min(hcur.lists, S.lists.length)
+  const ol = S.lists.find(x => x.id === openList)
+  if (openList !== null && !ol) { openList = null; if (holo === 'items') holo = 'lists' }
+  if (ol) hcur.items = Math.min(hcur.items, ol.items.length)
+  hcur.notes = Math.min(hcur.notes, S.notes.length)
+  cursor[T.MAP] = Math.min(cursor[T.MAP], S.waypoints.length)
+  dcur[0] = Math.min(dcur[0], activeQuests().length)
+  dcur[1] = Math.min(dcur[1], S.perks.length)
+  const q = qOpen !== null ? S.quests.find(x => x.id === qOpen) : undefined
+  if (qOpen !== null && !q) qOpen = null
+  if (q) tcur = Math.min(tcur, q.tasks.length)
+  save(); render(); renderPhone()
+}
+$<HTMLSelectElement>('gearPreset').append(...GEAR_PRESETS.map((p, i) => {
+  const o = document.createElement('option'); o.value = String(i); o.textContent = `${p.name} (~${p.oz} oz)`; return o
+}))
+purgeDoneQuests()
+connectBridge()
+renderPhone()
+void syncLocation()
+
+const sleep = (ms: number) => new Promise<void>(r => window.setTimeout(r, ms))
+const sleepUnlessSkipped = async (ms: number) => { for (let t = 0; t < ms && !bootSkip; t += 100) await sleep(100) }
+const fromBase64 = (b: string) => Uint8Array.from(atob(b), ch => ch.charCodeAt(0))
+
+/**
+ * Plays the boot GIF (sunglasses going on, finger guns) in the left image column while the boot text counts up.
+ * Frames go out one at a time; if the Bluetooth link is slow, only the less important frames are dropped, so the
+ * glasses and finger guns always show. Any input skips it. If the first frame is rejected it falls back to text only.
+ */
+async function playBoot() {
+  const t0 = Date.now()
+  let at = 0, shown = 0
+  for (let i = 0; i < BOOT_FRAMES.length && !bootSkip; i++) {
+    const f = BOOT_FRAMES[i]
+    const target = t0 + at
+    at += f.ms
+    if (shown && !f.key && Date.now() > target + 300) continue
+    const ok = await sendImage(IMG.boot, IMG_BOX.boot.name, fromBase64(f.png))
+    if (!ok) break
+    shown++
+    bootStep = Math.round((BOOT_N * (i + 1)) / BOOT_FRAMES.length)
+    void render()
+    const wait = target - Date.now()
+    if (wait > 0) await sleep(wait)
+  }
+  if (!shown) {
+    bootPic = false
+    for (let s = bootStep; s <= BOOT_N && !bootSkip; s++) { bootStep = s; void render(); await sleep(260) }
+  } else {
+    bootStep = BOOT_N; void render()
+    await sleepUnlessSkipped(1400) // hold the final finger-guns frame
+  }
+  booting = false
+  void render()
+}
+void playBoot()
