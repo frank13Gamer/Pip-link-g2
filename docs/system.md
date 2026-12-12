@@ -1,0 +1,27 @@
+# SYSTEM field guide · 0.10.1
+
+The G2 shows the installed app version above five rows. Swipe to select a row and press once to use it.
+
+| Row | What it reports | Press |
+| --- | --- | --- |
+| COMPASS | Course strip setting, phone GPS state and, with a fresh fix and compass enabled, a direction or MOVE | Toggle the strip. MAP still requests location while visible. |
+| OVERLAY | ON or OFF | Toggle the compact readout explained below. |
+| RADIO | OFF, CONNECTING, OPEN or CLOSED for the Glance socket | Toggle the connection. Enabled clients retry after disconnection. OPEN confirms a connection only. |
+| VOICE | OFFLINE · PHONE or the saved cloud microphone and provider, with NO KEY if missing | Show the phone setup hint. Start listening from the G2 menu or phone. The mode label cannot confirm microphone or helper availability. |
+| STORAGE | READY before a write, SAVING during a write, SAVED on success, SAVE FAILED or LOAD FAILED | Save again. If loading failed, writes are blocked to protect the unreadable save. Restart before editing. |
+
+## Why GPS FIX can appear without rotation
+
+FIX means a position arrived in the past 30 seconds. STALE means no newer position arrived. WAIT indicates a location request in progress, SEARCH means updates started without a position, OFF means stopped and UNAVAILABLE indicates a failed location operation. Check phone location access and move outdoors. The app requests updates every two seconds with a five-metre distance filter. Standing still can leave the last position stale.
+
+The tape shows **travel direction**. Turning your head or rotating a stationary phone does not supply GPS course. Walk straight, then turn and walk again. If the phone omits heading, Pip-Link computes bearing from successive positions separated by at least ten metres and the sum of their reported accuracy radii. Poor accuracy can require a longer walk. Course expires independently after 30 seconds. MOVE means a position is available but direction is missing. Marker distance and cardinal bearing can still work without a relative arrow.
+
+## What OVERLAY does
+
+Double press to hide the main HUD. With OVERLAY on, the top right can still show **! n DUE** for unfinished quests past their due time, **T** for countdown, **S** for stopwatch and **F** for focus. **(P)** means paused and **DONE** means expired. With nothing due and all clocks idle the corner stays blank. Turn OVERLAY off to hide the readout too. Double press again to restore the HUD. Hiding requests GPS shutdown. The overlay runs inside the app and cannot guarantee a background alarm.
+
+## Phone controls
+
+- **SYSTEM → DISPLAY** shows version, GPS and storage. SAVE NOW retries writes unless loading failed. HIDE or SHOW GLASSES DISPLAY changes HUD visibility. The two checkboxes mirror compass and overlay. Battery notes report phone availability and any supplied glasses or other-device percentages. The extra reading cannot identify an accessory model.
+- **SYSTEM → VOICE** offers typed input, listening, transcript and confirmation controls, Android setup, cloud opt-in, provider, microphone source, key management, phone sample rate and optional WebView speech. See [voice setup](../README.md#voice-commands).
+- **RADIO** on the phone houses its switch and reconnect control. See [Glance requirements](companion.md). Browser editing uses separate local storage and cannot verify the G2 or host services.

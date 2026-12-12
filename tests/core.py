@@ -51,6 +51,20 @@ def run(browser, url):
     command("Complete walk")
     select("#tabs", "STAT")
     expect(page.locator("#condition")).to_contain_text("FOCUS +5")
+    expect(page.locator("#metrics")).to_contain_text("LEVEL / GAIN  1 / +0")
+    expect(page.locator(".conditionPanel")).not_to_contain_text("GAME STATUS")
+    assert page.locator("#scout").evaluate("""canvas => {
+        const ctx = canvas.getContext("2d")
+        return [10, 55, 100].every(y => ctx.getImageData(0, y, 120, 30).data.some(v => v))
+    }""")
+    for width in [320, 390, 960]:
+        page.set_viewport_size({"width": width, "height": 800})
+        text = page.locator("#condition").bounding_box()
+        image = page.locator("#scout").bounding_box()
+        assert text["x"] + text["width"] <= image["x"]
+        assert image["x"] + image["width"] <= width
+    expect(page.locator("#effects")).to_contain_text("FOCUS NOW  20 XP / 15 CAPS")
+    expect(page.locator("#habitRewards li")).to_have_count(0)
     expect(page.locator("#caps")).to_have_text("30 CAPS")
     select("#tabs", "INV")
     select("#sections", "LISTS")
@@ -79,6 +93,25 @@ def run(browser, url):
     select("#tabs", "DATA")
     page.locator("#questList > li").filter(has_text="Clean boots").get_by_text("UNDO").click()
     expect(page.locator("#xpText")).to_have_text("5/100")
+
+    command("Open quests")
+    expect(page.locator("#questList")).to_be_visible()
+    command("Show my status")
+    expect(page.locator("#condition")).to_be_visible()
+    command("Add quest Check map")
+    command("Add quest Check radio")
+    command("How many quests do I have?")
+    expect(page.locator("#voiceMsgPhone")).to_contain_text("OPEN QUESTS: 3")
+    command("Complete quest check")
+    expect(page.locator("#confirmVoice")).to_contain_text("Confirm on phone")
+    expect(page.locator("#questCount")).to_have_text("3 OPEN")
+    page.locator("#confirmVoice").get_by_text("QUEST · Check map").click()
+    expect(page.locator("#questCount")).to_have_text("2 OPEN")
+    command("Reset timer")
+    page.locator("#confirmVoice").get_by_text("CANCEL").click()
+    command("Complete quest")
+    expect(page.locator("#voiceMsgPhone")).to_contain_text("INCOMPLETE")
+    expect(page.locator("#transcript")).to_contain_text("Complete quest")
 
     for width in [320, 390, 960]:
         page.set_viewport_size({"width": width, "height": 800})

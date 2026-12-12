@@ -17,13 +17,15 @@ import {
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk'
 import { catalog, dailyActive, dayKey, earn, emptyMetrics, levelOf, milestones, newProgress,
-  perkStatus, points, recent, undo, unlock, type Credit, type Progress } from './progression'
+  perkStatus, payout, points, recent, recentLevels, undo, unlock, type Credit, type Progress } from './progression'
 import { version } from '../app.json'
+import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip } from './hudHeader'
+import { listenOffline } from './offlineSpeech'
 import { setupTerminal } from './terminal'
-import { drawIcon, drawSky, type Icon, type Sky } from './icons'
+import { drawIcon, drawScout, drawSky, type Icon, type Sky } from './icons'
 import { BOOT_FRAMES } from './bootFrames'
 import { getTextWidth } from '@evenrealities/pretext'
-import { parseCommand, bestMatch, toBytes, rms16, wav16, transcribe, VOICE_PRESETS, type VoiceCmd, type TabName } from './voice'
+import { parseCommand, matches, toBytes, rms16, wav16, transcribe, VOICE_PRESETS, type VoiceCmd, type TabName } from './voice'
 
 /* ───────────────────────── types & constants ───────────────────────── */
 
@@ -52,11 +54,10 @@ type Save = {
   caps: number; xp: number; nextId: number; timerMin: number; focusMin: number
   overlay: boolean // show running timers / due reminders in the corner while the HUD is hidden
   compass: boolean // keep GPS running for the compass strip
-  voice: { preset: 'openai' | 'groq'; key: string; rate: number; source: 'glasses' | 'phone' } // speech-to-text settings
+  voice: { cloud?: boolean; preset: 'openai' | 'groq'; key: string; rate: number; source: 'glasses' | 'phone' } // speech-to-text settings
 }
 
 const KEY = 'pipboy.v1'
-const TABS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'SYSTEM'] as const
 const T = { STAT: 0, INV: 1, DATA: 2, MAP: 3, RADIO: 4, SYSTEM: 5 } as const
 const SECTIONS = ['QUESTS', 'PERKS', 'CAL'] as const
 const SPECIAL = ['STR', 'PER', 'END', 'CHA', 'INT', 'AGI', 'LCK'] as const
@@ -78,7 +79,7 @@ const seed = (): Save => ({
 
 const yesterdayKey = () => { const d = new Date(); d.setDate(d.getDate() - 1); return dayKey(d) }
 
-setupTerminal()
+const openPhone = setupTerminal()
 const bridge = await waitForEvenAppBridge()
 // A regular browser has no Even host. Use its own origin's storage for local
 // tasks only. Never pretend to have a HUD, device, or synced phone data.
@@ -324,7 +325,7 @@ let torch: Torch | null = null
 let torchMsg = ''
 let torchBusy = false
 
-type HelperReply = { version?: number; torch?: boolean; on?: boolean; ring?: boolean }
+type HelperReply = { session?: string; error?: string; ready?: boolean; text?: string; uncertain?: boolean; version?: number; torch?: boolean; on?: boolean; ring?: boolean }
 let torchTimeout: number | undefined
 async function helper(path: string, key = S.helperKey): Promise<HelperReply | null> {
   if (!key) return null
@@ -332,7 +333,7 @@ async function helper(path: string, key = S.helperKey): Promise<HelperReply | nu
   const timeout = window.setTimeout(() => controller.abort(), 3000)
   try {
     const r = await fetch(`${TORCH_HELPER}${path}`, {
-      method: path === '/status' ? 'GET' : 'POST',
+      method: path === '/status' || path.startsWith('/speech/') ? 'GET' : 'POST',
       cache: 'no-store', redirect: 'error', signal: controller.signal,
       headers: { 'X-Pip-Key': key },
     })
@@ -629,7 +630,10 @@ function clearImported(): number {
 /* ───────────────────────── map & compass logic (no API key needed) ───────────────────────── */
 
 let fix: AppLocation | null = null
-let lastHeading: number | null = null // GPS course only exists while moving, so keep the last good one
+let course: number | null = null
+let courseTime = 0
+let anchor: AppLocation | null = null
+const currentCourse = () => Date.now() - courseTime <= 30000 ? course : null
 let locOn = false
 let locating = false
 let gpsError = false
@@ -643,9 +647,20 @@ const compass = (deg: number) => DIRS[Math.round(((deg % 360) + 360) % 360 / 45)
 const rad = (d: number) => (d * Math.PI) / 180
 
 function noteFix(l: AppLocation) {
+  if (staleFix()) { anchor = null; course = null }
   fixTime = Date.now()
   fix = l
-  if (typeof l.heading === 'number' && Number.isFinite(l.heading) && l.heading >= 0) lastHeading = l.heading
+  if (typeof l.heading === 'number' && Number.isFinite(l.heading) && l.heading >= 0 && l.heading < 360 && l.speed !== 0) {
+    course = l.heading
+  } else {
+    // Some phones supply coordinates without a course. Ignore movement inside the accuracy radius.
+    if (!anchor) { anchor = l; return }
+    const threshold = Math.max(10, (anchor.accuracy ?? 0) + (l.accuracy ?? 0))
+    if (distanceM(anchor.latitude, anchor.longitude, l.latitude, l.longitude) < threshold) return
+    course = bearingDeg(anchor.latitude, anchor.longitude, l.latitude, l.longitude)
+  }
+  anchor = l
+  courseTime = fixTime
 }
 
 function distanceM(a: number, b: number, c: number, d: number) {
@@ -661,6 +676,7 @@ function bearingDeg(a: number, b: number, c: number, d: number) {
 const fmtDist = (m: number) => (m < 160 ? `${Math.round(m * 3.281)} FT` : `${(m / 1609.34).toFixed(1)} MI`)
 
 function relArrow(brg: number) {
+  const lastHeading = currentCourse()
   if (lastHeading == null) return ''
   const diff = (brg - lastHeading + 360) % 360
   return diff < 45 || diff >= 315 ? '▲' : diff < 135 ? '▶' : diff < 225 ? '▼' : '◀'
@@ -734,7 +750,7 @@ async function syncLocation() {
   } catch { gpsError = true }
   finally {
     locating = false
-    if (!wantsGPS()) { fix = null; lastHeading = null }
+    if (!wantsGPS()) { fix = null; course = null; anchor = null }
     render(); renderPhone()
     if (start !== wantsGPS()) void syncLocation()
   }
@@ -1125,18 +1141,21 @@ function screenText(): string {
 
 function systemOptions() {
   return [
-    `COMPASS ${S.compass ? 'ON' : 'OFF'}   GPS ${gpsStatus()}`,
+    `COMPASS ${S.compass ? 'ON' : 'OFF'} GPS ${gpsStatus()}${S.compass && gpsStatus() === 'FIX' ? currentCourse() == null ? ' · MOVE' : ' · ' + compass(currentCourse()!) : ''}`,
     `OVERLAY ${S.overlay ? 'ON' : 'OFF'}`,
     `RADIO ${S.radio ? wsState.toUpperCase() : 'OFF'}`,
-    `VOICE ${S.voice.source.toUpperCase()}  ${S.voice.key ? S.voice.preset.toUpperCase() : 'NO KEY'}`,
+    !S.voice.cloud ? 'VOICE OFFLINE · PHONE' : `VOICE ${S.voice.source.toUpperCase()}  ${S.voice.key ? S.voice.preset.toUpperCase() : 'NO KEY'}`,
     `STORAGE ${storage}`,
   ]
 }
 
 function characterPages() {
   const p = S.progress, today = p.days[dayKey()] ?? emptyMetrics(), week = recent(p)
+  const focus = payout(S, 'focus', 15)
+  const ready = S.perks.filter(h => !perkDoneToday(h) && perkStreak(h) >= 2).length
+  const effects = catalog.filter(c => perkStatus(S, c) === 'ACTIVE')
   return [
-    ['CONDITION   GAME STATUS', `QUEST TODAY  ${today.quests ? 'DONE' : 'OPEN'}`,
+    ['CONDITION', `QUEST TODAY  ${today.quests ? 'DONE' : 'OPEN'}`,
       `HABIT TODAY  ${today.habits ? 'DONE' : 'OPEN'}`,
       dailyActive(p) ? 'FOCUS +5 XP UNTIL MIDNIGHT' : 'DO BOTH FOR +5 FOCUS XP',
       `BEST STREAK  ${p.bestStreak} DAYS`, '3+ DAYS  +2 XP PER CHECK-IN'],
@@ -1144,6 +1163,13 @@ function characterPages() {
     ['MILESTONES', ...milestones(p).map(([name, n, goal]) => `${n >= goal ? '★' : '○'} ${name}  ${n}/${goal}`)],
     ['STATS   TOTAL / LAST 7 DAYS', `XP  ${S.xp} / ${week.xp}`, `CAPS  ${S.caps} / ${week.caps}`,
       `QUESTS  ${p.total.quests} / ${week.quests}`, `TASKS  ${p.total.tasks} / ${week.tasks}`, `HABITS  ${p.total.habits} / ${week.habits}`],
+    ['ACTIVE EFFECTS',
+      ...catalog.map(c => effects.includes(c) ? c.name + '  ' + c.effect : c.name + '  ' + perkStatus(S, c)),
+      `FOCUS NOW  ${focus.xp} XP / ${focus.caps} CAPS`,
+      `STREAK +2 XP  ${ready} READY TODAY`],
+    ['PROGRESS   TOTAL / LAST 7 DAYS', `LEVEL / GAIN  ${level()} / +${recentLevels(S, week)}`,
+      `UNLOCKS  ${p.total.unlocks} / ${week.unlocks}`, `FOCUS  ${p.total.focus} / ${week.focus}`,
+      `MARKERS  ${p.total.markers} / ${week.markers}`],
   ]
 }
 let characterPage = 0
@@ -1448,6 +1474,7 @@ function holoText(): string {
 }
 
 function mapText(): string {
+  const lastHeading = currentCourse()
   const hdg = !staleFix() && lastHeading != null ? compass(lastHeading) : '--'
   const spd = !staleFix() && fix?.speed != null && fix.speed >= 0 ? `${Math.round(fix.speed * 2.237)} MPH` : '--'
   const tracked = S.waypoints.find(w => w.id === S.trackedId)
@@ -1504,6 +1531,7 @@ function compassText(): string {
   if (!S.compass) return centerLine('COMPASS OFF  (ENABLE ON PHONE)')
   if (gpsError) return centerLine('CHECK LOCATION ACCESS')
   if (fix && staleFix()) return centerLine('WAITING FOR FRESH GPS')
+  const lastHeading = currentCourse()
   if (lastHeading == null) return centerLine(locOn ? 'MOVE TO GET A GPS HEADING' : 'WAITING FOR GPS')
   const center = Math.round(lastHeading / 15) * 15
   const tok = (k: number) => {
@@ -1517,19 +1545,12 @@ function compassText(): string {
   return ' '.repeat(pad) + left + mid + right
 }
 
-const headerText = () => {
-  const name = (offset: number) => TABS[(tab + offset + TABS.length) % TABS.length]
-  const strip = `${name(-1)}  [${name(0)}]  ${name(1)}`
-  return wPx(strip) <= 328 ? strip : `[${name(0)}]  ▶ ${name(1)}`
-}
-const cornerText = () => {
-  const d = new Date()
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}  ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
-}
+const headerText = () => tabStrip(tab)
+const cornerText = () => clockStrip(new Date())
 let voiceMsg = ''
 let voiceUntil = 0
 let voiceLog = ''
-let voiceState: 'idle' | 'opening' | 'listening' | 'thinking' | 'web' = 'idle'
+let voiceState: 'idle' | 'opening' | 'listening' | 'thinking' | 'web' | 'offline' = 'idle'
 let voiceBuf: Uint8Array[] = []
 const MIN_SPEECH_SECONDS = 0.06
 let loudSamples = 0
@@ -1565,9 +1586,10 @@ function overlayText(): string {
 /* ───────────────────────── glasses rendering ───────────────────────── */
 
 const C = { hdr: 1, clk: 2, body: 3, foot: 4, ovl: 5, cmp: 6 } as const
-const IMG = { wx: 7, cloth: 8, boot: 9 } as const
-// image containers sit in the right-hand column of the body and only show anything on INV > APPAREL
+const IMG = { wx: 7, cloth: 8, boot: 9, scout: 10 } as const
+// Reserve the right column for the active image only.
 const IMG_BOX = { wx: { x: 478, y: 40, w: 94, h: 66, name: 'wximg' }, cloth: { x: 478, y: 108, w: 94, h: 108, name: 'clothimg' },
+  scout: { x: 430, y: 54, w: 120, h: 144, name: 'scout' },
   boot: { x: 8, y: 40, w: 164, h: 144, name: 'bootimg' } } as const
 const NAME = { 1: 'hdr', 2: 'clk', 3: 'body', 4: 'foot', 5: 'ovl', 6: 'cmp' } as const
 type CId = 1 | 2 | 3 | 4 | 5 | 6
@@ -1581,8 +1603,8 @@ const mk = (id: CId, x: number, y: number, w: number, h: number, content: string
 
 // 576x288: header strip, body, compass strip, hint line
 const hudObjects = () => [
-  mk(C.hdr, 0, 0, 336, 34, headerText(), { borderWidth: 1, paddingLength: 2 }),
-  mk(C.clk, 338, 0, 238, 34, cornerText(), { borderWidth: 1, paddingLength: 2 }),
+  mk(C.hdr, 0, 0, TAB_WIDTH, 34, headerText(), { borderWidth: 1, paddingLength: 2 }),
+  mk(C.clk, CLOCK_X, 0, CLOCK_WIDTH, 34, cornerText(), { borderWidth: 1, paddingLength: 2 }),
   mk(C.body, 0, 36, 576, 182, bodyText(), { borderWidth: 1, borderColor: 12, paddingLength: 4, isEventCapture: 1 }),
   mk(C.cmp, 0, 220, 576, 34, compassText(), { borderWidth: 1, borderColor: 10, paddingLength: 3 }),
   mk(C.foot, 0, 256, 576, 32, footerText(), { textColor: 2, paddingLength: 3 }),
@@ -1595,18 +1617,23 @@ const hiddenObjects = () => [
 const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'VOICE', 'SYSTEM'] as const
 const menuObj = () => new MenuContainerProperty({ menuItems: MENU_ITEMS.map((n, i) => new MenuItemProperty({ itemName: n, itemID: i + 1 })) })
 
-const imageObjectsFor = (l: Layout) => (l === 'boot' ? [bootImage()] : l === 'wx' ? [wxImage()] : l === 'cloth' ? [clothImage()] : [])
+const imageObjectsFor = (l: Layout) => (l === 'scout' ? [scoutImage()] : l === 'boot' ? [bootImage()] : l === 'wx' ? [wxImage()] : l === 'cloth' ? [clothImage()] : [])
+const scoutImage = () => {
+  const { x, y, w, h, name } = IMG_BOX.scout
+  return new ImageContainerProperty({ xPosition: x, yPosition: y, width: w, height: h, containerID: IMG.scout, containerName: name })
+}
 const wxImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.wx.x, yPosition: IMG_BOX.wx.y, width: IMG_BOX.wx.w, height: IMG_BOX.wx.h, containerID: IMG.wx, containerName: IMG_BOX.wx.name })
 const clothImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.cloth.x, yPosition: IMG_BOX.cloth.y, width: IMG_BOX.cloth.w, height: IMG_BOX.cloth.h, containerID: IMG.cloth, containerName: IMG_BOX.cloth.name })
 const bootImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.boot.x, yPosition: IMG_BOX.boot.y, width: IMG_BOX.boot.w, height: IMG_BOX.boot.h, containerID: IMG.boot, containerName: IMG_BOX.boot.name })
 
 /**
  * Which containers exist right now. A blank image container still hides the text underneath it, so picture containers are
- * only in the layout while they are used: the boot picture during boot, the weather pictures on INV > APPAREL.
+ * only in the layout while they are used: the boot picture during boot, the scout on CONDITION and weather pictures on INV > APPAREL.
  */
-type Layout = 'boot' | 'hud' | 'wx' | 'cloth' | 'hidden'
+type Layout = 'scout' | 'boot' | 'hud' | 'wx' | 'cloth' | 'hidden'
 const wantLayout = (): Layout =>
   hidden ? 'hidden' : booting && bootPic ? 'boot'
+  : !booting && tab === T.STAT && characterPage === 1 ? 'scout'
   : tab === T.INV && invSec === 1 ? (apPage === 0 ? 'wx' : apPage === 2 ? 'cloth' : 'hud') : 'hud'
 const hudContent = (): Record<number, string> => ({
   [C.hdr]: headerText(), [C.clk]: cornerText(), [C.body]: bodyText(), [C.cmp]: compassText(), [C.foot]: footerText(),
@@ -1640,6 +1667,7 @@ async function push() {
     // Cache the snapshot actually sent. Input can change while the bridge is busy.
     last = Object.fromEntries(text.map(t => [t.containerID, t.content ?? '']))
     for (const k of Object.keys(imgSent)) delete imgSent[Number(k)] // rebuilt image containers start empty
+    if (want === 'scout') await syncImages()
     return
   }
   const next = hidden ? { [C.ovl]: overlayText() } : hudContent()
@@ -1686,6 +1714,11 @@ function sendImage(id: number, name: string, bytes: Uint8Array): Promise<boolean
 }
 
 async function syncImages() {
+  if (laidOut === 'scout') {
+    const box = IMG_BOX.scout
+    await sendImage(IMG.scout, box.name, await pngBytes(box.w, box.h, drawScout))
+    return
+  }
   const want = desiredImages()
   const targets = laidOut === 'wx' ? [[IMG.wx, IMG_BOX.wx, want.wx]] as const : [[IMG.cloth, IMG_BOX.cloth, want.cloth]] as const
   for (const [id, box, key] of targets) {
@@ -2104,10 +2137,22 @@ function refreshClocks() {
   $('lapTimes').textContent = swLaps.map((t, i) => `LAP ${i + 1}  ${hms(t)}`).join(' · ')
 }
 
+const scout = $<HTMLCanvasElement>('scout').getContext('2d')
+if (scout) {
+  scout.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--lit').trim()
+  drawScout(scout)
+}
+
 function renderCharacter() {
   const p = S.progress, week = recent(p)
   const pages = characterPages()
   $('condition').textContent = pages[0].slice(1).join('\n')
+  $('effects').textContent = pages[4].slice(1).join('\n')
+  setKids('habitRewards', ...S.perks.filter(h => !perkDoneToday(h)).map(h => {
+    const streak = perkStreak(h) + 1
+    const reward = payout(S, 'habits', 5, streak)
+    return row(`${h.name} · Day ${streak} · ${reward.xp} XP / ${reward.caps} Caps`, false)
+  }))
   $('points').textContent = `Level ${level()} · ${points(S)} available points · 1 point per unlock`
   setKids('catalog', ...catalog.map(c => {
     const status = perkStatus(S, c)
@@ -2117,7 +2162,7 @@ function renderCharacter() {
   }))
   setKids('milestones', ...pages[2].slice(1).map(line => row(line, false)))
   const totals = { ...p.total, xp: S.xp, caps: S.caps }
-  setKids('metrics', ...(Object.keys(totals) as (keyof typeof totals)[]).map(k =>
+  setKids('metrics', row(pages[5][1], false), ...(Object.keys(totals) as (keyof typeof totals)[]).map(k =>
     row(`${k.toUpperCase()}   ${totals[k]} / ${week[k]}`, false)))
 }
 
@@ -2131,6 +2176,7 @@ function renderPhone() {
   $('system').textContent = `v${version} · GPS ${gpsStatus()} · Storage ${storage}`
   $<HTMLInputElement>('radioChk').checked = S.radio
   $('voiceMsgPhone').textContent = voiceState !== 'idle' || Date.now() < voiceUntil ? voiceLog : ''
+  $('voiceMode').textContent = S.voice.cloud ? 'ACTIVE · CLOUD / ' + S.voice.preset.toUpperCase() : 'ACTIVE · ANDROID OFFLINE'
   $('voiceKeyState').textContent = !inEven ? 'Open in Even for microphone access and transcription. Browser entries stay here.' : S.voice.key ? 'A speech-to-text key is saved on this phone.' : 'No speech-to-text key saved yet.'
   $('pairState').textContent = !inEven ? 'Open in Even to pair TorchBridge.' : S.helperKey ? 'Pairing code saved' : 'No helper paired'
   $<HTMLButtonElement>('torchBtn').disabled = !inEven || torchBusy
@@ -2312,6 +2358,7 @@ $('voiceRun').onclick = () => { const i = $<HTMLInputElement>('voiceCmd'); runVo
 $<HTMLInputElement>('voiceCmd').onkeydown = e => { if (e.key === 'Enter') $('voiceRun').click() }
 $('voiceSave').onclick = () => {
   if (voiceState !== 'idle') return
+  S.voice.cloud = $<HTMLInputElement>('cloudOptIn').checked
   const preset = $<HTMLSelectElement>('voiceProv').value as 'openai' | 'groq'
   // A saved key belongs to one provider. Never forward it when switching services.
   if (preset !== S.voice.preset) S.voice.key = ''
@@ -2321,6 +2368,14 @@ $('voiceSave').onclick = () => {
   const r = parseInt($<HTMLInputElement>('voiceRate').value, 10); S.voice.rate = Number.isFinite(r) && r >= 8000 && r <= 48000 ? r : 16000
   $<HTMLInputElement>('voiceKey').value = ''; void save(); voiceSay('VOICE SETTINGS APPLIED')
 }
+const cloudOptIn = $<HTMLInputElement>('cloudOptIn')
+cloudOptIn.checked = !!S.voice.cloud
+function showProvider() {
+  $('cloudSettings').hidden = !cloudOptIn.checked
+  $('offlineSetup').hidden = cloudOptIn.checked
+}
+cloudOptIn.onchange = showProvider
+showProvider()
 $('voiceTalk').onclick = () => { void startVoice() }
 $('voiceWeb').onclick = () => webSpeech()
 $<HTMLSelectElement>('voiceProv').value = S.voice.preset
@@ -2348,22 +2403,19 @@ $<HTMLInputElement>('radioChk').onchange = e => enableRadio((e.target as HTMLInp
 $('retrySave').onclick = () => { void save() }
 $('clearKey').onclick = () => {
   if (voiceState !== 'idle') return
-  S.voice.key = ''
+  S.voice.key = ''; S.voice.cloud = cloudOptIn.checked = false; showProvider()
   $<HTMLInputElement>('voiceKey').value = ''
   changed()
 }
 
 /* ───────────────────────── voice control ───────────────────────── */
 
-// The glasses give raw microphone audio but no speech-to-text, so a recognizer is needed. Three ways in:
-//  1. glasses/phone mic -> OpenAI-compatible transcription (OpenAI or Groq, your own key from the phone page);
-//  2. the WebView's SpeechRecognition, if it has one (no key, phone mic only);
-//  3. a command typed or dictated into the phone page.
+// Native offline recognition, optional cloud audio and typed commands share one dispatcher.
 function voiceSay(m: string, ms = 4500) { voiceMsg = m; voiceUntil = Date.now() + ms; voiceLog = m; void render(); renderPhone() }
 
 function setVoiceState(state: typeof voiceState) {
   voiceState = state
-  for (const id of ['voiceSave', 'voiceTalk', 'voiceWeb', 'clearKey']) {
+  for (const id of ['cloudOptIn', 'voiceSave', 'voiceTalk', 'voiceWeb', 'clearKey']) {
     $<HTMLButtonElement>(id).disabled = state !== 'idle' || (!inEven && id !== 'voiceWeb')
   }
 }
@@ -2383,7 +2435,23 @@ async function controlMic(open: boolean): Promise<boolean> {
 
 async function startVoice() {
   if (voiceState !== 'idle') return
+  clearChoices()
+  $('transcript').textContent = ''
   if (!inEven) { voiceSay('OPEN IN EVEN FOR MIC ACCESS'); return }
+  if (cloudOptIn.checked !== !!S.voice.cloud || (S.voice.cloud &&
+    ($<HTMLSelectElement>('voiceProv').value !== S.voice.preset || $<HTMLSelectElement>('voiceSrc').value !== S.voice.source))) { voiceSay('SAVE VOICE MODE FIRST'); return }
+  if (!S.voice.cloud) {
+    const key = S.helperKey
+    if (!key) { voiceSay('PAIR TORCHBRIDGE 2.1 IN INV / UTILS'); return }
+    setVoiceState('offline')
+    voiceSay('OPENING PHONE MIC…')
+    try {
+      const result = await listenOffline(path => helper(path, key), () => voiceSay('LISTENING · PHONE', 12000))
+      if (key === S.helperKey) runVoiceText(result.text, result.uncertain)
+    } catch (error) { voiceSay((error as Error).message.toUpperCase(), 7000) }
+    finally { setVoiceState('idle') }
+    return
+  }
   if (!S.voice.key) { voiceSay('VOICE: ADD A SPEECH KEY ON THE PHONE PAGE', 6000); return }
   setVoiceState('opening')
   voiceSay('OPENING MICROPHONE…')
@@ -2495,12 +2563,23 @@ function clockOp(which: 'timer' | 'focus' | 'stopwatch', op: 'start' | 'pause' |
 function execVoice(c: VoiceCmd): string {
   if (hidden && c.kind !== 'torch' && c.kind !== 'media' && c.kind !== 'clock' && c.kind !== 'addQuest' && c.kind !== 'addNote') return 'DISPLAY IS HIDDEN'
   switch (c.kind) {
-    case 'tab': setTab(TABS.indexOf(c.tab as TabName)); return c.tab
+    case 'status':
+      setTab(T.STAT); openPhone('STAT', 'STATUS')
+      return `LVL ${level()} · ${S.xp} XP · ${S.caps} CAPS`
+    case 'questCount': return `OPEN QUESTS: ${activeQuests().length}`
+    case 'quests':
+      setTab(T.DATA); dataSec = 0; dcur[0] = 0; openPhone('DATA', 'QUESTS')
+      return `QUESTS · ${activeQuests().length} OPEN`
+    case 'tab': setTab(TABS.indexOf(c.tab as TabName)); openPhone(c.tab); return c.tab
     case 'tabstep': switchTab(c.delta); return TABS[tab]
     case 'nav': if (c.act === 'top') { cursorToTop(); return 'TOP' } handle(c.act); return c.act.toUpperCase()
     case 'hide': handle('hide'); return 'HIDDEN'
     case 'media': return sendCmd(c.cmd) ? c.label : 'RADIO NOT CONNECTED'
-    case 'clock': clockOp(c.which, c.op, c.minutes); return `${c.which.toUpperCase()} ${c.op.toUpperCase()}${c.minutes ? ` ${c.minutes} MIN` : ''}`
+    case 'clock':
+      if (c.which !== 'stopwatch' && c.op === 'start' && S[c.which].state === 'run') return 'ALREADY RUNNING'
+      if (c.which !== 'stopwatch' && c.op === 'start' && c.minutes && S[c.which].state === 'pause') return 'RESET PAUSED CLOCK FIRST'
+      clockOp(c.which, c.op, c.minutes)
+      return `${c.which.toUpperCase()} ${c.op.toUpperCase()}${c.minutes ? ` ${c.minutes} MIN` : ''}`
     case 'addQuest': addQuest(c.text, false); return `QUEST ADDED: ${c.text}`.toUpperCase()
     case 'addNote': addNote(c.text); return `NOTE ADDED: ${c.text}`.toUpperCase()
     case 'torch':
@@ -2515,41 +2594,85 @@ function execVoice(c: VoiceCmd): string {
     }
     case 'bought': {
       const all = S.lists.flatMap(l => l.items.filter(i => i.state !== 'bought').map(i => ({ l, i })))
-      const hit = bestMatch(c.query, all, x => x.i.text)
-      if (!hit) return `NO SHOPPING ITEM: ${c.query}`.toUpperCase()
-      hit.i.state = 'bought'; changed(); return `BOUGHT: ${hit.i.text}`.toUpperCase()
+      return choose(c.query, all.map(({ l, i }) => ({
+        name: i.text, label: `${l.name} · ${i.text}`,
+        apply: () => { i.state = 'bought'; changed(); return `BOUGHT: ${i.text}` },
+      })))
     }
-    case 'log': {
-      const a = bestMatch(c.query, S.aid, x => x.name)
-      if (!a) return `NO COUNTER: ${c.query}`.toUpperCase()
-      bumpAid(a.id); return `${a.name} ${aidCount(a)}/${a.target}`.toUpperCase()
-    }
+    case 'log':
+      return choose(c.query, S.aid.map(a => ({
+        name: a.name, label: a.name,
+        apply: () => {
+          if (aidCount(a) >= a.target) return 'TARGET REACHED · RESET MANUALLY'
+          bumpAid(a.id); return `${a.name} ${aidCount(a)}/${a.target}`
+        },
+      })))
     case 'complete': {
-      const tasks = activeQuests().flatMap(q => q.tasks.filter(t => !t.done).map(t => ({ q, t })))
-      const th = bestMatch(c.query, tasks, x => x.t.text)
-      if (th) { toggleTask(th.q.id, th.t.id); return `TASK DONE: ${th.t.text}`.toUpperCase() }
-      const q = bestMatch(c.query, activeQuests(), x => x.title)
-      if (q) {
-        if (q.tasks.length) return 'THAT QUEST HAS TASKS: NAME ONE'
-        toggleQuest(q.id); return `QUEST DONE: ${q.title}`.toUpperCase()
+      const quests = activeQuests()
+      const options: Choice[] = quests.map(q => ({
+        name: q.title, label: 'QUEST · ' + q.title,
+        apply: () => {
+          if (q.tasks.length) return 'THAT QUEST HAS TASKS: NAME ONE'
+          toggleQuest(q.id); return 'QUEST DONE: ' + q.title
+        },
+      }))
+      if (!c.questOnly) {
+        for (const q of quests) for (const task of q.tasks.filter(t => !t.done)) {
+          options.push({ name: task.text, label: q.title + ' · ' + task.text,
+            apply: () => { toggleTask(q.id, task.id); return 'TASK DONE: ' + task.text } })
+        }
+        for (const p of S.perks.filter(p => !perkDoneToday(p))) {
+          options.push({ name: p.name, label: 'HABIT · ' + p.name,
+            apply: () => { togglePerk(p.id); return 'PERK DONE: ' + p.name } })
+        }
       }
-      const p = bestMatch(c.query, S.perks.filter(x => !perkDoneToday(x)), x => x.name)
-      if (p) { togglePerk(p.id); return `PERK DONE: ${p.name}`.toUpperCase() }
-      return `NOT FOUND: ${c.query}`.toUpperCase()
+      return choose(c.query, options)
     }
   }
 }
 
-function runVoiceText(text: string) {
+type Choice = { name: string; label: string; apply: () => string }
+let confirmationTimer: number | undefined
+function clearChoices() {
+  clearTimeout(confirmationTimer)
+  $('confirmVoice').replaceChildren()
+}
+function confirmChoices(options: Choice[]) {
+  clearChoices()
+  const panel = $('confirmVoice')
+  panel.append('Confirm on phone', ...options.map(item => btn(item.label, () => {
+    clearChoices()
+    voiceSay(item.apply().toUpperCase())
+    void syncLocation()
+  })), btn('CANCEL', () => { clearChoices(); voiceSay('CANCELLED') }))
+  confirmationTimer = window.setTimeout(clearChoices, 20000)
+  panel.scrollIntoView({ block: 'nearest' })
+  return 'CONFIRM ON PHONE'
+}
+function choose(query: string, choices: Choice[]) {
+  const hits = matches(query, choices, item => item.name)
+  if (!hits.length) return 'NOT FOUND: ' + query
+  if (hits.length > 1) {
+    if (new Set(hits.map(item => item.label)).size !== hits.length) return 'DUPLICATE NAMES · CHOOSE MANUALLY'
+    return confirmChoices(hits)
+  }
+  return hits[0].apply().toUpperCase()
+}
+
+function runVoiceText(text: string, uncertain = false) {
+  clearChoices()
+  $('transcript').textContent = 'Heard · ' + text
   const cmd = parseCommand(text)
-  if (!cmd) { voiceSay(`? "${text.slice(0, 40)}"`); return }
-  const msg = execVoice(cmd)
+  if (!cmd) { voiceSay('UNSUPPORTED OR INCOMPLETE COMMAND'); return }
+  const confirm = uncertain || (cmd.kind === 'clock' && cmd.op === 'reset') || (cmd.kind === 'nav' && cmd.act === 'select')
+  const msg = confirm ? confirmChoices([{ name: text, label: text, apply: () => execVoice(cmd) }]) : execVoice(cmd)
   void syncLocation(); voiceSay(msg)
 }
 
 /* ───────────────────────── glue ───────────────────────── */
 
 function changed() {
+  clearChoices()
   evVersion++
   icur[0] = Math.min(icur[0], S.gear.length)
   icur[2] = Math.min(icur[2], S.aid.length)
@@ -2570,7 +2693,7 @@ $<HTMLSelectElement>('gearPreset').append(...GEAR_PRESETS.map((p, i) => {
   const o = document.createElement('option'); o.value = String(i); o.textContent = `${p.name} (~${p.oz} oz)`; return o
 }))
 if (!inEven) {
-  for (const id of ['hideBtn', 'radioChk', 'compassChk', 'overlayChk', 'voiceTalk', 'voiceSave', 'voiceKey',
+  for (const id of ['cloudOptIn', 'hideBtn', 'radioChk', 'compassChk', 'overlayChk', 'voiceTalk', 'voiceSave', 'voiceKey',
     'clearKey', 'voiceRate', 'voiceProv', 'voiceSrc', 'pairCode', 'findPhone', 'utilPerm', 'wpHere', 'wxRefresh']) {
     $<HTMLInputElement>(id).disabled = true
   }

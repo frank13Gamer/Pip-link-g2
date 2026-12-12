@@ -25,11 +25,20 @@
   </header>
   <div id="storageWarning" role="alert"></div>
   <div id="voiceMsgPhone" class="msg" role="status"></div>
+  <div id="confirmVoice" role="group" aria-label="Voice confirmation"></div>
   <main>
     <section data-tab="STAT" data-label="STATUS" hidden>
       <h2>CONDITION</h2>
-      <div class="sub">Game status only. These are fictional bonuses, not health measurements.</div>
-      <div id="condition"></div>
+      <div class="conditionPanel">
+        <div id="condition"></div>
+        <canvas id="scout" width="120" height="144" aria-hidden="true"></canvas>
+      </div>
+      <h2>ACTIVE EFFECTS</h2>
+      <div id="effects"></div>
+      <details><summary>REMAINING CHECK-INS TODAY</summary>
+        <div class="sub">Projected rewards include active perks and streak bonuses. Only unchecked habits appear here.</div>
+        <ul id="habitRewards"></ul>
+      </details>
       <h2>CHARACTER PERKS</h2>
       <div id="points"></div>
       <div class="sub">Each level after 1 grants a point. Choices are permanent. Undoing rewards can pause bonuses until you regain the level.</div>
@@ -90,7 +99,7 @@
     </section>
     <section data-tab="INV" data-label="UTILS" hidden>
       <h2>HOLOTAPE · UTILITIES</h2>
-      <div class="sub">Optional Android helper · Start TorchBridge v2 and enter its private pairing code. Pairing saves the code locally for the flashlight fallback and phone finder. The chime respects phone sound settings.</div>
+      <div class="sub">Optional Android helper · Start TorchBridge v2.1 and enter its private pairing code. Pairing saves the code locally for the flashlight fallback and phone finder. The chime respects phone sound settings.</div>
       <div class="row">
         <input id="pairCode" type="password" maxlength="12" placeholder="TorchBridge code" autocomplete="off" />
         <button id="pair">PAIR</button><button id="unpair">FORGET</button>
@@ -216,20 +225,30 @@
     </section>
     <section data-tab="SYSTEM" data-label="VOICE" hidden>
       <h2>VOICE CONTROL</h2>
-      <div class="sub">On the glasses: tap, then long press to open the menu, and choose VOICE. Wait for LISTENING, then say one command. Recording stops after a pause or 9 seconds.</div>
+      <strong id="voiceMode"></strong>
+      <div class="sub">Choose VOICE on the G2 or tap LISTEN NOW. Wait for LISTENING before speaking one command.</div>
+      <button id="voiceTalk" class="primary">LISTEN NOW</button>
+      <p id="transcript" aria-live="polite"></p>
       <div class="row"><input type="text" id="voiceCmd" placeholder='Type or dictate a command, e.g. "go to inventory"' /><button id="voiceRun">RUN</button></div>
 
+      <label><input type="checkbox" id="cloudOptIn"> Use cloud transcription</label>
+      <div id="offlineSetup" class="sub">Android 12+ · Enable offline voice in TorchBridge 2.1 and allow the phone mic. Pair under INV → UTILS. Requires an on-device US English speech pack. No key required.</div>
+      <div id="cloudSettings" hidden>
+      <div class="sub">Audio and your saved key go to the chosen provider. Switching providers clears the old key. Sample rate applies to phone audio only.</div>
       <div class="row">
         <select id="voiceProv"><option value="openai">OpenAI (whisper-1)</option><option value="groq">Groq (whisper-large-v3-turbo)</option></select>
         <select id="voiceSrc"><option value="glasses">Glasses mic</option><option value="phone">Phone mic</option></select>
       </div>
       <div class="row"><input type="password" id="voiceKey" placeholder="Speech-to-text API key" autocomplete="off" /></div>
-      <div class="row"><input type="text" id="voiceRate" inputmode="numeric" placeholder="Phone mic sample rate (Hz)" /><button id="voiceSave">SAVE</button></div>
+      <div class="row"><input type="text" id="voiceRate" inputmode="numeric" placeholder="Phone mic sample rate (Hz)" /></div>
+      </div>
+      <button id="voiceSave">SAVE</button>
       <div class="sub" id="voiceKeyState"></div>
-      <div class="row"><button id="voiceTalk">LISTEN NOW</button><button id="voiceWeb">PHONE SPEECH (NO KEY)</button></div>
-      <div class="sub">SAVE applies the selected mic and provider to both VOICE and LISTEN NOW. Switching providers clears the old key. Audio and the saved key go to the selected provider. Glasses microphone audio is 16 kHz, 16-bit mono PCM (Even docs), so the sample-rate box only matters for the phone mic.</div>
-
-      <details><summary>Command reference</summary><p>“Go to inventory” · “Complete laundry” · “Add quest patch the roof” · “Start a timer for ten minutes” · “Log water” · “Next song” · “Flashlight on”</p></details>
+      <details><summary>Optional WebView speech</summary>
+        <p>The phone’s speech service may send audio online. Use only if you agree.</p>
+        <button id="voiceWeb">USE PHONE SERVICE</button>
+      </details>
+      <details><summary>Command reference</summary><p>“Open quests” · “How many quests do I have?” · “Show my status” · “Go to inventory” · “Complete laundry” · “Add quest patch the roof” · “Start a timer for ten minutes” · “Log water” · “Next song” · “Flashlight on”</p></details>
       <button id="clearKey">REMOVE SAVED KEY</button>
     </section>
   </main>

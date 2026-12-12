@@ -1,4 +1,4 @@
-# G2 test sheet · Pip-Link 0.9.0
+# G2 test sheet · Pip-Link 0.10.1
 
 **Status** — Test build awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
 
@@ -6,10 +6,14 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 1 · Startup and controls
 
-- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.9.0. Repeat with a press during boot.
+- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.10.1. Repeat with a press during boot.
 - [ ] Try swipes, press, double press and long press from the temple and ring if available. While hidden, swipes and single presses should do nothing. Double press should restore the same tab.
 - [ ] Check long quest names, dates, media titles, menus and the overlay for clipping. Note delays or dropped inputs, especially during quick tab switches.
-- [ ] Use SYSTEM → VOICE to configure the provider and microphone. Try VOICE on the glasses, then LISTEN NOW with Phone mic selected. Test denied permission, silence and a live provider. Confirm the mic indicator clears after each recording. Switch providers and verify a new key is required.
+- [ ] Cycle all six tabs. Confirm every label stays visible without scrolling, the selection moves and the right-hand date and clock fit.
+- [ ] Follow the [SYSTEM guide](system.md). Hide with a running timer and a due quest, toggle overlay and retry. Outdoors check GPS FIX, MOVE and changing course while walking and turning. Pause for 30 seconds and compare GPS and heading freshness.
+- [ ] Install the [2.1 test APK](../android-torchbridge/TorchBridge-v2.1-test.apk) and US English speech pack on Android 12+. Pair and enable offline voice. Disable mobile data and Wi-Fi, keep Bluetooth on and leave cloud off. Test LISTEN NOW and the G2 VOICE menu using the phone mic. Try the [command list](../README.md#offline-push-to-talk), verify phone and HUD results and restart to check persistence.
+- [ ] Try overlapping quest names and cancel a choice. Test silence, denied mic permission and a stopped helper. Check that the microphone releases, manual entry still works and cloud stays off.
+- [ ] Only if opting in with a live provider, check both microphones and key clearing when switching providers. Remove the key and verify offline mode after restart.
 
 ## 2 · Core workflows and restart
 
@@ -21,6 +25,10 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 3 · Progression
 
+- [ ] Swipe from STAT to CONDITION. Confirm the scout appears beside all five lines with no overlap. Navigate away, hide and restore, then return. Check for leftover images or missing text.
+- [ ] Compare PROGRESS with the phone statistics before and after crossing a level threshold, undo and restart. Check level gain, unlocks, focus completions and saved markers.
+
+- [ ] Compare STAT → ACTIVE EFFECTS on the glasses and phone. Check the focus preview before and after both daily goals, then undo one. Compare projected rewards with an actual check-in on day three.
 - [ ] Swipe through the STAT pages. Verify check-ins on consecutive days, the third-day bonus, undo, and daily progress across local midnight.
 - [ ] At 100 XP pick one perk on the phone. Verify its bonus on the next eligible completion. Undo a completion that drops you below the required level and check the paused state. Regain the level and verify the same choice returns.
 - [ ] Verify milestone and seven-day counts after restart, including a completed task, new marker and habit.
@@ -39,12 +47,13 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ### Local build record
 
-The 0.9.0 candidate passed a clean installation with Node 24.22.3 and npm 11.19.1, TypeScript checking, Vite production build, progression tests and the browser editor checks and two matching EvenHub CLI 0.3.1 package runs. The CLI used its bundled SDK 0.0.16 compatibility mapping to Even app 2.2.10 because the registry lookup failed. Check the mapping online before publishing. A one-minute focus session in the browser survived a reload and paid out once. Physical checks remain open.
+Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. Eight Node tests passed, including level gain and undo. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. TorchBridge compiled against Android SDK 34 and its test signature verified. Hardware and live services remain unchecked.
 
-SHA-256 of the 0.9.0 test package
+SHA-256
 
 ```text
-1dddb3a94bdf5538cf3f6036dfcc4ccb4bd55e36f629e2c08952cfe2a272af29
+c4879ccce3f7e10d5dbae84fd0ad7700f1db67a296f1ed095b70ed934b6de761  pipboy-task-io.ehpk
+a68094a35a95443e46f63a489285839aa08b8d1325dab6d1dc9bf225b1508573  android-torchbridge/TorchBridge-v2.1-test.apk
 ```
 
 ### Future versions
