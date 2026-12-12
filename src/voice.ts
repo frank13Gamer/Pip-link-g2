@@ -3,6 +3,7 @@
 export type TabName = 'STAT' | 'INV' | 'DATA' | 'MAP' | 'RADIO' | 'SYSTEM'
 export type Timer = 'timer' | 'focus' | 'stopwatch'
 export type VoiceCmd =
+  | { kind: 'quests' | 'questCount' | 'status' }
   | { kind: 'tab'; tab: TabName }
   | { kind: 'tabstep'; delta: 1 | -1 }
   | { kind: 'nav'; act: 'up' | 'down' | 'select' | 'top' }
@@ -11,7 +12,7 @@ export type VoiceCmd =
   | { kind: 'clock'; which: Timer; op: 'start' | 'pause' | 'reset' | 'lap'; minutes?: number }
   | { kind: 'addQuest'; text: string }
   | { kind: 'addNote'; text: string }
-  | { kind: 'complete'; query: string }
+  | { kind: 'complete'; query: string; questOnly?: boolean }
   | { kind: 'bought'; query: string }
   | { kind: 'log'; query: string }
   | { kind: 'cal'; to: 'today' | 'tomorrow' | 'step'; delta?: number; unit?: 'day' | 'week' | 'month' }
@@ -20,18 +21,38 @@ export type VoiceCmd =
 const TABS: Record<string, TabName> = {
   stat: 'STAT', stats: 'STAT', status: 'STAT', inventory: 'INV', inv: 'INV', data: 'DATA', map: 'MAP', radio: 'RADIO', system: 'SYSTEM',
 }
-const WORDNUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-  fifteen: 15, twenty: 20, thirty: 30, forty: 40, fortyfive: 45, sixty: 60 }
+const WORDNUM: Record<string, number> = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60,
+}
+
+const aliases = new Map<string, VoiceCmd>([
+  ...['quests', 'open quests', 'show quests', 'open my quests', 'open quest log', 'show my quests', 'go to quests']
+    .map((phrase): [string, VoiceCmd] => [phrase, { kind: 'quests' }]),
+  ...['quest count', 'how many quests do i have', 'how many open quests do i have', 'how many quests']
+    .map((phrase): [string, VoiceCmd] => [phrase, { kind: 'questCount' }]),
+  ['show my status', { kind: 'status' }], ["what's my status", { kind: 'status' }],
+])
 
 export function normalize(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\b(hey|ok|okay) (pip boy|pipboy|pip-boy)\b/g, ' ')
     .replace(/\b(pip boy|pipboy|computer|please)\b/g, ' ').replace(/\s+/g, ' ').trim()
 }
-const num = (s?: string) => (s === undefined ? undefined : /^\d+$/.test(s) ? parseInt(s, 10) : WORDNUM[s])
+function num(s?: string): number | undefined {
+  if (!s) return
+  if (/^\d+$/.test(s)) return Number(s)
+  const [first, second, extra] = s.split(' ')
+  if (!second) return Object.hasOwn(WORDNUM, first) ? WORDNUM[first] : undefined
+  if (!extra && /^(twenty|thirty|forty|fifty)$/.test(first) && WORDNUM[second] < 10)
+    return WORDNUM[first] + WORDNUM[second]
+}
 
 export function parseCommand(raw: string): VoiceCmd | null {
   const t = normalize(raw)
-  if (!t) return null
+  if (!t || /^(delete|erase|remove|wipe)\b/.test(t)) return null
+  const alias = aliases.get(t)
+  if (alias) return alias
   let m: RegExpMatchArray | null
 
   if ((m = t.match(/^(?:go to |open |show |switch to |take me to )?(?:the )?(stat|stats|status|inventory|inv|data|map|radio|system)(?: tab| screen| page)?$/)))
@@ -57,8 +78,13 @@ export function parseCommand(raw: string): VoiceCmd | null {
   if ((m = t.match(/^(skip|go|jump) (back|backward|backwards)(?: (\w+))?(?: seconds?)?$/))) return { kind: 'media', cmd: `seek_backward:${num(m[3]) ?? 10}`, label: 'SEEK BACK' }
 
   // clock holotape
-  if ((m = t.match(/^(?:start|begin|set|run) (?:a |the |my )?(timer|focus|focus timer|stopwatch)(?: (?:for|to))?(?: (\w+) ?(?:minutes?|mins?))?$/)))
-    return { kind: 'clock', which: m[1].startsWith('focus') ? 'focus' : (m[1] as Timer), op: 'start', minutes: num(m[2]) }
+  if ((m = t.match(/^(?:start|begin|set|run) (?:a |the |my )?(timer|focus|focus timer|stopwatch)(?: (?:for |to )?([a-z0-9 ]+?) ?(minutes?|mins?|hours?|hrs?))?$/))) {
+    const which = m[1].startsWith('focus') ? 'focus' : m[1] as Timer
+    if (!m[2]) return { kind: 'clock', which, op: 'start' }
+    const minutes = (num(m[2]) ?? 0) * (m[3].startsWith('h') ? 60 : 1)
+    if (which === 'stopwatch' || minutes < 1 || minutes > 180 || !Number.isInteger(minutes)) return null
+    return { kind: 'clock', which, op: 'start', minutes }
+  }
   if ((m = t.match(/^(?:stop|pause) (?:the |my )?(timer|focus|focus timer|stopwatch)$/))) return { kind: 'clock', which: m[1].startsWith('focus') ? 'focus' : (m[1] as Timer), op: 'pause' }
   if ((m = t.match(/^reset (?:the |my )?(timer|focus|focus timer|stopwatch)$/))) return { kind: 'clock', which: m[1].startsWith('focus') ? 'focus' : (m[1] as Timer), op: 'reset' }
   if (/^lap$/.test(t)) return { kind: 'clock', which: 'stopwatch', op: 'lap' }
@@ -67,6 +93,11 @@ export function parseCommand(raw: string): VoiceCmd | null {
   if (/^(?:go to |show )?today$/.test(t)) return { kind: 'cal', to: 'today' }
   if (/^(?:go to |show )?tomorrow$/.test(t)) return { kind: 'cal', to: 'tomorrow' }
   if ((m = t.match(/^(next|previous|last) (day|week|month)$/))) return { kind: 'cal', to: 'step', delta: m[1] === 'next' ? 1 : -1, unit: m[2] as 'day' | 'week' | 'month' }
+
+  // Explicit quest commands never fall through to a task or daily habit.
+  if (/^(complete|finish|check off) (the )?quest$/.test(t)) return null
+  if ((m = t.match(/^(?:complete|finish|check off) (?:the )?quest (.+)$/)))
+    return { kind: 'complete', query: m[1], questOnly: true }
 
   // adding things by dictation
   if ((m = t.match(/^(?:add|new|create|make) (?:a |an )?(?:quest|task|to do|todo) (.+)$/)) || (m = t.match(/^remind me to (.+)$/))) return { kind: 'addQuest', text: cap(m[1]) }
@@ -79,19 +110,17 @@ export function parseCommand(raw: string): VoiceCmd | null {
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-/** Best fuzzy match: every query word must appear in the label; prefers exact, then prefix, then shortest label. */
-export function bestMatch<T>(query: string, items: T[], label: (x: T) => string): T | null {
-  const q = normalize(query).replace(/^(the|my|a|an) /, '')
-  const words = q.split(' ').filter(Boolean)
-  if (!words.length) return null
-  let best: { item: T; score: number } | null = null
-  for (const item of items) {
-    const l = normalize(label(item))
-    if (!words.every(w => l.includes(w))) continue
-    const score = (l === q ? 1000 : l.startsWith(q) ? 500 : 100) - l.length
-    if (!best || score > best.score) best = { item, score }
-  }
-  return best?.item ?? null
+/** Require whole words and expose ties to the caller instead of silently picking one. */
+export function matches<T>(query: string, items: T[], label: (x: T) => string): T[] {
+  const q = normalize(query)
+  if (!q) return []
+  const exact = items.filter(x => normalize(label(x)) === q)
+  if (exact.length) return exact
+  const words = q.replace(/^(the|my|a|an) /, '').split(' ')
+  return items.filter(x => {
+    const tokens = normalize(label(x)).split(' ')
+    return words.every(w => tokens.includes(w))
+  })
 }
 
 // ---------------------------------------------------------------- audio helpers

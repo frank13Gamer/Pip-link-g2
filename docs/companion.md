@@ -20,7 +20,7 @@ A connected socket does not confirm playback. Check the player and next snapshot
 
 Keep Glance as the runtime dependency until a G2 test confirms bidirectional messages and reconnection after screen lock. A future native service can use a user-enabled [NotificationListenerService](https://developer.android.com/reference/android/service/notification/NotificationListenerService) with [MediaSessionManager.getActiveSessions](https://developer.android.com/reference/android/media/session/MediaSessionManager). Select a playing session, register a MediaController callback for metadata and playback, and gate each transport control on supported actions. Report no session or revoked access explicitly. Use MediaController volume methods only for adjustable sessions. Release callbacks on disconnect. Never forward unrelated notification content. Require a paired, versioned channel before exposing new controls.
 
-## Optional TorchBridge v2
+## Optional TorchBridge 2.1 (protocol v2)
 
 The [Android helper](../android-torchbridge/README.md) binds to `http://127.0.0.1:8081`. Start it explicitly and pair with the 12-character code. Each request except OPTIONS carries the code in the `X-Pip-Key` header. The code is stored in the helper’s private preferences and the Even bridge save. FORGET removes only the Even copy. Stop the helper to end access. Clearing helper app data resets the code.
 
@@ -29,6 +29,10 @@ The [Android helper](../android-torchbridge/README.md) binds to `http://127.0.0.
 | GET /status | JSON with `app` equal to `torchbridge`, `version` equal to 2, and boolean `torch` and `on` fields. |
 | POST /torch?on=1 or POST /torch?on=0 | Same status after requesting an explicit LED state. |
 | POST /ring | `{"ring":true}` when notification sound playback was requested. Silence, audio routing and Do Not Disturb can prevent audible output. |
+| POST /speech | Start one on-device recognition request. Returns a session UUID in `session` or an error. |
+| GET /speech/{uuid} | Poll for `ready` until the final `text` and `uncertain` flag or an `error` arrives. |
+
+Both speech routes require pairing. Enable offline voice in the foreground first. Android 12+ must provide an on-device recognizer. Recognition times out after 12 seconds. The helper discards the result after delivery or five seconds. No audio crosses this interface. The phone editor shows the transcript and saves the effects of accepted commands, such as new quest names. Older v2 helpers support the utilities but lack speech.
 
 A non-success response, invalid code, or three-second timeout indicates an unavailable operation. The helper uses local HTTP and allows cross-origin requests. The code deters accidental access but cannot authenticate the server or protect against a malicious local app occupying the port. No speech key, recording, coordinates or media metadata are sent to this helper. The WebView camera path is attempted first for flashlight control.
 

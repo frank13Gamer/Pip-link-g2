@@ -41,4 +41,8 @@ export function setupTerminal() {
   for (const field of document.querySelectorAll<HTMLInputElement>('[placeholder]')) {
     if (!field.hasAttribute('aria-label')) field.setAttribute('aria-label', field.placeholder)
   }
+  return (tab: string, label?: string) => {
+    const page = pages.find(p => p.dataset.tab === tab && (!label || p.dataset.label === label))
+    if (page) show(page)
+  }
 }

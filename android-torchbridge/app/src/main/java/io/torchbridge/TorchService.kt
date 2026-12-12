@@ -32,6 +32,7 @@ class TorchService : Service() {
     private lateinit var cm: CameraManager
     private var camId: String? = null
     private val main = Handler(Looper.getMainLooper())
+    private val speech = OfflineSpeech(this, main)
     private var sound: Ringtone? = null
     private val silence = Runnable { sound?.stop() }
     private var ownsLight = false
@@ -65,11 +66,19 @@ class TorchService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_TOGGLE) setLight(!torchOn)
         if (intent?.action == ACTION_RING) ring()
+        if (intent?.action == ACTION_SPEECH && Build.VERSION.SDK_INT >= 31) {
+            speech.enabled = true
+            try { goForeground() } catch (_: SecurityException) {
+                speech.stop()
+                android.widget.Toast.makeText(this, "Check microphone access and reopen TorchBridge", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
         return START_NOT_STICKY
     }
 
     @Synchronized override fun onDestroy() {
         stopping = true
+        speech.stop()
         main.removeCallbacksAndMessages(null)
         sound?.stop()
         if (ownsLight) setLight(false)
@@ -87,11 +96,15 @@ class TorchService : Service() {
         }
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         val n = b.setContentTitle("TorchBridge is running")
-            .setContentText("Flashlight bridge on 127.0.0.1:$PORT")
+            .setContentText(if (speech.enabled) "Offline push-to-talk enabled" else "Utilities on 127.0.0.1:$PORT")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        if (Build.VERSION.SDK_INT >= 30) {
+            val base = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+            val mic = if (speech.enabled) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+            startForeground(1, n, base or mic)
+        }
         else startForeground(1, n)
     }
 
@@ -158,6 +171,8 @@ class TorchService : Service() {
                 method == "OPTIONS" -> ""
                 stopping || code != pairingCode() -> null
                 method == "GET" && target == "/status" -> json()
+                method == "POST" && target == "/speech" -> speech.start()
+                method == "GET" && target.startsWith("/speech/") -> speech.poll(target.removePrefix("/speech/"))
                 method == "POST" && target == "/ring" && ring() -> "{\"ring\":true}"
                 method == "POST" && target == "/torch?on=1" && setLight(true) -> json()
                 method == "POST" && target == "/torch?on=0" && setLight(false) -> json()
@@ -165,6 +180,7 @@ class TorchService : Service() {
             }
             val payload = (body ?: "{\"error\":\"not found\"}").toByteArray()
             val head = "HTTP/1.1 ${if (body == null) "404 Not Found" else "200 OK"}\r\n" +
+                "Cache-Control: no-store\r\n" +
                 "Content-Type: application/json\r\n" +
                 "Access-Control-Allow-Origin: *\r\n" +
                 "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
@@ -178,6 +194,7 @@ class TorchService : Service() {
     companion object {
         const val PORT = 8081
         const val CHANNEL = "torchbridge"
+        const val ACTION_SPEECH = "io.torchbridge.SPEECH"
         const val ACTION_RING = "io.torchbridge.RING"
         const val ACTION_TOGGLE = "io.torchbridge.TOGGLE"
     }

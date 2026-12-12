@@ -69,6 +69,8 @@ def run(browser):
     page.click("#perkAdd")
     page.click("#voiceShortcut")
     message = page.locator("#voiceMsgPhone")
+    page.check("#cloudOptIn")
+    page.click("#voiceSave")
     listen = page.locator("#voiceTalk")
     listen.click()
     expect(message).to_contain_text("ADD A SPEECH KEY")
@@ -114,6 +116,7 @@ def run(browser):
     page.evaluate("""() => { window.SpeechRecognition = class {
       start() { setTimeout(() => this.onresult({results: [[{transcript: 'Complete laundry.'}]]}), 10) }
     } }""")
+    page.locator("summary").filter(has_text="Optional WebView speech").click()
     page.click("#voiceWeb")
     expect(message).to_contain_text("QUEST DONE: LAUNDRY")
     expect(listen).to_be_enabled()

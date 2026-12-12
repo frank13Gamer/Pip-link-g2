@@ -80,6 +80,25 @@ def run(browser, url):
     page.locator("#questList > li").filter(has_text="Clean boots").get_by_text("UNDO").click()
     expect(page.locator("#xpText")).to_have_text("5/100")
 
+    command("Open quests")
+    expect(page.locator("#questList")).to_be_visible()
+    command("Show my status")
+    expect(page.locator("#condition")).to_be_visible()
+    command("Add quest Check map")
+    command("Add quest Check radio")
+    command("How many quests do I have?")
+    expect(page.locator("#voiceMsgPhone")).to_contain_text("OPEN QUESTS: 3")
+    command("Complete quest check")
+    expect(page.locator("#confirmVoice")).to_contain_text("Confirm on phone")
+    expect(page.locator("#questCount")).to_have_text("3 OPEN")
+    page.locator("#confirmVoice").get_by_text("QUEST · Check map").click()
+    expect(page.locator("#questCount")).to_have_text("2 OPEN")
+    command("Reset timer")
+    page.locator("#confirmVoice").get_by_text("CANCEL").click()
+    command("Complete quest")
+    expect(page.locator("#voiceMsgPhone")).to_contain_text("INCOMPLETE")
+    expect(page.locator("#transcript")).to_contain_text("Complete quest")
+
     for width in [320, 390, 960]:
         page.set_viewport_size({"width": width, "height": 800})
         for tab in page.locator("#tabs button").all():

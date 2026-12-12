@@ -123,3 +123,6 @@ nav#sections { gap:4px }
 }
 output { font-size:clamp(2rem,10vw,3rem); font-weight:bold; letter-spacing:.06em; color:var(--lit); text-shadow:0 0 14px #9aff932f }
 input[type=number] { width:76px; flex:0 1 76px }
+#confirmVoice:not(:empty) { display:grid; gap:8px; margin-top:10px; color:var(--warn) }
+#confirmVoice button, #transcript { overflow-wrap:anywhere }
+#voiceMode { display:block; margin-bottom:10px }

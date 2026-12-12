@@ -10,6 +10,11 @@
     <!-- setTorchMode needs no CAMERA permission -->
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
+
     <application
         android:allowBackup="false"
         android:label="TorchBridge"
@@ -25,7 +30,7 @@
         <service
             android:name=".TorchService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|microphone">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Local flashlight bridge for a smart-glasses plugin" />

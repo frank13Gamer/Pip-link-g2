@@ -1,13 +1,13 @@
 {
   "name": "pipboy-task-io",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.10.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "pack": "npm run build && evenhub pack app.json dist --sdk-ver 0.0.16 -o pipboy-task-io.ehpk",
-    "test": "npm run build && node --experimental-strip-types --test tests/progression.mjs && python tests/core.py"
+    "test": "npm run build && node --experimental-strip-types --test tests/progression.mjs tests/commands.mjs && python tests/core.py"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

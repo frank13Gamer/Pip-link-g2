@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.9.0 G2 test build](pipboy-task-io.ehpk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.10.0 G2 test build](pipboy-task-io.ehpk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -10,7 +10,7 @@ The package is ready for the owner’s Even Hub testing workflow. No source buil
 | :---: | :---: |
 | ![Empty quest log with a radio tower above a desert trail](docs/images/quest-log.png) | ![Prepare for the trail with Pack lunch checked off and two tasks left](docs/images/quest-steps.png) |
 
-*Screenshots from the running browser editor. The glasses have their own 576 × 288 layout.*
+*Screenshots from the v0.9.0 browser editor. The glasses have their own 576 × 288 layout.*
 
 ## Try your first quest
 
@@ -34,7 +34,7 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 | **DATA** | Manage quests, track daily streaks under PERKS, and browse the calendar. Select **NEXT SECTION** to cycle through them. |
 | **MAP** | Save a marker and check the direction and distance back to it. |
 | **RADIO** | Control playback, tracks and volume in the active Android media player through Glance Companion. Enable RADIO first in SYSTEM. |
-| **SYSTEM** | Press to toggle compass, overlay or RADIO. Check GPS, the selected voice source and provider, and storage status. Press the storage row to retry a save. |
+| **SYSTEM** | Press to toggle compass, overlay or RADIO. Check GPS, the selected voice source and provider, and storage status. Press the storage row to retry a save. [SYSTEM reference](docs/system.md) |
 
 ## Character progression
 
@@ -52,31 +52,27 @@ Quest progress, settings, tracked markers, timers and focus countdowns use the E
 
 Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the report” and tap **RUN**. Check **DATA → QUESTS** for **Finish the report**. This tests the command parser without microphone access or an API key.
 
-### Use the glasses or phone microphone
+### Offline push-to-talk
 
-1. Choose OpenAI or Groq, select **Glasses mic** or **Phone mic**, enter a key from that provider, and tap **SAVE**. The source applies to both ways of starting a recording.
-2. On the glasses, tap and then long press to open the menu and choose **VOICE**. Or tap **LISTEN NOW** on the phone. Allow microphone access when prompted.
-3. Wait for **LISTENING**, then say one command. Recording ends after about a second of quiet or nine seconds total. Check the glasses footer or phone for the result.
+1. Install the [TorchBridge 2.1 test APK](android-torchbridge/TorchBridge-v2.1-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
+2. [Pair the helper](android-torchbridge/README.md) in **INV → UTILS**. In TorchBridge tap **Enable offline voice** and allow microphone access. Leave **Use cloud transcription** unchecked. Tap **SAVE** after changing modes.
+3. In Even tap **LISTEN NOW** or open the G2 menu and choose **VOICE**. Wait for **LISTENING** and speak one command into the **phone**. The glasses can start the request. The helper listens once and returns the transcript locally. There is no wake word or automatic cloud fallback.
 
-| Say | What to check |
+| Try saying | Expected result |
 | --- | --- |
-| “Complete finish the report” | The quest leaves the glasses and appears completed on the phone. |
-| “Complete stretch” | Check in a habit named Stretch. Add it under DATA → PERKS first. |
-| “Start a timer for ten minutes” | The timer starts and the footer confirms the duration. |
-| “Log water” | The Water counter increases under INV → AID. |
+| “Open STAT”, “Open inventory”, “Open quests”, “Open radio” | Navigate to the requested screen. |
+| “Add quest pack lunch” | Add Pack lunch to DATA. |
+| “Complete quest pack lunch” | Mark the matching quest complete. Check the phone if asked to choose a match. |
+| “Start a timer for five minutes” | Start a countdown. |
+| “Show my status”, “How many quests do I have?” | Check status or the open quest count. |
 
-For a device check, try a command from the glasses menu, then switch to **Phone mic**, save, and try another with **LISTEN NOW**. Verify the change in the relevant tab after each command.
+Review the transcript on the phone. Uncertain speech and ambiguous matches require a choice. Use manual controls for indistinguishable names or deletion. If recognition fails, check permission, language pack, pairing and the running helper. Typed commands and ordinary controls remain available. The [command tests](tests/commands.mjs) cover local parsing and aliases.
 
-**Without a provider key**, try **PHONE SPEECH (NO KEY)** if the Even WebView supports speech recognition. Otherwise, use keyboard dictation in the command field and tap **RUN**. These options use the phone’s recognition service, which may process speech online.
+### Optional online services
 
-**Privacy** — The app stores your API key alongside app data in Even bridge storage. It sends recorded WAV audio and the key to the selected provider for transcription, which may incur charges. Saving a different provider clears the old key. Enter the new provider’s key before listening again. Use **REMOVE SAVED KEY** to forget the current key.
+To use the glasses microphone or cloud phone audio, enable **Use cloud transcription**, choose OpenAI or Groq and a microphone, enter your own key and tap **SAVE**. Existing keys alone do not enable cloud mode. Even bridge storage holds the key with your app data. The selected provider receives the key and recorded WAV audio and may charge for transcription. Pip-Link does not save raw audio. Switching providers clears the previous key. Use **REMOVE SAVED KEY** to forget it. For microphone errors check Even permissions and the G2 connection. Check the phone sample rate if phone audio sounds incorrect.
 
-### Troubleshooting
-
-- **Microphone unavailable or no mic audio** — Check Even app permissions, confirm the selected source, and tap **SAVE**. For the glasses, wait for the display to finish starting up and check the connection.
-- **No speech heard** — Speak after **LISTENING**. If phone audio sounds incorrect, check the sample rate with your host. Glasses audio always uses 16 kHz mono PCM.
-- **Check provider and API key** — Confirm the saved key belongs to the selected provider. Check quota or retry later if the provider rate-limits requests.
-- **Transcription timed out** — Check network access and try again. Requests time out after 20 seconds.
+**Optional WebView speech** and keyboard dictation use the phone’s own services and may transmit audio online. Use typed input if you need offline entry on an unsupported device.
 
 ## Run from source
 
