@@ -17,6 +17,7 @@
                        padding: 8px; font: inherit; border-radius: 4px; }
     button { background: #000; color: var(--g); border: 1px solid var(--g); padding: 8px 12px;
              font: inherit; border-radius: 4px; }
+    button:disabled { opacity: 0.55; }
     button:active { background: var(--gd); }
     ul { list-style: none; margin: 0; padding: 0; }
     li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dotted var(--gd); }
@@ -40,9 +41,9 @@
   <div class="sub" id="stats">LVL 1 | CAPS 0</div>
 
   <h2>VOICE CONTROL</h2>
-  <div class="sub">On the glasses: tap, then long press to open the menu, and choose VOICE. It listens for about 9 seconds and runs one command.</div>
+  <div class="sub">On the glasses: tap, then long press to open the menu, and choose VOICE. Wait for LISTENING, then say one command. Recording stops after a pause or 9 seconds.</div>
   <div class="row"><input type="text" id="voiceCmd" placeholder='Type or dictate a command, e.g. "go to inventory"' /><button id="voiceRun">RUN</button></div>
-  <div class="msg" id="voiceMsgPhone"></div>
+  <div class="msg" id="voiceMsgPhone" role="status"></div>
   <div class="row">
     <select id="voiceProv"><option value="openai">OpenAI (whisper-1)</option><option value="groq">Groq (whisper-large-v3-turbo)</option></select>
     <select id="voiceSrc"><option value="glasses">Glasses mic</option><option value="phone">Phone mic</option></select>
@@ -51,7 +52,7 @@
   <div class="row"><input type="text" id="voiceRate" inputmode="numeric" placeholder="Phone mic sample rate (Hz)" /><button id="voiceSave">SAVE</button></div>
   <div class="sub" id="voiceKeyState"></div>
   <div class="row"><button id="voiceTalk">LISTEN NOW</button><button id="voiceWeb">PHONE SPEECH (NO KEY)</button></div>
-  <div class="sub">The key is stored on this phone and sent only to the provider you pick. Commands: "go to inventory/data/map/radio/stat", "next tab", "up", "down", "select", "top", "hide the display", "play", "pause", "next song", "volume up", "skip ahead 30 seconds", "start a timer for 10 minutes", "stop the stopwatch", "lap", "today", "next week", "add quest finish the report", "add note buy batteries", "complete laundry", "bought milk", "log water", "flashlight on". Glasses microphone audio is 16 kHz, 16-bit mono PCM (Even docs), so the sample-rate box only matters for the phone mic.</div>
+  <div class="sub">SAVE applies the selected mic and provider to both VOICE and LISTEN NOW. Switching providers clears the old key. Audio and the saved key go to the selected provider. Commands: "go to inventory/data/map/radio/stat", "next tab", "up", "down", "select", "top", "hide the display", "play", "pause", "next song", "volume up", "skip ahead 30 seconds", "start a timer for 10 minutes", "stop the stopwatch", "lap", "today", "next week", "add quest finish the report", "add note buy batteries", "complete laundry", "bought milk", "log water", "flashlight on". Glasses microphone audio is 16 kHz, 16-bit mono PCM (Even docs), so the sample-rate box only matters for the phone mic.</div>
 
   <h2>DISPLAY</h2>
   <div class="row"><button id="hideBtn">HIDE GLASSES DISPLAY</button></div>

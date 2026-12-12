@@ -28,11 +28,11 @@
     },
     {
       "name": "g2-microphone",
-      "desc": "Listens through the glasses microphone only after you choose VOICE, to run a spoken command."
+      "desc": "Uses the glasses mic when selected for VOICE or LISTEN NOW. Audio goes to your chosen transcription provider."
     },
     {
       "name": "phone-microphone",
-      "desc": "Optionally listens through the phone microphone when you tap LISTEN NOW, to run a spoken command."
+      "desc": "Uses the phone mic when selected for VOICE or LISTEN NOW, or when you start phone speech recognition."
     }
   ],
   "supported_languages": [
