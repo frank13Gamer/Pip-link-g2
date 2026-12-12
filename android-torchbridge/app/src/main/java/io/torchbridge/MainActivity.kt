@@ -24,7 +24,7 @@ class MainActivity : Activity() {
             textSize = 16f
             text = "TorchBridge lets the Pip-Boy plugin switch this phone's flashlight on and off.\n\n" +
                 "It listens only on 127.0.0.1:${TorchService.PORT}, so only apps on this phone can reach it. " +
-                "Start it once and leave it running."
+                "Start it, then enter this private code in Pip-Link under Utilities. Stop the bridge when finished.\n\nPairing code: ${pairingCode()}"
         })
         fun button(label: String, onClick: () -> Unit) =
             root.addView(Button(this).apply { text = label; setOnClickListener { onClick() } })
@@ -38,6 +38,10 @@ class MainActivity : Activity() {
             val i = Intent(this, TorchService::class.java).setAction(TorchService.ACTION_TOGGLE)
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         }
-        setContentView(root)
+        button("Test phone finder") {
+            val i = Intent(this, TorchService::class.java).setAction(TorchService.ACTION_RING)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        }
+        setContentView(android.widget.ScrollView(this).apply { addView(root) })
     }
 }

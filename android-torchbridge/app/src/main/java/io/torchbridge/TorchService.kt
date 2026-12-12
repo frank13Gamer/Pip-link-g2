@@ -14,43 +14,65 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 
-/**
- * Tiny HTTP server on 127.0.0.1:8081 that switches the rear LED on and off with CameraManager.setTorchMode.
- *   GET /status             -> {"app":"torchbridge","torch":true,"on":false}
- *   GET /torch?on=1|0|toggle -> same JSON after the change
- * It only listens on loopback, so only apps on this phone (such as the Even app's WebView) can reach it.
- */
+import android.content.Context
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.os.Handler
+import android.os.Looper
+import java.util.UUID
+
+fun Context.pairingCode(): String {
+    val prefs = getSharedPreferences("bridge", Context.MODE_PRIVATE)
+    return prefs.getString("code", null) ?: UUID.randomUUID().toString().replace("-", "").take(12).also {
+        prefs.edit().putString("code", it).apply()
+    }
+}
+
 class TorchService : Service() {
     private lateinit var cm: CameraManager
     private var camId: String? = null
-    private var server: ServerSocket? = null
+    private val main = Handler(Looper.getMainLooper())
+    private var sound: Ringtone? = null
+    private val silence = Runnable { sound?.stop() }
+    private var ownsLight = false
+    private val autoOff = Runnable { if (ownsLight) setLight(false) }
+    @Volatile private var stopping = false
+    @Volatile private var server: ServerSocket? = null
     @Volatile private var torchOn = false
 
     private val torchCb = object : CameraManager.TorchCallback() {
         override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
-            if (cameraId == camId) torchOn = enabled
+            if (cameraId == camId) {
+                torchOn = enabled
+                if (!enabled) ownsLight = false
+            }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
         cm = getSystemService(CAMERA_SERVICE) as CameraManager
-        camId = cm.cameraIdList.firstOrNull { id ->
+        goForeground()
+        camId = runCatching { cm.cameraIdList.firstOrNull { id ->
             val c = cm.getCameraCharacteristics(id)
             c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
                 c.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-        }
-        cm.registerTorchCallback(torchCb, null)
-        goForeground()
+        } }.getOrNull()
+        runCatching { cm.registerTorchCallback(torchCb, null) }
         startServer()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_TOGGLE) applyTorch("on=toggle")
-        return START_STICKY
+        if (intent?.action == ACTION_TOGGLE) setLight(!torchOn)
+        if (intent?.action == ACTION_RING) ring()
+        return START_NOT_STICKY
     }
 
-    override fun onDestroy() {
+    @Synchronized override fun onDestroy() {
+        stopping = true
+        main.removeCallbacksAndMessages(null)
+        sound?.stop()
+        if (ownsLight) setLight(false)
         runCatching { server?.close() }
         runCatching { cm.unregisterTorchCallback(torchCb) }
         super.onDestroy()
@@ -78,45 +100,75 @@ class TorchService : Service() {
             try {
                 val ss = ServerSocket(PORT, 8, InetAddress.getByName("127.0.0.1"))
                 server = ss
-                while (!ss.isClosed) {
-                    val s = ss.accept()
-                    Thread { handle(s) }.apply { isDaemon = true }.start()
+                ss.use {
+                    while (!stopping) {
+                        val client = ss.accept()
+                        runCatching { handle(client) }
+                    }
                 }
-            } catch (_: Exception) { /* port busy or service stopped */ }
+            } catch (_: Exception) { if (!stopping) stopSelf() }
         }.apply { isDaemon = true }.start()
     }
 
-    private fun applyTorch(query: String) {
-        val id = camId ?: return
-        val v = query.split('&').firstOrNull { it.startsWith("on=") }?.substringAfter("on=")
-        val want = when (v) { "1", "true" -> true; "0", "false" -> false; else -> !torchOn }
-        try { cm.setTorchMode(id, want); torchOn = want } catch (_: Exception) { /* camera busy in another app */ }
+    @Synchronized private fun setLight(want: Boolean): Boolean {
+        val id = camId ?: return false
+        if (stopping && want) return false
+        return runCatching {
+            cm.setTorchMode(id, want)
+            torchOn = want
+            ownsLight = want
+            main.removeCallbacks(autoOff)
+            if (want) main.postDelayed(autoOff, 120000)
+            true
+        }.getOrDefault(false)
     }
 
-    private fun json() = "{\"app\":\"torchbridge\",\"torch\":${camId != null},\"on\":$torchOn}"
+    @Synchronized private fun ring(): Boolean {
+        if (stopping) return false
+        return runCatching {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            sound?.stop()
+            val tone = RingtoneManager.getRingtone(this, uri) ?: return false
+            sound = tone
+            tone.play()
+            main.removeCallbacks(silence)
+            main.postDelayed(silence, 8000)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun json() = "{\"app\":\"torchbridge\",\"version\":2,\"torch\":${camId != null},\"on\":$torchOn}"
 
     private fun handle(s: Socket) {
         s.use {
-            s.soTimeout = 3000
+            s.soTimeout = 2000
             val reader = s.getInputStream().bufferedReader()
-            val request = reader.readLine() ?: return
-            while (true) { val l = reader.readLine() ?: break; if (l.isEmpty()) break } // skip headers
-            val parts = request.split(" ")
-            val target = parts.getOrNull(1) ?: "/"
-            val path = target.substringBefore('?')
-            val query = target.substringAfter('?', "")
-            val body: String? = when {
-                parts.getOrNull(0) == "OPTIONS" -> ""
-                path == "/status" -> json()
-                path == "/torch" -> { applyTorch(query); json() }
+            val request = reader.readLine()?.split(" ") ?: return
+            val method = request.first()
+            val target = request.getOrNull(1) ?: return
+            var code = ""
+            var count = 0
+            while (true) {
+                val line = reader.readLine() ?: return
+                if (line.isEmpty()) break
+                if (++count > 64) return
+                if (line.substringBefore(':').equals("X-Pip-Key", true)) code = line.substringAfter(':').trim()
+            }
+            val body = when {
+                method == "OPTIONS" -> ""
+                stopping || code != pairingCode() -> null
+                method == "GET" && target == "/status" -> json()
+                method == "POST" && target == "/ring" && ring() -> "{\"ring\":true}"
+                method == "POST" && target == "/torch?on=1" && setLight(true) -> json()
+                method == "POST" && target == "/torch?on=0" && setLight(false) -> json()
                 else -> null
             }
             val payload = (body ?: "{\"error\":\"not found\"}").toByteArray()
             val head = "HTTP/1.1 ${if (body == null) "404 Not Found" else "200 OK"}\r\n" +
                 "Content-Type: application/json\r\n" +
                 "Access-Control-Allow-Origin: *\r\n" +
-                "Access-Control-Allow-Methods: GET, OPTIONS\r\n" +
-                "Access-Control-Allow-Headers: *\r\n" +
+                "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
+                "Access-Control-Allow-Headers: X-Pip-Key\r\n" +
                 "Access-Control-Allow-Private-Network: true\r\n" +
                 "Content-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
             s.getOutputStream().apply { write(head.toByteArray()); write(payload); flush() }
@@ -126,6 +178,7 @@ class TorchService : Service() {
     companion object {
         const val PORT = 8081
         const val CHANNEL = "torchbridge"
+        const val ACTION_RING = "io.torchbridge.RING"
         const val ACTION_TOGGLE = "io.torchbridge.TOGGLE"
     }
 }
