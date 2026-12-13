@@ -24,7 +24,7 @@ import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip } from './h
 import { listenOffline } from './offlineSpeech'
 import { RoadMap } from './road'
 import { bridgePlan,geometry,locate,schematic,smooth,validFix,type Plan,type Route,type RawStep,type View } from './guidance'
-import { directionsUrl, remember, mph, plot, type Mode as TravelMode } from './navigation'
+import { directionsUrl, remember, mph, turnArrow, type Mode as TravelMode } from './navigation'
 import { setupTerminal } from './terminal'
 import { drawIcon, drawSky, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
@@ -1124,10 +1124,10 @@ const INV_SECTIONS = ['WEAPONS', 'APPAREL', 'AID', 'HOLO'] as const
 let invSec = 0
 const icur = [0, 0, 0, 0]
 let apPage = 0 // APPAREL page: 0 now, 1 forecast, 2 what to wear
-type Holo = 'shop' | 'menu' | 'lists' | 'items' | 'clock' | 'notes' | 'utils'
+type Holo = 'shop' | 'menu' | 'lists' | 'items' | 'clock' | 'notes' | 'utils' | 'camera'
 let holo: Holo = 'menu'
 let openList: number | null = null
-const hcur = { lists: 0, items: 0, clock: 0, notes: 0, utils: 0 }
+const hcur = { lists: 0, items: 0, clock: 0, notes: 0, utils: 0, camera: 0 }
 
 type CD = { state: 'idle' | 'run' | 'pause' | 'done'; end: number; left: number }
 const cdTimer = S.timer
@@ -1553,9 +1553,13 @@ function holoText(): string {
     return [fit('', l.name, `  ${b} BOUGHT  ${m} MISSING  ${listLeft(l)} LEFT`), ...rows].join('\n')
   }
   if (holo === 'clock') return timeScreen('HOLOTAPE: CLOCK', '◀ BACK', hcur.clock)
+  if (holo === 'camera') {
+    const rows = plainRows(['◀ BACK', 'TAKE PHOTO', 'START VIDEO', 'STOP VIDEO', 'FLIP CAMERA'], hcur.camera, 5)
+    return ['ROB-CO  //  CAMERA', ...rows].join('\n')
+  }
   if (holo === 'utils') {
     const flash = torchBusy ? 'FLASHLIGHT  …' : `FLASHLIGHT  ${torch ? '■ ON' : '□ OFF'}`
-    const rows = plainRows(['◀ BACK', flash, 'FIND PHONE', 'OPEN CAMERA', 'TAKE PHOTO', 'START VIDEO', 'STOP VIDEO','CLOSE PREVIEW'], hcur.utils, 4)
+    const rows = plainRows(['◀ BACK', flash, 'FIND PHONE', 'OPEN CAMERA'], hcur.utils, 4)
     const msg = hcur.utils >= 3 ? ['KEEP VIEWFINDER OPEN'] : hcur.utils === 2 ? [S.helperKey ? 'PRESS TO SOUND ALARM' : 'PAIR ROB-CO LINK ON PHONE'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
     return ['HOLOTAPE: UTILITIES', ...rows, ...msg].join('\n')
   }
@@ -1568,7 +1572,8 @@ function holoText(): string {
   return [head, ...expandList(labels, c, ROWS)].join('\n')
 }
 
-let showMarkers = false
+let mapPage: 'menu' | 'navigator' | 'markers' = 'menu'
+let mapChoice = 0
 let route: Route | undefined
 let progress: ReturnType<typeof locate>
 let routeVersion = 0
@@ -1583,13 +1588,13 @@ let previousProgress: number | undefined
 let weakFix = false
 const tilted = () => S.view === '3d'
 const fresh = () => !!fix && !weakFix && Date.now() - fixTime <= 15000
-const hasPlot = () => fresh() && !showMarkers && !stopped
+const hasPlot = () => fresh() && mapPage === 'navigator' && !!route && !stopped
 const direction = () => (fresh() ? currentCourse() : null)
-const radius = () => (mode.value === 'walking' ? 140 : 420)
+const radius = () => (travelMode === 'walking' ? 140 : 420)
 const origin = (pos: AppLocation) => ({ lat: pos.latitude, lng: pos.longitude })
 function frameKey(pos: AppLocation) {
   const angle = direction()
-  const grid = mode.value === 'walking' ? 3 : 8
+  const grid = travelMode === 'walking' ? 3 : 8
   return [
     Math.round((pos.latitude * 111320) / grid),
     Math.round((pos.longitude * 111320 * Math.cos(rad(pos.latitude))) / grid),
@@ -1627,27 +1632,6 @@ function guide() {
 function routeStrip(c: CanvasRenderingContext2D, pos: AppLocation) {
   schematic(c, route!, origin(pos), tilted() ? '3d' : '2d', direction(), radius(), progress?.progress)
 }
-function mapFrame(c: CanvasRenderingContext2D, pos: AppLocation) {
-  if (route) return routeStrip(c, pos)
-  const angle = tilted() ? (direction() ?? 0) : 0
-  c.strokeStyle = '#888'
-  c.lineWidth = 1
-  for (let r = 20; r < 72; r += 22) {
-    c.beginPath()
-    c.arc(72, 72, r, 0, Math.PI * 2)
-    c.stroke()
-  }
-  c.fillText('N', 69 - 61 * Math.sin(rad(angle)), 75 - 61 * Math.cos(rad(angle)))
-  c.fillRect(69, 69, 7, 7)
-  for (const w of S.waypoints) {
-    const a = rad(bearingDeg(pos.latitude, pos.longitude, w.lat, w.lng) - angle)
-    const r = Math.min(64, distanceM(pos.latitude, pos.longitude, w.lat, w.lng) / 5)
-    const x = 72 + Math.sin(a) * r,
-      y = 72 - Math.cos(a) * r
-    if (w.id === S.trackedId) c.strokeRect(x - 6, y - 6, 12, 12)
-    c.fillRect(x - 2, y - 2, 5, 5)
-  }
-}
 function clearRoute() {
   ++routeVersion
   $('browserRoute').hidden = true
@@ -1666,6 +1650,7 @@ function showMap() {
   hidden = false
   stopped = false
   setTab(T.MAP)
+  mapPage = 'navigator'
   void syncLocation()
   void render()
   renderMapPanel()
@@ -1683,7 +1668,7 @@ async function requestRoute(destination: string, travel: TravelMode, previewOnly
     return
   }
   if (!$('road').hidden && !road.ready) return say('routeStatus','Wait for the map to load.')
-  if (!road.ready && !S.helperKey) return say('routeStatus', 'Load a phone map or pair ROB-CO Link 3.5.')
+  if (!road.ready && !S.helperKey) return say('routeStatus', 'Load a phone map or pair ROB-CO Link 3.6.')
   clearRoute()
   const ticket = routeVersion
   const start = origin(fix)
@@ -1697,7 +1682,7 @@ async function requestRoute(destination: string, travel: TravelMode, previewOnly
         S.helperKey,
         encodeURIComponent(JSON.stringify({ destination, mode: travel, ...start })),
       )
-      if (!result?.steps?.length) throw Error(result?.message ?? 'No steps · check network and ROB-CO Link 3.5.')
+      if (!result?.steps?.length) throw Error(result?.message ?? 'No steps · check network and ROB-CO Link 3.6.')
       plan = bridgePlan(result.steps, result.warnings)
     }
     if (ticket !== routeVersion) return
@@ -1723,35 +1708,15 @@ function mapText(): string {
   const lastHeading = direction()
   const hdg = lastHeading != null ? compass(lastHeading) : '--'
   const spd = mph(fresh() ? fix?.speed : undefined) + ' MPH'
-  if (route && !showMarkers) {
-    const lines = navigating ? guide() : ['PREVIEW', fmtDist(route.length), activePlace]
-    const px = hasPlot() ? 390 : BODY_PX
-    return [
-      spd + ' · ' + (tilted() ? '3D' : '2D') + ' · ' + (lastHeading == null ? 'N UP' : hdg),
-      ...wrapPx(lines[0], px, 2),
-      ...lines.slice(1),
-      hasPlot() ? 'Google Maps · SCHEMATIC' : 'Google Maps',
-    ]
-      .map((x) => fitPx(x, px))
-      .join('\n')
+  if (mapPage === 'menu') return ['MAP  //  FIELD TERMINAL',
+    ...plainRows(['NAVIGATOR', 'MAP MARKERS'], mapChoice, 2),
+    '', mapChoice ? S.waypoints.length + ' SAVED LOCATIONS' : activePlace || 'SET DESTINATION ON PHONE'].join('\n')
+  if (mapPage === 'navigator') {
+    const turn = fieldFresh() && directions
+    const status = stopped ? 'STOPPED' : !fresh() ? (weakFix ? 'GPS WEAK' : 'WAITING FOR GPS') : 'NAVIGATOR'
+    return [status + '   ' + spd, ...wrapPx(turn || activePlace || 'Set destination on phone', BODY_PX, 3),
+      turn || route ? 'Google Maps' : ' ', 'PRESS FOR MAP MENU'].join('\n')
   }
-  if (!showMarkers && !stopped && !fresh() && (fix || weakFix))
-    return weakFix ? 'GPS WEAK · WAIT FOR FIX' : 'GPS STALE · WAIT FOR FIX'
-  if (hasPlot()) {
-    const label = fieldFresh() && directions ? 'Google Maps' : 'MARKERS · 320 M'
-    const turn =
-      fieldFresh() && directions
-        ? directions
-        : tilted() && lastHeading != null
-          ? 'Heading up · Center'
-          : 'North up · Center'
-    const arrow = /\bright\b/i.test(turn) ? '→ ' : /\bleft\b/i.test(turn) ? '← ' : ''
-    return [spd + '   ' + hdg, ...wrapPx(arrow + turn, 392, 3), label, 'PRESS FOR MARKERS']
-      .map((l) => fitPx(l, 392))
-      .join('\n')
-  }
-  if (!stopped && fieldFresh() && directions && !showMarkers)
-    return [`[ ${spd} ]   ${hdg}   Google Maps`, ...wrapPx(directions, BODY_PX, 4), 'PRESS FOR MARKERS'].join('\n')
   const tracked = S.waypoints.find((w) => w.id === S.trackedId)
   let trackLine = 'TRACK: NONE  (PRESS A MARKER)'
   if (tracked) {
@@ -1763,12 +1728,13 @@ function mapText(): string {
     `HDG ${hdg}    SPD ${spd}`,
     trackLine,
   ]
-  const { start, end } = listWindow(1 + S.waypoints.length, cursor[T.MAP], 3)
+  const { start, end } = listWindow(2 + S.waypoints.length, cursor[T.MAP], 3)
   for (let i = start; i < end; i++) {
     const cur = i === cursor[T.MAP] ? '▶' : ' '
-    if (i === 0) lines.push(`${cur} + MARK HERE`)
+    if (i === 0) lines.push(`${cur} ◀ MAP MENU`)
+    else if (i === 1) lines.push(`${cur} + MARK HERE`)
     else {
-      const w = S.waypoints[i - 1],
+      const w = S.waypoints[i - 2],
         info = wpInfo(w)
       lines.push(
         `${cur} ${fit(`${w.id === S.trackedId ? '★' : '○'} `, w.name, `  ${info.dist}`, BODY_PX - CUR_W)}`,
@@ -1900,7 +1866,7 @@ const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'VOICE', 'SYSTEM'] as
 const menuObj = () => new MenuContainerProperty({ menuItems: MENU_ITEMS.map((n, i) => new MenuItemProperty({ itemName: n, itemID: i + 1 })) })
 
 const imageObjectsFor = (l: Layout) => (l==='map'?[new ImageContainerProperty({
-  xPosition:420,yPosition:54,width:144,height:144,containerID:11,containerName:'navmap'
+  xPosition:288,yPosition:144,width:288,height:144,containerID:11,containerName:'navmap'
 })]:l === 'scout' ? [scoutImage()] : l === 'boot' ? [bootImage()] : l === 'wx' ? [wxImage()] : l === 'cloth' ? [clothImage()] : [])
 const scoutImage = () => {
   const { x, y, w, h, name } = IMG_BOX.scout
@@ -1920,6 +1886,31 @@ const wantLayout = (): Layout =>
   : !booting && tab===T.MAP && hasPlot() ? 'map'
   : !booting && tab === T.STAT && statView === 'home' && characterPage === 0 ? 'scout'
   : tab === T.INV && invSec === 1 ? (apPage === 0 ? 'wx' : apPage === 2 ? 'cloth' : 'hud') : 'hud'
+function navContent(): Record<number, string> {
+  const p = navigating ? progress : undefined
+  const time = (ms: number) => new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
+  const duration = p && Number.isFinite(p.seconds) ? Math.ceil(p.seconds / 60) : null
+  const cue = p?.instruction || (navigating ? 'Recalculate on phone' : activePlace)
+  const then = p?.then
+  return {
+    [C.hdr]: fitPx((p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating ? 'OFF ROUTE' : 'PREVIEW') + (tilted() ? '     3D' : '     2D'), 560),
+    [C.body]: wrapPx(cue, 560, 2).join('\n'),
+    [C.cmp]: fitPx(then ? 'Then  ' + then : 'PRESS FOR MAP MENU', 560),
+    [C.clk]: [mph(fix?.speed) + ' MPH', fmtDist(p?.remaining ?? route!.length) + (duration == null ? '' : ' · ' + duration + ' MIN'),
+      duration == null ? 'ETA --' : 'ETA ' + time(Date.now() + p!.seconds * 1000)].map(x=>fitPx(x,272)).join('\n'),
+    [C.foot]: time(Date.now()) + '  GPS',
+  }
+}
+function navObjects() {
+  const data = navContent()
+  return [
+    mk(C.hdr,0,0,576,34,data[C.hdr],{paddingLength:2}),
+    mk(C.body,0,34,576,68,data[C.body],{paddingLength:2,isEventCapture:1}),
+    mk(C.cmp,0,102,576,38,data[C.cmp],{paddingLength:2}),
+    mk(C.clk,0,144,284,106,data[C.clk],{paddingLength:2}),
+    mk(C.foot,0,250,284,38,data[C.foot],{paddingLength:2}),
+  ]
+}
 const hudContent = (): Record<number, string> => ({
   [C.hdr]: headerText(), [C.clk]: cornerText(), [C.body]: bodyText(), [C.cmp]: compassText(), [C.foot]: footerText(),
 })
@@ -1941,7 +1932,7 @@ async function push() {
   const want = wantLayout()
   if (want !== laidOut) {
     // layout change = full rebuild (brief flicker); the new containers already carry current content
-    const text = want === 'hidden' ? hiddenObjects() : hudObjects()
+    const text = want === 'hidden' ? hiddenObjects() : want === 'map' ? navObjects() : hudObjects()
     const imgs = imageObjectsFor(want)
     const ok = await bridge.rebuildPageContainer(new RebuildPageContainer({
       containerTotalNum: text.length + imgs.length, textObject: text, ...(imgs.length ? { imageObject: imgs } : {}),
@@ -1957,7 +1948,7 @@ async function push() {
     else if (want === 'scout') await syncImages()
     return
   }
-  const next = hidden ? { [C.ovl]: overlayText() } : hudContent()
+  const next = hidden ? { [C.ovl]: overlayText() } : want === 'map' ? navContent() : hudContent()
   for (const key of Object.keys(next)) {
     const id = Number(key) as CId
     if (last[id] === next[id]) continue
@@ -2020,7 +2011,7 @@ async function syncImages() {
     lastMapSend = Date.now()
     imageBusy = true
     try {
-      const bytes = await pngBytes(144, 144, (c) => mapFrame(c, pos))
+      const bytes = await pngBytes(288, 144, (c) => routeStrip(c, pos))
       if (wantLayout() === 'map' && !document.hidden && key === frameKey(pos)) {
         const accepted = await sendImage(11, 'navmap', bytes)
         if (accepted) imgSent[11] = key
@@ -2123,7 +2114,7 @@ function toAct(ev: EvenHubEvent): { act: Act; label: string } | null {
 
 function setTab(i: number) {
   tab = ((i % TABS.length) + TABS.length) % TABS.length
-  showMarkers = false; directions = ''
+  mapPage = 'menu'; directions = ''
   if(tab===T.MAP){stopped=false;updateMatch()}
   characterPage = 0; statView = 'home'; editing = false; qOpen = null; holo = 'menu'; calEdit = false; calView = 'main'
 }
@@ -2201,23 +2192,34 @@ function handle(act: Act) {
     return
   }
 
-  if (tab === T.MAP && !showMarkers && !stopped && (route || hasPlot() || fieldFresh() && directions)) {
-    if (act === 'select') showMarkers = true
-    else if(act==='up'||act==='down'){
-      projection.value=act==='up'?'2d':'3d'
+  if (tab === T.MAP && mapPage === 'menu') {
+    mapChoice = nav(act, mapChoice, 2)
+    if (act === 'select') {
+      mapPage = mapChoice ? 'markers' : 'navigator'
+      cursor[T.MAP] = 0
+      stopped = false
+      updateMatch()
+    }
+    return
+  }
+  if (tab === T.MAP && mapPage === 'navigator') {
+    if (act === 'select') { mapPage = 'menu'; mapChoice = 0 }
+    else {
+      projection.value = act === 'up' ? '2d' : '3d'
       projection.dispatchEvent(new Event('change'))
     }
     return
   }
   // MAP list
-  const n = 1 + S.waypoints.length
+  const n = 2 + S.waypoints.length
   const c = cursor[tab]
   cursor[tab] = nav(act, c, n)
   if (act !== 'select' || !n) return
 
   if (tab === T.MAP) {
-    if (c === 0) void markHere().then(ok => voiceSay(ok ? 'MARKER SAVED' : 'NO GPS FIX. CHECK LOCATION.'))
-    else { const id = S.waypoints[c - 1].id; S.trackedId = S.trackedId === id ? null : id; changed() }
+    if (c === 0) mapPage = 'menu'
+    else if (c === 1) void markHere().then(ok => voiceSay(ok ? 'MARKER SAVED' : 'NO GPS FIX. CHECK LOCATION.'))
+    else { const id = S.waypoints[c - 2].id; S.trackedId = S.trackedId === id ? null : id; changed() }
   }
 }
 
@@ -2296,12 +2298,25 @@ function handleInv(act: Act) {
     return
   }
   if (holo === 'utils') {
-    hcur.utils = nav(act, hcur.utils, 8)
+    hcur.utils = nav(act, hcur.utils, 4)
     if (act !== 'select') return
     if (hcur.utils === 0) holo = 'menu'
     else if (hcur.utils === 2) void findPhone()
-    else if (hcur.utils >= 3) void cameraAction(['open','photo','video','stop','close'][hcur.utils-3])
+    else if (hcur.utils === 3) {
+      holo = 'camera'
+      hcur.camera = 1
+      void cameraAction('open')
+    }
     else void setTorch(!torch)
+    return
+  }
+  if (holo === 'camera') {
+    hcur.camera = nav(act, hcur.camera, 5)
+    if (act !== 'select') return
+    if (!hcur.camera) {
+      holo = 'utils'
+      if (camera.visible()) camera.close()
+    } else void cameraAction(['photo','video','stop','flip'][hcur.camera - 1])
     return
   }
   // notes
@@ -2940,12 +2955,13 @@ function renderRadioPhone() {
 }
 
 const routeInput = $<HTMLInputElement>('destination')
-const mode = $<HTMLSelectElement>('travelMode')
+let travelMode: TravelMode = 'driving'
 const routeLink = $<HTMLAnchorElement>('directions')
-function prepareRoute(place: string, travel = mode.value as TravelMode) {
+function prepareRoute(place: string, travel = travelMode) {
   clearRoute()
   routeInput.value = place.trim()
-  mode.value = travel
+  travelMode = travel
+  for (const el of document.querySelectorAll<HTMLElement>('[data-travel]')) el.setAttribute('aria-pressed', String(el.dataset.travel === travel))
   routeLink.hidden = !routeInput.value
   if (routeInput.value) routeLink.href = directionsUrl(routeInput.value, travel)
   else routeLink.removeAttribute('href')
@@ -2953,13 +2969,14 @@ function prepareRoute(place: string, travel = mode.value as TravelMode) {
 routeInput.oninput = () => {
   clearRoute()
   routeLink.hidden = !routeInput.value.trim()
-  routeLink.href = directionsUrl(routeInput.value, mode.value as TravelMode)
+  routeLink.href = directionsUrl(routeInput.value, travelMode)
 }
-mode.onchange = () => prepareRoute(routeInput.value)
+for (const el of document.querySelectorAll<HTMLButtonElement>('[data-travel]'))
+  el.onclick = () => { if (el.dataset.travel !== travelMode) prepareRoute(routeInput.value, el.dataset.travel as TravelMode) }
 routeLink.onclick = ev => {
   if(inEven && S.helperKey) {
     ev.preventDefault()
-    const args=encodeURIComponent(JSON.stringify({destination:routeInput.value,mode:mode.value}))
+    const args=encodeURIComponent(JSON.stringify({destination:routeInput.value,mode:travelMode}))
     void helper('/navigate',S.helperKey,args).then(r=>say('handoff',r?.message||'Helper unavailable. Try browser link.'))
   }
   const fallback=$<HTMLAnchorElement>('browserRoute')
@@ -2967,20 +2984,24 @@ routeLink.onclick = ev => {
   fallback.hidden=false
   S.recentPlaces = remember(S.recentPlaces ?? [], routeInput.value)
   setTab(T.MAP)
+  mapPage = 'navigator'
   changed()
   void syncLocation()
 }
 $('favorite').onclick = () => {
   const place = routeInput.value.trim()
-  if (!place) return say('mapMsg','Enter a destination first.')
+  if (!place) return say('navMsg','Enter a destination first.')
   S.favorites = remember(S.favorites ?? [], place)
   changed()
 }
 $('clearRecent').onclick = () => { S.recentPlaces = []; changed() }
 function renderPlaces() {
+  $('clearRecent').hidden = !S.recentPlaces?.length
   for (const key of ['favorites','recentPlaces'] as const) {
     setKids(key, ...(S[key] ?? []).map(place => row(place, false,
-      btn('USE', () => prepareRoute(place)), btn('X', () => {
+      btn('USE', () => prepareRoute(place)),
+      ...(key === 'recentPlaces' ? [btn('★', () => { S.favorites = remember(S.favorites ?? [], place); changed() })] : []),
+      btn('X', () => {
         S[key] = S[key]?.filter(p => p !== place)
         changed()
       }))))
@@ -2989,16 +3010,16 @@ function renderPlaces() {
 $('speakPlace').onclick = async () => {
   if (voiceState !== 'idle') return
   const key = S.helperKey
-  if (!key || !inEven) return say('mapMsg','Pair ROB-CO Link and enable offline voice.')
+  if (!key || !inEven) return say('navMsg','Pair ROB-CO Link and enable offline voice.')
   setVoiceState('offline')
-  say('mapMsg','Opening phone mic…')
+  say('navMsg','Opening phone mic…')
   try {
-    const result = await listenOffline(path => helper(path,key), () => say('mapMsg','LISTENING · Say a destination'))
+    const result = await listenOffline(path => helper(path,key), () => say('navMsg','LISTENING · Say a destination'))
     if (key !== S.helperKey) return
 
     prepareRoute(result.text.slice(0,180))
-    say('mapMsg',result.uncertain?'Check the spelling before starting.':'Check destination, then start.')
-  } catch (error) { say('mapMsg',(error as Error).message) }
+    say('navMsg',result.uncertain?'Check the spelling before starting.':'Check destination, then start.')
+  } catch (error) { say('navMsg',(error as Error).message) }
   finally { setVoiceState('idle') }
 }
 const road = new RoadMap($<HTMLIFrameElement>('road'), (msg) => {
@@ -3052,6 +3073,9 @@ function renderMapPanel() {
             : (magnetic() != null ? 'MAG ' : 'COURSE ') + compass(heading)),
   )
   const fallback = !stopped && !route && fieldFresh() ? directions : ''
+  const current = navigating && pos && tab === T.MAP ? progress : undefined
+  say('turnArrow', current ? turnArrow(current.instruction) : '◇')
+  say('thenTurn', current?.then ? 'Then  ' + current.then : '')
   say(
     'turn',
     route
@@ -3062,7 +3086,7 @@ function renderMapPanel() {
   )
   $('credit').hidden = !(route || fallback)
   const canvas = $<HTMLCanvasElement>('terrain')
-  canvas.hidden = !pos || road.ready || (!route && !S.waypoints.length)
+  canvas.hidden = !pos || road.ready || !route
   $('schematicLabel').hidden = canvas.hidden
   const key = pos ? frameKey(pos)+':'+road.ready : 'unavailable'
   if (key === phoneFrame || (pos && Date.now() - lastPhoneDraw < 450)) return
@@ -3070,20 +3094,10 @@ function renderMapPanel() {
   lastPhoneDraw = Date.now()
   road.move(pos ? origin(pos) : null, tilted(), heading)
   if (!pos || canvas.hidden) return
-  if (route) return routeStrip(canvas.getContext('2d')!, pos)
-  plot(
-    canvas,
-    S.waypoints.map((w) => ({
-      name: w.name,
-      tracked: w.id === S.trackedId,
-      bearing: bearingDeg(pos.latitude, pos.longitude, w.lat, w.lng),
-      metres: distanceM(pos.latitude, pos.longitude, w.lat, w.lng),
-    })),
-    tilted(),
-  )
+  routeStrip(canvas.getContext('2d')!, pos)
 }
-$('routePreview').onclick = () => void requestRoute(routeInput.value, mode.value as TravelMode, true)
-$('startRoute').onclick = () => void requestRoute(routeInput.value, mode.value as TravelMode)
+$('routePreview').onclick = () => void requestRoute(routeInput.value, travelMode, true)
+$('startRoute').onclick = () => void requestRoute(routeInput.value, travelMode)
 $('clearRoute').onclick = () => {
   stopped = true
   $<HTMLInputElement>('mapKey').value = ''
@@ -3157,7 +3171,7 @@ async function cameraAction(action: string) {
   if ($<HTMLSelectElement>('cameraMode').value === 'native') {
     if (!S.helperKey) return voiceSay('PAIR ROB-CO LINK FIRST')
     const response = await helper('/camera/' + action)
-    const message = response?.message?.toUpperCase() || 'CHECK ROB-CO LINK 3.5'
+    const message = response?.message?.toUpperCase() || 'CHECK ROB-CO LINK 3.6'
     say('cameraMsg', message)
     return voiceSay(message)
   }
@@ -3643,7 +3657,7 @@ function changed() {
   if (openList !== null && !ol) { openList = null; if (holo === 'items') holo = 'lists' }
   if (ol) hcur.items = Math.min(hcur.items, ol.items.length)
   hcur.notes = Math.min(hcur.notes, S.notes.length)
-  cursor[T.MAP] = Math.min(cursor[T.MAP], S.waypoints.length)
+  cursor[T.MAP] = Math.min(cursor[T.MAP], S.waypoints.length + 1)
   dcur[0] = Math.min(dcur[0], activeQuests().length)
   dcur[1] = Math.min(dcur[1], S.perks.length)
   const q = qOpen !== null ? S.quests.find(x => x.id === qOpen) : undefined

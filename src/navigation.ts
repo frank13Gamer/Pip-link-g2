@@ -21,42 +21,13 @@ export function mph(speed?: number) {
     : '--'
 }
 
-type Point = { bearing: number; metres: number; name: string; tracked: boolean }
-
-/** Project actual waypoint offsets onto a ground plane. No road or route geometry is inferred. */
-export function plot(canvas: HTMLCanvasElement, points: Point[], tilted: boolean) {
-  const c = canvas.getContext('2d')
-  if (!c) return
-  c.clearRect(0, 0, 600, 300)
-  const range = Math.max(100, ...points.map((p) => p.metres))
-  const project = (east: number, north: number): [number, number] => {
-    const scale = tilted ? 1 / (1 + north * 0.32) : 1
-    return [300 + east * 125 * scale, (tilted ? 136 : 150) - north * (tilted ? 96 : 125) * scale]
-  }
-  c.strokeStyle = '#36704a'
-  for (let i = -4; i <= 4; i++) {
-    c.beginPath()
-    c.moveTo(...project(i / 4, -1))
-    c.lineTo(...project(i / 4, 1))
-    c.moveTo(...project(-1, i / 4))
-    c.lineTo(...project(1, i / 4))
-    c.stroke()
-  }
-  c.fillStyle = '#97ff9b'
-  c.font = 'bold 19px monospace'
-  c.fillText('N ↑', 12, 26)
-  c.fillText(Math.ceil(range) + ' M', 12, 286)
-  c.fillText('◆', 294, project(0, 0)[1] + 6)
-  for (const p of points.sort((a, b) => Number(a.tracked) - Number(b.tracked))) {
-    const r = (p.bearing * Math.PI) / 180
-    const [x, y] = project((Math.sin(r) * p.metres) / range, (Math.cos(r) * p.metres) / range)
-    c.fillStyle = p.tracked ? '#ffcf76' : '#97ff9b'
-    c.fillRect(x - 3, y - 4, 6, 6)
-    c.fillText((p.tracked ? '★ ' : '') + p.name, Math.min(422, x + 6), y - 5, 168)
-  }
+export function turnArrow(instruction: string) {
+  if (/^arrived|^destination$/i.test(instruction)) return '◆'
+  if (/u[- ]turn/i.test(instruction)) return '↶'
+  const turn = instruction.match(/\b(left|right)\b/i)
+  return turn ? (turn[1].toLowerCase() === 'right' ? '→' : '←') : '↑'
 }
 
-// Google's encoded polyline format uses delta-coded signed coordinates in 1e-5 degrees.
 export function decodePath(line: string) {
   let pos = 0,
     lat = 0,

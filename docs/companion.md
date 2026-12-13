@@ -28,7 +28,7 @@ The [Android helper](../android-torchbridge/README.md) binds to `http://127.0.0.
 | POST /preview | Adds precise lat/lng to the same header. With a session key, the companion requests Google Routes over HTTPS. Returns route and step polylines, instructions, distances, durations and warnings or a status message. No automatic route polling. |
 | POST /map | Same as /heading plus optional `directions` from ongoing Google Maps navigation with explicit sharing enabled. |
 | POST /capture | Paired binary upload from the visible Even viewfinder. Accepts JPEG, MP4 or WebM with a known length up to 32 MiB. The helper checks file signatures, chooses a local name and acknowledges after writing. |
-| POST /camera/open, /camera/photo, /camera/video, /camera/stop | Returns a status `message`. The visible Android camera owns capture. Media stays on the phone. |
+| POST /camera/open, /camera/photo, /camera/video, /camera/stop, /camera/flip | Returns a status `message`. The visible Android camera owns capture. Version 3.6 supports switching lenses while idle. Media stays on the phone. |
 | POST /speech | Start one on-device recognition request. Returns a session UUID in `session` or an error. |
 | GET /speech/{uuid} | Poll for `ready` until the final `text` and `uncertain` flag or an `error` arrives. |
 

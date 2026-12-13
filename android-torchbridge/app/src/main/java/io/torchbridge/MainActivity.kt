@@ -68,7 +68,7 @@ class MainActivity : Activity() {
             setPadding(0, pad / 2, 0, pad / 2)
             root.addView(this)
         }
-        line("ROB-CO LINK  //  3.5", 23f)
+        line("ROB-CO LINK  //  3.6", 23f)
         line("INV > UTILS  /  ${pairingCode()}", 18f)
         line("Keep this code private. Notification access lets RADIO read active media sessions. MAP directions require separate opt-in.")
         accessState = line("")

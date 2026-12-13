@@ -97,6 +97,7 @@ export function locate(route: Route, pos: Point, accuracy: number, prior?: numbe
     arrived,
     turn,
     seconds,
+    then: arrived ? undefined : route.plan.steps[index + 2]?.instruction,
     instruction: arrived ? 'Arrived' : next?.instruction || 'Destination',
   }
 }
