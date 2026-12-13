@@ -68,9 +68,9 @@ class MainActivity : Activity() {
             setPadding(0, pad / 2, 0, pad / 2)
             root.addView(this)
         }
-        line("ROB-CO LINK  //  3.1", 23f)
+        line("ROB-CO LINK  //  3.2", 23f)
         line("INV > UTILS  /  ${pairingCode()}", 18f)
-        line("Keep this code private. Notification access lets RADIO read active media sessions. Only player details are shared with the paired client.")
+        line("Keep this code private. Notification access lets RADIO read active media sessions. MAP directions require separate opt-in.")
         accessState = line("")
         bridgeState = line("")
         player = line("", 16f)
@@ -82,6 +82,28 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         }
         line("PHONE UTILITIES  //  LOCAL")
+        button("Allow flashlight and camera") {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), 3)
+        }
+        button("Open remote camera") {
+            val service = Intent(this, TorchService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+            startActivity(Intent(this, FieldCamera::class.java))
+        }
+        val prefs = getSharedPreferences("bridge", MODE_PRIVATE)
+        fun option(key: String, title: String) {
+            root.addView(android.widget.CheckBox(this).apply {
+                text = title
+                setTextColor(green)
+                isChecked = prefs.getBoolean(key, false)
+                setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
+            })
+        }
+        option("directions", "Share Google Maps navigation notification text with paired MAP")
+        option("loud", "Loud finder • raise alarm volume and pause Do Not Disturb for up to 8 seconds")
+        button("Allow Do Not Disturb access") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+        }
         button("Enable offline voice") {
             if (Build.VERSION.SDK_INT < 31) {
                 android.widget.Toast.makeText(this, "Android 12 or later required", android.widget.Toast.LENGTH_LONG).show()

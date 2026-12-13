@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.11.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.1 Android APK](android-torchbridge/ROB-CO-Link-3.1-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.12.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.2 Android APK](android-torchbridge/ROB-CO-Link-3.2-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -31,8 +31,8 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 | --- | --- |
 | **STAT** | Check XP, caps, open quests and daily habits. HP shows phone battery and RAD shows glasses battery when available. Press to edit S.P.E.C.I.A.L. scores or swipe for character pages. |
 | **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and log daily counters. Open holotapes for shopping lists, notes and utilities. |
-| **DATA** | Manage quests, track daily streaks under PERKS, and browse the calendar. Select **NEXT SECTION** to cycle through them. |
-| **MAP** | Save a marker and check the direction and distance back to it. |
+| **DATA** | Manage quests, track daily streaks under OBJECTIVES, and browse the calendar. Select **NEXT SECTION** to cycle through them. |
+| **MAP** | Track markers, check GPS speed and prepare a walking or driving route. |
 | **RADIO** | Control playback, tracks and volume in the active Android media player through ROB-CO Link, included in the optional phone helper. Enable RADIO in SYSTEM after pairing. |
 | **SYSTEM** | Press to toggle compass, overlay or RADIO. Check GPS, the selected voice source and provider, and storage status. Press the storage row to retry a save. [SYSTEM reference](docs/system.md) |
 
@@ -40,14 +40,14 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 
 Swipe on the STAT home screen for condition, character perks, milestones, statistics, active effects and progress. Press to return home. These are fictional game effects. HP and RAD indicate battery charge. Nothing here measures health.
 
-![Daily objectives and streaks alongside the owner-supplied figure with outstretched arms](docs/images/condition.png)
+![STAT home with battery and quest counters around the owner-supplied figure with outstretched arms](docs/images/condition.png)
 
-*CONDITION in the 0.10.4 browser editor. The browser uses the [original attachment from issue #13](https://github.com/frank13Gamer/Pip-link-g2/issues/13#issuecomment-7665807842). The G2 uses the same full frame at 144 × 144 in monochrome. The illustration is decorative.*
+*STAT home in the 0.12.0 browser editor. The app loads a smaller copy of the [original attachment from issue #13](https://github.com/frank13Gamer/Pip-link-g2/issues/13#issuecomment-7665807842). The G2 uses the same full frame at 144 × 144 in monochrome. The illustration is decorative.*
 
 - **Active effects** — Check the focus payout if you were to finish now. The total includes Scholar and the daily boost while active. READY TODAY counts unchecked habits eligible for a streak bonus. Expand **REMAINING CHECK-INS TODAY** on the phone for individual rewards. Previews use the same calculation as payouts and grant no credit.
 - **Levels** — Every 100 XP grants a level and one perk point. Choose a permanent perk on the phone under **STAT → STATUS → CHARACTER PERKS**. Scout adds 5 quest XP and Saver adds 3 Caps per habit check-in from level 2. Scholar adds 5 focus XP from level 3. Each costs one point.
 - **Daily objectives** — Complete a quest and check in a habit on the same local day to add 5 XP to each subsequent focus completion that day. A focus session normally pays 15 XP and 15 Caps. The daily boost stacks with Scholar.
-- **Habits** — DATA → PERKS tracks daily habits separately from character perks. A check-in pays 5 XP and 5 Caps, plus 2 XP starting on day three of a streak.
+- **Habits** — DATA → OBJECTIVES tracks daily habits separately from character perks. A check-in pays 5 XP and 5 Caps, plus 2 XP starting on day three of a streak.
 - **Undo** — Reopening a quest or undoing a check-in reverses the original payout. Progression bonuses pause if the level or point budget drops below the requirement. Earlier choices retain priority. Deleting or automatically removing completed items keeps their rewards.
 - **Records** — Milestones track completed quests and tasks, saved markers, best streak and focus sessions. Completion milestones reflect undo. Best streak records the highest streak reached. Statistics show totals and the last seven local calendar days. LEVEL / GAIN shows your current level and how many 100 XP thresholds the retained XP for those seven days accounts for. Undo removes the original credit. This figure can change as rewards leave the window. Existing XP and Caps carry over. New activity counts start on upgrade because older saves lack a full history.
 
@@ -59,13 +59,23 @@ Quest progress, settings, tracked markers, timers and focus countdowns use the E
 
 This companion replaces Glance Companion and includes the former TorchBridge utilities. The phone finder, flashlight and offline speech work independently of media access.
 
+## Field tools and device status
+
+The owner [reported working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [working RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [0.12.0 hardware checks](docs/device-checks.md) are still pending.
+
+On the phone, select **MAP**, choose walking or driving, type a place or use **SPEAK DESTINATION** with offline voice. “Walk to Central Park” also prepares a route. Verify the destination before tapping **OPEN GOOGLE MAPS**. That action shares the destination with Google. Favorites and recent destinations each hold eight entries in the save. Set up routes before driving.
+
+The local plot shows saved markers from above or in perspective. Google Maps opens separately for road maps and navigation. With [ROB-CO Link](android-torchbridge/README.md) navigation sharing enabled, MAP can show turn and distance text when Google supplies it. Even may suspend updates in the background. Missing GPS speed displays as dashes. For stationary direction, **MAG** follows the paired phone. See [compass sources](docs/system.md) for the G2 sensor limits.
+
+Use the Utilities holotape with the paired Android helper for the alarm finder or remote camera. Loud finder is opt-in. Unlock the phone and open the camera preview before shooting. “Start video” records silently and “Stop video” ends capture.
+
 ## Voice commands
 
 Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the report” and tap **RUN**. Check **DATA → QUESTS** for **Finish the report**. This tests the command parser without microphone access or an API key.
 
 ### Offline push-to-talk
 
-1. Install the [ROB-CO Link 3.1 test APK](android-torchbridge/ROB-CO-Link-3.1-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
+1. Install the [ROB-CO Link 3.2 test APK](android-torchbridge/ROB-CO-Link-3.2-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
 2. [Pair the helper](android-torchbridge/README.md) in **INV → UTILS**. In ROB-CO Link tap **Enable offline voice** and allow microphone access. Leave **Use cloud transcription** unchecked. Tap **SAVE** after changing modes.
 3. In Even tap **LISTEN NOW** or open the G2 menu and choose **VOICE**. Wait for **LISTENING** and speak one command into the **phone**. The glasses can start the request. The helper listens once and returns the transcript locally. There is no wake word or automatic cloud fallback.
 
@@ -73,11 +83,17 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 | --- | --- |
 | “Open STAT”, “Open inventory”, “Open quests”, “Open radio” | Navigate to the requested screen. |
 | “Add quest pack lunch” | Add Pack lunch to DATA. |
-| “Complete quest pack lunch” | Mark the matching quest complete. Check the phone if asked to choose a match. |
+| “Complete quest pack lunch” | Mark the matching quest complete. |
 | “Start a timer for five minutes” | Start a countdown. |
 | “Show my status”, “How many quests do I have?” | Check status or the open quest count. |
 
-Review the transcript on the phone. Uncertain speech and ambiguous matches require a choice. Use manual controls for indistinguishable names or deletion. If recognition fails, check permission, language pack, pairing and the running helper. Typed commands and ordinary controls remain available. The [command tests](tests/commands.mjs) cover local parsing and aliases.
+Commands run immediately. Check the transcript for the result or the reason a request was blocked. Use unique names. Low confidence, ambiguous targets, bulk deletion and deleting a list or quest with children can block changes. Keep permanent character perk purchases on the phone.
+
+- Try “Add objective stretch”, “Complete objective stretch”, “Add event lunch tomorrow” or “Delete event lunch”. Spoken events are all-day entries.
+- Try “Add list groceries”, “Add item apples to list groceries”, then “Complete item apples”. Use “Open objectives” for habits and “Open perks” for character bonuses.
+- Try “Compass on”, “Overlay off”, “Open utilities”, “Open camera” and “Take photo”.
+
+If recognition fails, check permission, language pack, pairing and the running helper. Typed commands and ordinary controls remain available. The [command tests](tests/commands.mjs) cover local parsing and aliases.
 
 ### Optional online services
 

@@ -6,7 +6,7 @@ The web app runs in the Even app. All loopback addresses refer to that phone. Th
 
 RADIO is off by default. Pair the current 12-character ROB-CO Link code in **INV → UTILS**, enable its Android Notification access, and start its foreground service. Pip-Link connects to `ws://127.0.0.1:8082/` offering `robco.<pairing-code>` and `robco.v1`. The server checks the code and selects `robco.v1`. The service binds only to `127.0.0.1` and rejects missing or incorrect pairing codes. Stop the service to close the media socket.
 
-The companion selects an active playing Android media session first, otherwise the first active session. It registers callbacks for metadata and playback state, unregisters them when sessions disappear, and clears state when listener access disconnects. Android notification access is broad; the app uses it only to query active media sessions and does not forward unrelated notifications or artwork. Media access is owner-authorized in Android settings.
+The companion selects an active playing Android media session first, otherwise the first active session. It registers callbacks for metadata and playback state, unregisters them when sessions disappear, and clears state when listener access disconnects. Android notification access is broad; the app uses it to query active media sessions and, with separate opt-in, read Google Maps navigation text and does not forward unrelated notifications or artwork. Media access is owner-authorized in Android settings.
 
 Commands are UTF-8 JSON text: `{ "type": "ui_visible" }`, `{ "type": "ui_hidden" }`, `{ "type": "play_pause" }`, `{ "type": "next" }`, `{ "type": "prev" }`, `{ "type": "seek", "seconds": 10 }`, and `{ "type": "volume", "delta": -1 }`. Seek requests are bounded to ±300 seconds. A media action is dispatched only if supported by the active controller. Volume adjusts the music stream by one step.
 
@@ -22,7 +22,10 @@ The [Android helper](../android-torchbridge/README.md) binds to `http://127.0.0.
 | --- | --- |
 | GET /status | JSON with `app` equal to `robco-link` (legacy `torchbridge` is accepted for utilities), `version` equal to 2, and boolean `torch` and `on` fields. |
 | POST /torch?on=1 or POST /torch?on=0 | Same status after requesting an explicit LED state. |
-| POST /ring | `{"ring":true}` when notification sound playback was requested. Silence, audio routing and Do Not Disturb can prevent audible output. |
+| POST /ring | `{"ring":true}` when alarm playback was requested. The optional loud mode temporarily requests maximum alarm volume and DND suspension where permitted. |
+| POST /heading | Optional `heading` in magnetic degrees from the phone rotation vector. Sampling stops after four seconds without requests. |
+| POST /map | Same as /heading plus optional `directions` from ongoing Google Maps navigation with explicit sharing enabled. |
+| POST /camera/open, /camera/photo, /camera/video, /camera/stop | Returns a status `message`. The visible Android camera owns capture. Media stays on the phone. |
 | POST /speech | Start one on-device recognition request. Returns a session UUID in `session` or an error. |
 | GET /speech/{uuid} | Poll for `ready` until the final `text` and `uncertain` flag or an `error` arrives. |
 

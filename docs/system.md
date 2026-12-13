@@ -1,4 +1,4 @@
-# SYSTEM field guide · 0.11.0
+# SYSTEM field guide · 0.12.0
 
 The G2 shows the installed app version above five rows. Swipe to select a row and press once to use it.
 
@@ -12,9 +12,11 @@ The G2 shows the installed app version above five rows. Swipe to select a row an
 
 ## Why GPS FIX can appear without rotation
 
-FIX means a position arrived in the past 30 seconds. STALE means no newer position arrived. WAIT indicates a location request in progress, SEARCH means updates started without a position, OFF means stopped and UNAVAILABLE indicates a failed location operation. Check phone location access and move outdoors. The app requests updates every two seconds with a five-metre distance filter. Standing still can leave the last position stale.
+FIX means a position arrived in the past 30 seconds. STALE means no newer position arrived. WAIT indicates a location request in progress, SEARCH means updates started without a position, OFF means stopped and UNAVAILABLE indicates a failed location operation. Check phone location access and move outdoors. The app requests updates at high accuracy every second with no minimum distance, which can increase battery use. Standing still can leave the last position stale.
 
-The tape shows **travel direction**. Turning your head or rotating a stationary phone does not supply GPS course. Walk straight, then turn and walk again. If the phone omits heading, Pip-Link computes bearing from successive positions separated by at least ten metres and the sum of their reported accuracy radii. Poor accuracy can require a longer walk. Course expires independently after 30 seconds. MOVE means a position is available but direction is missing. Marker distance and cardinal bearing can still work without a relative arrow.
+**MAG** uses the paired Android phone’s magnetic heading when available. Aim the top edge of a flat phone, or point the rear camera forward in an upright portrait mount. Nearby metal and magnetic declination can affect the reading. In SYSTEM → DISPLAY, CHECK G2 MOTION requests ten seconds of real motion samples. The [SDK](https://hub.evenrealities.com/docs/build/device-apis) documents three motion axes without a north-referenced head bearing.
+
+Without MAG the tape shows **travel direction**. Turning your head or rotating a stationary phone does not supply GPS course. Walk straight, then turn and walk again. If the phone omits heading, Pip-Link computes bearing from successive positions separated by at least ten metres and the sum of their reported accuracy radii. Poor accuracy can require a longer walk. Course expires independently after 30 seconds. MOVE means a position is available but direction is missing. Marker distance and cardinal bearing can still work without a relative arrow.
 
 ## What OVERLAY does
 
@@ -23,5 +25,5 @@ Double press to hide the main HUD. With OVERLAY on, the top right can still show
 ## Phone controls
 
 - **SYSTEM → DISPLAY** shows version, GPS and storage. SAVE NOW retries writes unless loading failed. HIDE or SHOW GLASSES DISPLAY changes HUD visibility. The two checkboxes mirror compass and overlay. Battery notes report phone availability and any supplied glasses or other-device percentages. The extra reading cannot identify an accessory model.
-- **SYSTEM → VOICE** offers typed input, listening, transcript and confirmation controls, Android setup, cloud opt-in, provider, microphone source, key management, phone sample rate and optional WebView speech. See [voice setup](../README.md#voice-commands).
+- **SYSTEM → VOICE** offers typed input, listening, transcript and command results, Android setup, cloud opt-in, provider, microphone source, key management, phone sample rate and optional WebView speech. See [voice setup](../README.md#voice-commands).
 - **RADIO** on the phone houses its switch and reconnect control. See [ROB-CO Link requirements](companion.md). Browser editing uses separate local storage and cannot verify the G2 or host services.

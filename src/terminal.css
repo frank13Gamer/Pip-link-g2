@@ -91,7 +91,7 @@ li.quest > .t { font-weight:bold; color:var(--lit) }
 .sub-tasks .row { margin-bottom:0 }
 .val { width:2ch; text-align:center }
 #metrics .t { white-space:pre-wrap }
-.conditionPanel { display:grid; grid-template-columns:minmax(0,1fr) clamp(76px,24vw,120px); align-items:center; gap:8px }
+.conditionPanel { display:grid; grid-template-columns:1fr min(40vw,192px) 1fr; align-items:center; text-align:center; font-size:clamp(.75rem,3vw,1rem); background:#000; border:1px solid var(--rule); padding:8px 0; color:var(--soft); overflow-wrap:anywhere }
 #scout { width:100%; height:auto; background:#000 }
 #condition, #effects { white-space:pre-line }
 #wpList .t, #catalog .t { flex-basis:140px }
@@ -125,6 +125,13 @@ nav#sections { gap:4px }
 }
 output { font-size:clamp(2rem,10vw,3rem); font-weight:bold; letter-spacing:.06em; color:var(--lit); text-shadow:0 0 14px #9aff932f }
 input[type=number] { width:76px; flex:0 1 76px }
-#confirmVoice:not(:empty) { display:grid; gap:8px; margin-top:10px; color:var(--warn) }
-#confirmVoice button, #transcript { overflow-wrap:anywhere }
+#transcript { overflow-wrap:anywhere }
 #voiceMode { display:block; margin-bottom:10px }
+
+#speed { display:block; font:bold 2rem monospace; color:var(--lit); letter-spacing:.12em }
+#terrain { width:100%; background:#04110b; border:1px solid var(--rule) }
+#turn { overflow-wrap:anywhere }
+#travelMode { flex:0 0 96px }
+#directions[hidden] { display:none }
+
+.conditionPanel strong { display:block; margin:3px 0 8px; font-size:1.1em }

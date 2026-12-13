@@ -42,6 +42,20 @@ class MediaSessionListener : NotificationListenerService() {
         super.onDestroy()
     }
 
+    // Only the active Google Maps navigation notification, and only for a paired MAP request.
+    fun directions(): String? {
+        if (!MediaBridgeServer.enabled || !getSharedPreferences("bridge", 0).getBoolean("directions", false)) return null
+        return runCatching {
+            val extras = activeNotifications.firstOrNull {
+                it.packageName == "com.google.android.apps.maps" &&
+                    it.notification.category == android.app.Notification.CATEGORY_NAVIGATION && it.isOngoing
+            }?.notification?.extras ?: return null
+            listOf("android.title", "android.text", "android.subText").mapNotNull {
+                extras.getCharSequence(it)?.toString()?.trim()?.takeIf { text -> text.isNotEmpty() }
+            }.distinct().joinToString(" · ").take(240)
+        }.getOrNull()
+    }
+
     fun refreshIfConnected() {
         val sessions = manager ?: return
         if (!MediaBridgeServer.enabled || !isEnabled(this)) return clearSessions()

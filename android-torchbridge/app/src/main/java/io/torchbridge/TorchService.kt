@@ -15,8 +15,8 @@ import java.net.ServerSocket
 import java.net.Socket
 
 import android.content.Context
-import android.media.Ringtone
-import android.media.RingtoneManager
+import org.json.JSONObject
+import java.util.concurrent.FutureTask
 import android.os.Handler
 import android.os.Looper
 import java.util.UUID
@@ -33,8 +33,8 @@ class TorchService : Service() {
     private var camId: String? = null
     private val main = Handler(Looper.getMainLooper())
     private val speech = OfflineSpeech(this, main)
-    private var sound: Ringtone? = null
-    private val silence = Runnable { sound?.stop() }
+    private val finder by lazy { PhoneFinder(this, main) }
+    private val compass by lazy { FieldCompass(this, main) }
     private var ownsLight = false
     private val autoOff = Runnable { if (ownsLight) setLight(false) }
     @Volatile private var stopping = false
@@ -69,7 +69,7 @@ class TorchService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
 
         if (intent?.action == ACTION_TOGGLE) setLight(!torchOn)
-        if (intent?.action == ACTION_RING) ring()
+        if (intent?.action == ACTION_RING) finder.ring()
         if (intent?.action == ACTION_SPEECH && Build.VERSION.SDK_INT >= 31) {
             speech.enabled = true
             try { goForeground() } catch (_: SecurityException) {
@@ -87,7 +87,8 @@ class TorchService : Service() {
         MediaBridgeServer.stop()
         MediaSessionListener.currentInstance()?.refreshIfConnected()
         main.removeCallbacksAndMessages(null)
-        sound?.stop()
+        finder.stop()
+        compass.stop()
         if (ownsLight) setLight(false)
         runCatching { server?.close() }
         runCatching { cm.unregisterTorchCallback(torchCb) }
@@ -143,18 +144,24 @@ class TorchService : Service() {
         }.getOrDefault(false)
     }
 
-    @Synchronized private fun ring(): Boolean {
-        if (stopping) return false
-        return runCatching {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            sound?.stop()
-            val tone = RingtoneManager.getRingtone(this, uri) ?: return false
-            sound = tone
-            tone.play()
-            main.removeCallbacks(silence)
-            main.postDelayed(silence, 8000)
-            true
-        }.getOrDefault(false)
+    private fun field(action: String): String {
+        val task = FutureTask {
+            if (stopping) return@FutureTask "{}"
+            val result = JSONObject()
+            when (action) {
+                "ring" -> result.put("ring", finder.ring())
+                "heading", "map" -> {
+                    compass.read()?.let { result.put("heading", it) }
+                    if (action == "map") result.put("directions", MediaSessionListener.currentInstance()?.directions())
+                }
+                else -> result.put("message", FieldCamera.request(action)
+                    ?: if (action == "stop") "No video running" else offerCamera())
+            }
+            result.toString()
+        }
+        main.post(task)
+        return try { task.get(2500, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            catch (_: Exception) { task.cancel(false); "{}" }
     }
 
     private fun json() = "{\"app\":\"robco-link\",\"version\":2,\"torch\":${camId != null},\"on\":$torchOn}"
@@ -180,7 +187,8 @@ class TorchService : Service() {
                 method == "GET" && target == "/status" -> json()
                 method == "POST" && target == "/speech" -> speech.start()
                 method == "GET" && target.startsWith("/speech/") -> speech.poll(target.removePrefix("/speech/"))
-                method == "POST" && target == "/ring" && ring() -> "{\"ring\":true}"
+                method == "POST" && target in listOf("/ring", "/heading", "/map", "/camera/open", "/camera/photo", "/camera/video", "/camera/stop") ->
+                    field(target.substringAfterLast('/'))
                 method == "POST" && target == "/torch?on=1" && setLight(true) -> json()
                 method == "POST" && target == "/torch?on=0" && setLight(false) -> json()
                 else -> null

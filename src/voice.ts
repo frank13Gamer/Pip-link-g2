@@ -2,7 +2,17 @@
 
 export type TabName = 'STAT' | 'INV' | 'DATA' | 'MAP' | 'RADIO' | 'SYSTEM'
 export type Timer = 'timer' | 'focus' | 'stopwatch'
+type Setting = 'radio' | 'compass' | 'overlay'
+type Target = 'quest' | 'task' | 'habit' | 'objective' | 'event' | 'list' | 'item' | 'note' | 'marker'
 export type VoiceCmd =
+  | { kind: 'wake' | 'finder' }
+  | { kind: 'camera'; action: 'open' | 'photo' | 'video' | 'stop' }
+  | { kind: 'setting'; setting: Setting; on: boolean }
+  | { kind: 'section'; name: string }
+  | { kind: 'route'; destination: string; mode: 'walking' | 'driving' }
+  | { kind: 'append'; item: string; group: 'quest' | 'list'; name: string }
+  | { kind: 'create'; target: 'habit' | 'objective' | 'list' | 'event'; name: string }
+  | { kind: 'edit'; target: Target; name: string; remove: boolean }
   | { kind: 'quests' | 'questCount' | 'status' }
   | { kind: 'tab'; tab: TabName }
   | { kind: 'tabstep'; delta: 1 | -1 }
@@ -50,10 +60,37 @@ function num(s?: string): number | undefined {
 
 export function parseCommand(raw: string): VoiceCmd | null {
   const t = normalize(raw)
-  if (!t || /^(delete|erase|remove|wipe)\b/.test(t)) return null
+  if (!t) return null
   const alias = aliases.get(t)
   if (alias) return alias
   let m: RegExpMatchArray | null
+  if (/^(?:show|wake|restore) (?:the )?(?:hud|display|screen)$/.test(t)) return { kind: 'wake' }
+  if (/^(?:find|ring|locate) (?:my |the )?phone$/.test(t)) return { kind: 'finder' }
+  if (/^(?:open|launch) (?:the )?camera$/.test(t)) return { kind: 'camera', action: 'open' }
+  if (/^(?:take|capture|snap) (?:a )?(?:photo|picture)$/.test(t)) return { kind: 'camera', action: 'photo' }
+  if (/^(?:record|start) (?:a )?video$/.test(t)) return { kind: 'camera', action: 'video' }
+  if (/^stop (?:video|recording)$/.test(t)) return { kind: 'camera', action: 'stop' }
+  if ((m = t.match(/^(?:turn |switch )?(?:the )?(radio|overlay|compass) (on|off)$/)))
+    return { kind: 'setting', setting: m[1] as Setting, on: m[2] === 'on' }
+  if ((m = t.match(/^(?:turn |switch )?(on|off|enable|disable) (?:the )?(radio|overlay|compass)$/)))
+    return { kind: 'setting', setting: m[2] as Setting, on: ['on','enable'].includes(m[1]) }
+  if ((m = t.match(/^(?:show|open|go to) (?:the )?(notes|lists|utilities|clock|calendar|habits|objectives|perks|condition|gear|apparel|aid)$/)))
+    return { kind: 'section', name: m[1] }
+  if ((m = t.match(/^(navigate|walk|drive) to (.+)$/)))
+    return { kind: 'route', mode: m[1] === 'walk' ? 'walking' : 'driving', destination: m[2] }
+  if ((m = t.match(/^add (item|task) (.+) to (?:the )?(list|quest) (.+)$/))) {
+    if ((m[1] === 'item') !== (m[3] === 'list')) return null
+    return { kind: 'append', item: cap(m[2]), group: m[3] as 'quest' | 'list', name: m[4] }
+  }
+  if ((m = t.match(/^(?:new|create|add) (?:a |an )?(habit|objective|list|event) (.+)$/)))
+    return { kind: 'create', target: m[1] as 'habit' | 'objective' | 'event' | 'list', name: cap(m[2]) }
+  if ((m = t.match(/^(delete|remove|complete|finish|check off) (?:the )?(quest|task|note|habit|objective|list|item|event|marker) (.+)$/))) {
+    const remove = m[1] === 'delete' || m[1] === 'remove'
+    if (/^(all|everything|every|them)( |$)/.test(m[3])) return null
+    if (m[2] === 'quest' && !remove) return { kind: 'complete', query: m[3], questOnly: true }
+    return { kind: 'edit', target: m[2] as Target, name: m[3], remove }
+  }
+  if (/^(?:delete|remove|erase|wipe)\b/.test(t)) return null
 
   if ((m = t.match(/^(?:go to |open |show |switch to |take me to )?(?:the )?(stat|stats|status|inventory|inv|data|map|radio|system)(?: tab| screen| page)?$/)))
     return { kind: 'tab', tab: TABS[m[1]] }

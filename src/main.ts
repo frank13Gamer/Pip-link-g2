@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import {
-  waitForEvenAppBridge,
+  waitForEvenAppBridge, ImuReportPace,
   TextContainerProperty,
   TextContainerUpgrade,
   ImageContainerProperty,
@@ -21,12 +21,14 @@ import { catalog, dailyActive, dayKey, earn, emptyMetrics, levelOf, milestones, 
 import { version } from '../app.json'
 import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip } from './hudHeader'
 import { listenOffline } from './offlineSpeech'
+import { directionsUrl, remember, mph, plot, type Mode as TravelMode } from './navigation'
 import { setupTerminal } from './terminal'
 import { drawIcon, drawSky, type Icon, type Sky } from './icons'
+import { statPair } from './statPanel'
 import { drawCondition } from './scoutReference'
 import { BOOT_FRAMES } from './bootFrames'
 import { getTextWidth } from '@evenrealities/pretext'
-import { parseCommand, matches, toBytes, rms16, wav16, transcribe, VOICE_PRESETS, type VoiceCmd, type TabName } from './voice'
+import { normalize, parseCommand, matches, toBytes, rms16, wav16, transcribe, VOICE_PRESETS, type VoiceCmd, type TabName } from './voice'
 import { mediaBridgeKeyAccepted, mediaHandshakeProtocols, mediaHandshakeAccepted, mediaSnapshotAccepted, playbackPosition, mediaSnapshotUsable, mediaWireCommand } from './mediaBridge'
 
 /* ───────────────────────── types & constants ───────────────────────── */
@@ -37,6 +39,7 @@ type Perk = { credit?: Credit; id: number; name: string; streak: number; last: s
 type Waypoint = { id: number; name: string; lat: number; lng: number }
 type Note = { id: number; text: string; done: boolean }
 type CalEvent = {
+  done?: boolean
   id: number; title: string; start: number; end: number | null; allDay: boolean
   rrule?: string; exdates?: number[]; src: 'manual' | 'ics'
 }
@@ -46,6 +49,7 @@ type ShopList = { id: number; name: string; items: ShopItem[] }
 type AidItem = { id: number; name: string; target: number; count: number; day: string }
 type Save = {
   progress: Progress
+  recentPlaces?: string[]; favorites?: string[]
   helperKey: string
   radio: boolean
   timer: CD
@@ -61,7 +65,7 @@ type Save = {
 
 const KEY = 'pipboy.v1'
 const T = { STAT: 0, INV: 1, DATA: 2, MAP: 3, RADIO: 4, SYSTEM: 5 } as const
-const SECTIONS = ['QUESTS', 'PERKS', 'CAL'] as const
+const SECTIONS = ['QUESTS', 'OBJECTIVES', 'CAL'] as const
 const SPECIAL = ['STR', 'PER', 'END', 'CHA', 'INT', 'AGI', 'LCK'] as const
 const SPECIAL_FULL = ['Strength', 'Perception', 'Endurance', 'Charisma', 'Intelligence', 'Agility', 'Luck']
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
@@ -327,7 +331,7 @@ let torch: Torch | null = null
 let torchMsg = ''
 let torchBusy = false
 
-type HelperReply = { app?: string; session?: string; error?: string; ready?: boolean; text?: string; uncertain?: boolean; version?: number; torch?: boolean; on?: boolean; ring?: boolean }
+type HelperReply = { heading?: number; directions?: string; message?: string; app?: string; session?: string; error?: string; ready?: boolean; text?: string; uncertain?: boolean; version?: number; torch?: boolean; on?: boolean; ring?: boolean }
 let torchTimeout: number | undefined
 async function helper(path: string, key = S.helperKey): Promise<HelperReply | null> {
   if (!key) return null
@@ -347,7 +351,7 @@ async function helper(path: string, key = S.helperKey): Promise<HelperReply | nu
 async function findPhone() {
   if (!inEven || !S.helperKey) { voiceSay('PAIR ROB-CO LINK ON PHONE'); return }
   const reply = await helper('/ring')
-  if (!reply?.ring) voiceSay('CHECK ROB-CO LINK ON PHONE')
+  voiceSay(reply?.ring ? 'ALARM REQUESTED' : 'CHECK ROB-CO LINK ON PHONE')
 }
 
 function dropVideo(v?: HTMLVideoElement) { if (v) { v.srcObject = null; v.remove() } }
@@ -588,7 +592,7 @@ type Occ = { title: string; start: number; end: number | null; allDay: boolean; 
 function occurrencesBetween(from: number, to: number): Occ[] {
   const out: Occ[] = []
   for (const ev of S.events) {
-    for (const t of occurrences(ev, from, to)) out.push({ title: ev.title, start: t, end: ev.end != null ? t + (ev.end - ev.start) : null, allDay: ev.allDay })
+    for (const t of occurrences(ev, from, to)) out.push({ title: (ev.done ? "■ " : "") + ev.title, start: t, end: ev.end != null ? t + (ev.end - ev.start) : null, allDay: ev.allDay })
   }
   for (const q of S.quests) if (!q.done && q.due != null && q.due >= from && q.due < to) out.push({ title: q.title, start: q.due, end: null, allDay: false, quest: true })
   return out.sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start - b.start)
@@ -635,7 +639,28 @@ let fix: AppLocation | null = null
 let course: number | null = null
 let courseTime = 0
 let anchor: AppLocation | null = null
-const currentCourse = () => Date.now() - courseTime <= 30000 ? course : null
+let phoneHeading: number | null = null
+let fieldTime = 0
+let directions = ''
+let polling = false
+const fieldFresh = () => Date.now() - fieldTime < 3500 && !!S.helperKey && !hidden
+const magnetic = () => fieldFresh() && S.compass ? phoneHeading : null
+const currentCourse = () => magnetic() ?? (Date.now() - courseTime <= 30000 ? course : null)
+async function pollField() {
+  if (!wantsGPS() || !S.helperKey || polling || voiceState !== 'idle') return
+  polling = true
+  const key = S.helperKey
+  const map = tab === T.MAP
+  try {
+    const result = await helper(map ? '/map' : '/heading', key)
+    if (!wantsGPS() || S.helperKey !== key) return
+    fieldTime = Date.now()
+    phoneHeading = typeof result?.heading === 'number' && result.heading >= 0 && result.heading < 360 ? result.heading : null
+    directions = map && tab === T.MAP && typeof result?.directions === 'string' ? result.directions.replace(/\s+/g,' ') : ''
+    render()
+  } finally { polling = false }
+}
+
 let locOn = false
 let locating = false
 let gpsError = false
@@ -743,7 +768,7 @@ async function syncLocation() {
       const f = await bridge.getAppLocation({ accuracy: AppLocationAccuracy.Medium, timeoutMs: 4000 })
       if (!wantsGPS()) return
       if (f) noteFix(f)
-      locOn = await bridge.startAppLocationUpdates({ accuracy: AppLocationAccuracy.Medium, intervalMs: 2000, distanceFilter: 5 })
+      locOn = await bridge.startAppLocationUpdates({ accuracy: AppLocationAccuracy.High, intervalMs: 1000, distanceFilter: 0 })
       gpsError = !locOn
     } else {
       gpsError = !await bridge.stopAppLocationUpdates()
@@ -1164,7 +1189,7 @@ function screenText(): string {
 
 function systemOptions() {
   return [
-    `COMPASS ${S.compass ? 'ON' : 'OFF'} GPS ${gpsStatus()}${S.compass && gpsStatus() === 'FIX' ? currentCourse() == null ? ' · MOVE' : ' · ' + compass(currentCourse()!) : ''}`,
+    `COMPASS ${S.compass ? 'ON' : 'OFF'} GPS ${gpsStatus()}${magnetic() != null ? ' · MAG' : S.compass && gpsStatus() === 'FIX' ? currentCourse() == null ? ' · MOVE' : ' · ' + compass(currentCourse()!) : ''}`,
     `OVERLAY ${S.overlay ? 'ON' : 'OFF'}`,
     `RADIO ${S.radio ? wsState.toUpperCase() : 'OFF'}`,
     !S.voice.cloud ? 'VOICE OFFLINE · PHONE' : `VOICE ${S.voice.source.toUpperCase()}  ${S.voice.key ? S.voice.preset.toUpperCase() : 'NO KEY'}`,
@@ -1217,15 +1242,14 @@ function statText(): string {
   const pd = S.perks.filter(perkDoneToday).length
   const dueN = S.quests.filter(isDue).length
   const carry = gearTotals().packedOz
-  const hp = phoneBattery == null ? `${'─'.repeat(6)} --` : `${bar(phoneBattery, 100, 6)} ${phoneBattery}%`
-  const rad = glassesBattery == null ? `${'─'.repeat(6)} --` : `${bar(glassesBattery, 100, 6)} ${glassesBattery}%`
+  const battery = (n: number | null | undefined) => n == null ? '--' : n + '%'
   return [
-    `LVL ${level()}      CAPS ${S.caps}`,
-    `XP  ${bar(S.xp % 100, 100)} ${S.xp % 100}/100`,
-    `HP ${hp}   RAD ${rad}`,
-    `QUESTS ${openQ} OPEN    PERKS ${pd}/${S.perks.length}`,
-    dueN ? `! ${dueN} QUEST${dueN > 1 ? 'S' : ''} DUE` : `CARRY ${fmtWt(carry)}`,
-    '▶ S.P.E.C.I.A.L.  ▼ CHARACTER',
+    statPair('[ STATUS ]', `LVL  ${level()}`),
+    statPair(`HP   ${battery(phoneBattery)}`, `XP  ${S.xp % 100}/100`),
+    statPair(`RAD  ${battery(glassesBattery)}`, `CAPS  ${S.caps}`),
+    statPair(`QUESTS  ${openQ}`, `DAILY  ${pd}/${S.perks.length}`),
+    statPair(dueN ? `! ${dueN} DUE` : 'CARRY', fmtWt(carry)),
+    statPair('▶ SPECIAL', '▼ CONDITION'),
   ].join('\n')
 }
 
@@ -1279,7 +1303,7 @@ function dataText(): string {
     const items = [nextSectionLabel(), ...S.perks.map(p => fit(`${perkDoneToday(p) ? '■' : '□'} `, p.name, `  ${perkStreak(p)}d`, BODY_PX - CUR_W))]
     const { start, end } = listWindow(items.length, dcur[1])
     const rows = items.slice(start, end).map((it, i) => `${start + i === dcur[1] ? '▶' : ' '} ${it}`)
-    if (!S.perks.length) rows.push('  NO PERKS. ADD ON PHONE.')
+    if (!S.perks.length) rows.push('  NO OBJECTIVES. ADD ON PHONE.')
     return [strip, ...rows].join('\n')
   }
   return calText()
@@ -1483,8 +1507,8 @@ function holoText(): string {
   if (holo === 'clock') return timeScreen('HOLOTAPE: CLOCK', '◀ BACK', hcur.clock)
   if (holo === 'utils') {
     const flash = torchBusy ? 'FLASHLIGHT  …' : `FLASHLIGHT  ${torch ? '■ ON' : '□ OFF'}`
-    const rows = plainRows(['◀ BACK', flash, 'FIND PHONE'], hcur.utils, 3)
-    const msg = hcur.utils === 2 ? [S.helperKey ? 'PRESS TO PLAY A CHIME' : 'PAIR ROB-CO LINK ON PHONE'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
+    const rows = plainRows(['◀ BACK', flash, 'FIND PHONE', 'OPEN CAMERA', 'TAKE PHOTO', 'START VIDEO', 'STOP VIDEO'], hcur.utils, 4)
+    const msg = hcur.utils >= 3 ? ['KEEP VIEWFINDER OPEN'] : hcur.utils === 2 ? [S.helperKey ? 'PRESS TO SOUND ALARM' : 'PAIR ROB-CO LINK ON PHONE'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
     return ['HOLOTAPE: UTILITIES', ...rows, ...msg].join('\n')
   }
   // notes
@@ -1496,10 +1520,14 @@ function holoText(): string {
   return [head, ...expandList(labels, c, ROWS)].join('\n')
 }
 
+let showMarkers = false
 function mapText(): string {
   const lastHeading = currentCourse()
-  const hdg = !staleFix() && lastHeading != null ? compass(lastHeading) : '--'
-  const spd = !staleFix() && fix?.speed != null && fix.speed >= 0 ? `${Math.round(fix.speed * 2.237)} MPH` : '--'
+  const hdg = lastHeading != null ? compass(lastHeading) : '--'
+  const spd = mph(staleFix() ? undefined : fix?.speed) + ' MPH'
+  if (fieldFresh() && directions && !showMarkers) return [
+    `[ ${spd} ]   ${hdg}   MAP / ROUTE`, ...wrapPx(directions, BODY_PX, 4), 'PRESS FOR MARKERS'
+  ].join('\n')
   const tracked = S.waypoints.find(w => w.id === S.trackedId)
   let trackLine = 'TRACK: NONE  (PRESS A MARKER)'
   if (tracked) { const i = wpInfo(tracked); trackLine = fit('TRACK ', tracked.name, ` ${i.arrow} ${i.dist} ${i.dir}`) }
@@ -1553,8 +1581,8 @@ const centerLine = (t: string) => ' '.repeat(Math.max(0, Math.round((INNER_W - t
 /** Fallout-style heading tape. The bracketed centre token (exact heading) sits on the strip's centre line. */
 function compassText(): string {
   if (!S.compass) return centerLine('COMPASS OFF  (ENABLE ON PHONE)')
-  if (gpsError) return centerLine('CHECK LOCATION ACCESS')
-  if (fix && staleFix()) return centerLine('WAITING FOR FRESH GPS')
+  if (magnetic() == null && gpsError) return centerLine('CHECK LOCATION ACCESS')
+  if (magnetic() == null && fix && staleFix()) return centerLine('WAITING FOR FRESH GPS')
   const lastHeading = currentCourse()
   if (lastHeading == null) return centerLine(locOn ? 'MOVE TO GET A GPS HEADING' : 'WAITING FOR GPS')
   const center = Math.round(lastHeading / 15) * 15
@@ -1564,7 +1592,7 @@ function compassText(): string {
   }
   const left = [-5, -4, -3, -2, -1].map(tok).join(' ') + ' '
   const right = ' ' + [1, 2, 3, 4, 5].map(tok).join(' ')
-  const mid = `[${compass(lastHeading)} ${String(Math.round(lastHeading) % 360).padStart(3, '0')}]`
+  const mid = `[${magnetic() == null ? 'GPS' : 'MAG'} ${compass(lastHeading)} ${String(Math.round(lastHeading) % 360).padStart(3, '0')}]`
   const pad = Math.max(0, Math.round((INNER_W / 2 - textW(left) - textW(mid) / 2) / SPACE_W))
   return ' '.repeat(pad) + left + mid + right
 }
@@ -1613,7 +1641,7 @@ const C = { hdr: 1, clk: 2, body: 3, foot: 4, ovl: 5, cmp: 6 } as const
 const IMG = { wx: 7, cloth: 8, boot: 9, scout: 10 } as const
 // Reserve the right column for the active image only.
 const IMG_BOX = { wx: { x: 478, y: 40, w: 94, h: 66, name: 'wximg' }, cloth: { x: 478, y: 108, w: 94, h: 108, name: 'clothimg' },
-  scout: { x: 418, y: 54, w: 144, h: 144, name: 'scout' },
+  scout: { x: 216, y: 54, w: 144, h: 144, name: 'scout' },
   boot: { x: 8, y: 40, w: 164, h: 144, name: 'bootimg' } } as const
 const NAME = { 1: 'hdr', 2: 'clk', 3: 'body', 4: 'foot', 5: 'ovl', 6: 'cmp' } as const
 type CId = 1 | 2 | 3 | 4 | 5 | 6
@@ -1652,12 +1680,12 @@ const bootImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.boot.x, 
 
 /**
  * Which containers exist right now. A blank image container still hides the text underneath it, so picture containers are
- * only in the layout while they are used: the boot picture during boot, the scout on CONDITION and weather pictures on INV > APPAREL.
+ * only in the layout while they are used: the boot picture during boot, the scout on STAT and weather pictures on INV > APPAREL.
  */
 type Layout = 'scout' | 'boot' | 'hud' | 'wx' | 'cloth' | 'hidden'
 const wantLayout = (): Layout =>
   hidden ? 'hidden' : booting && bootPic ? 'boot'
-  : !booting && tab === T.STAT && characterPage === 1 ? 'scout'
+  : !booting && tab === T.STAT && statView === 'home' && characterPage === 0 ? 'scout'
   : tab === T.INV && invSec === 1 ? (apPage === 0 ? 'wx' : apPage === 2 ? 'cloth' : 'hud') : 'hud'
 const hudContent = (): Record<number, string> => ({
   [C.hdr]: headerText(), [C.clk]: cornerText(), [C.body]: bodyText(), [C.cmp]: compassText(), [C.foot]: footerText(),
@@ -1737,14 +1765,21 @@ function sendImage(id: number, name: string, bytes: Uint8Array): Promise<boolean
   return p
 }
 
+// Prepare the small monochrome frame during boot and reuse it on subsequent visits.
+let portraitFrame: Promise<Uint8Array> | undefined
+function preparePortrait() {
+  const portrait = document.getElementById('scout') as HTMLImageElement
+  const { w, h } = IMG_BOX.scout
+  return portraitFrame ??= portrait.decode().then(() => pngBytes(w,h,c => drawCondition(c,portrait)))
+    .catch(error => { portraitFrame = undefined; throw error })
+}
+if (inEven) void preparePortrait().catch(() => {})
+
 async function syncImages() {
   if (laidOut === 'scout') {
     const box = IMG_BOX.scout
     try {
-      const portrait = $<HTMLImageElement>('scout')
-      await portrait.decode()
-      if (wantLayout() !== 'scout') return
-      const bytes = await pngBytes(box.w, box.h, c => drawCondition(c, portrait))
+      const bytes = await preparePortrait()
       if (wantLayout() === 'scout') await sendImage(IMG.scout, box.name, bytes)
     } catch (error) { console.error('CONDITION portrait unavailable', error) }
     return
@@ -1809,6 +1844,7 @@ function toAct(ev: EvenHubEvent): { act: Act; label: string } | null {
 
 function setTab(i: number) {
   tab = ((i % TABS.length) + TABS.length) % TABS.length
+  showMarkers = false; directions = ''
   characterPage = 0; statView = 'home'; editing = false; qOpen = null; holo = 'menu'; calEdit = false; calView = 'main'
 }
 function switchTab(delta: number) { setTab(tab + delta) }
@@ -1885,6 +1921,10 @@ function handle(act: Act) {
     return
   }
 
+  if (tab === T.MAP && fieldFresh() && directions && !showMarkers) {
+    if (act === 'select') showMarkers = true
+    return
+  }
   // MAP list
   const n = 1 + S.waypoints.length
   const c = cursor[tab]
@@ -1970,10 +2010,11 @@ function handleInv(act: Act) {
     return
   }
   if (holo === 'utils') {
-    hcur.utils = nav(act, hcur.utils, 3)
+    hcur.utils = nav(act, hcur.utils, 7)
     if (act !== 'select') return
     if (hcur.utils === 0) holo = 'menu'
     else if (hcur.utils === 2) void findPhone()
+    else if (hcur.utils >= 3) void cameraAction(['open','photo','video','stop'][hcur.utils-3])
     else void setTorch(!torch)
     return
   }
@@ -1988,6 +2029,11 @@ function handleInv(act: Act) {
 let lastAct = ''
 let lastActAt = 0
 bridge.onEvenHubEvent(ev => {
+  if (ev.sysEvent?.eventType === OsEventTypeList.IMU_DATA_REPORT) {
+    const data = ev.sysEvent.imuData
+    if (imuActive && data) say('motion','G2 XYZ · ' + [data.x,data.y,data.z].map(v => v?.toFixed(2) ?? '--').join(' / '))
+    return
+  }
   if (ev.audioEvent) { onAudio(ev.audioEvent); return }
   if (booting) { bootSkip = true; return }
   const mi = ev.menuItemClickEvent?.itemID
@@ -2169,6 +2215,12 @@ function refreshClocks() {
 
 function renderCharacter() {
   const p = S.progress, week = recent(p)
+  $('statPhone').textContent = phoneBattery == null ? '--' : phoneBattery + '%'
+  $('statG2').textContent = glassesBattery == null ? '--' : glassesBattery + '%'
+  $('statOpen').textContent = String(activeQuests().length)
+  $('statDaily').textContent = S.perks.filter(perkDoneToday).length + '/' + S.perks.length
+  $('statCarry').textContent = fmtWt(gearTotals().packedOz)
+  $('statLevel').textContent = 'LEVEL ' + level()
   const pages = characterPages()
   $('condition').textContent = pages[0].slice(1).join('\n')
   $('effects').textContent = pages[4].slice(1).join('\n')
@@ -2281,16 +2333,17 @@ function renderPhone() {
     setKids('evList', ...rows.slice(0, 40).map(({ t, ev }) => {
       const d = new Date(t)
       const when = `${DOW3[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${ev.allDay ? 'all day' : `${pad2(d.getHours())}:${pad2(d.getMinutes())}`}`
-      return row(`${when} · ${ev.title}${ev.rrule ? ' (repeats)' : ''}${ev.src === 'ics' ? ' [imported]' : ''}`, false,
+      return row(`${when} · ${ev.title}${ev.rrule ? ' (repeats)' : ''}${ev.src === 'ics' ? ' [imported]' : ''}`, !!ev.done,
         ...(ev.src === 'manual' ? [btn('X', () => deleteEvent(ev.id))] : []))
     }))
   }
 
+  renderPlaces()
   setKids('wpList', ...S.waypoints.map(w => {
     const i = wpInfo(w)
     return row(`${w.id === S.trackedId ? '★ ' : ''}${w.name} ${fix ? `· ${i.dist} ${i.dir}` : ''}`, false,
       link('MAP', `https://www.google.com/maps/search/?api=1&query=${w.lat},${w.lng}`),
-      link('GO', `https://www.google.com/maps/dir/?api=1&destination=${w.lat},${w.lng}`),
+      btn('ROUTE', () => { prepareRoute(`${w.lat},${w.lng}`); routeInput.focus() }),
       btn(w.id === S.trackedId ? 'UNTRACK' : 'TRACK', () => { S.trackedId = w.id === S.trackedId ? null : w.id; changed() }),
       btn('X', () => deleteWaypoint(w.id)))
   }))
@@ -2310,6 +2363,101 @@ function renderRadioPhone() {
   $('radioNow').textContent = wsState === 'open' && !idle
     ? `${media!.isPlaying ? 'Playing' : 'Paused'}: ${media!.title}${media!.artist && media!.artist !== 'Unknown Artist' ? ' - ' + media!.artist : ''} (${clockMs(mediaPosition())}${media!.duration ? ' / ' + clockMs(media!.duration) : ''})${media!.volume != null ? ` · volume ${media!.volume}%` : ''}`
     : wsState === 'open' ? 'Nothing playing.' : ''
+}
+
+const routeInput = $<HTMLInputElement>('destination')
+const mode = $<HTMLSelectElement>('travelMode')
+const routeLink = $<HTMLAnchorElement>('directions')
+function prepareRoute(place: string, travel = mode.value as TravelMode) {
+  routeInput.value = place.trim()
+  mode.value = travel
+  routeLink.hidden = !routeInput.value
+  if (routeInput.value) routeLink.href = directionsUrl(routeInput.value, travel)
+  else routeLink.removeAttribute('href')
+}
+routeInput.oninput = () => {
+  routeLink.hidden = !routeInput.value.trim()
+  routeLink.href = directionsUrl(routeInput.value, mode.value as TravelMode)
+}
+mode.onchange = () => prepareRoute(routeInput.value)
+routeLink.onclick = () => {
+  S.recentPlaces = remember(S.recentPlaces ?? [], routeInput.value)
+  setTab(T.MAP)
+  changed()
+  void syncLocation()
+}
+$('favorite').onclick = () => {
+  const place = routeInput.value.trim()
+  if (!place) return say('mapMsg','Enter a destination first.')
+  S.favorites = remember(S.favorites ?? [], place)
+  changed()
+}
+$('clearRecent').onclick = () => { S.recentPlaces = []; changed() }
+function renderPlaces() {
+  for (const key of ['favorites','recentPlaces'] as const) {
+    setKids(key, ...(S[key] ?? []).map(place => row(place, false,
+      btn('USE', () => prepareRoute(place)), btn('X', () => {
+        S[key] = S[key]?.filter(p => p !== place)
+        changed()
+      }))))
+  }
+}
+$('speakPlace').onclick = async () => {
+  if (voiceState !== 'idle') return
+  const key = S.helperKey
+  if (!key || !inEven) return say('mapMsg','Pair ROB-CO Link and enable offline voice.')
+  setVoiceState('offline')
+  say('mapMsg','Opening phone mic…')
+  try {
+    const result = await listenOffline(path => helper(path,key), () => say('mapMsg','LISTENING · Say a destination'))
+    if (key !== S.helperKey) return
+    if (result.uncertain) return say('mapMsg','Unclear destination. Try again.')
+    prepareRoute(result.text.slice(0,180))
+    say('mapMsg','Check destination, then open Google Maps.')
+  } catch (error) { say('mapMsg',(error as Error).message) }
+  finally { setVoiceState('idle') }
+}
+function renderMapPanel() {
+  if (routeInput.closest('section')?.hidden) return
+  const pos = fix && !staleFix() ? fix : null
+  $('speed').textContent = mph(pos?.speed) + ' MPH'
+  $('turn').textContent = fieldFresh() && directions ? directions : 'Start Google Maps navigation for directions.'
+  const canvas = $<HTMLCanvasElement>('terrain')
+  canvas.hidden = !pos || !S.waypoints.length
+  if (!canvas.hidden && pos) plot(canvas, S.waypoints.map(w => ({
+    name:w.name, tracked:w.id === S.trackedId,
+    bearing:bearingDeg(pos.latitude,pos.longitude,w.lat,w.lng),
+    metres:distanceM(pos.latitude,pos.longitude,w.lat,w.lng)
+  })), $<HTMLSelectElement>('projection').value === '3d')
+}
+$('projection').onchange = renderMapPanel
+$('mapHud').onclick = () => { setTab(T.MAP); void syncLocation(); render(); renderMapPanel() }
+
+let imuActive = false
+let imuTimeout = 0
+async function stopMotion() {
+  clearTimeout(imuTimeout)
+  if (!imuActive) return
+  imuActive = false
+  try { await bridge.imuControl(false) } catch { say('motion','Unable to stop IMU. Close the app.') }
+}
+$('testMotion').onclick = async () => {
+  if (imuActive || !inEven) return
+  say('motion','Waiting for G2 motion data…')
+  try { imuActive = await bridge.imuControl(true, ImuReportPace.P500) } catch { imuActive = false }
+  if (!imuActive) return say('motion','G2 motion stream unavailable.')
+  imuTimeout = window.setTimeout(() => { void stopMotion() }, 10000)
+}
+window.addEventListener('pagehide', () => { void stopMotion() })
+async function cameraAction(action: string) {
+  if (!inEven || !S.helperKey) return voiceSay('PAIR ROB-CO LINK FIRST')
+  if (torch || torchBusy) return voiceSay('TURN OFF FLASHLIGHT FIRST')
+  const response = await helper('/camera/' + action)
+  voiceSay(response?.message?.toUpperCase() || 'CHECK ROB-CO LINK 3.2')
+}
+for (const b of document.querySelectorAll<HTMLButtonElement>('[data-camera]')) {
+  b.disabled = !inEven
+  b.onclick = () => { void cameraAction(b.dataset.camera!) }
 }
 
 $('findPhone').onclick = () => { void findPhone() }
@@ -2481,7 +2629,6 @@ async function controlMic(open: boolean): Promise<boolean> {
 
 async function startVoice() {
   if (voiceState !== 'idle') return
-  clearChoices()
   $('transcript').textContent = ''
   if (!inEven) { voiceSay('OPEN IN EVEN FOR MIC ACCESS'); return }
   if (cloudOptIn.checked !== !!S.voice.cloud || (S.voice.cloud &&
@@ -2606,9 +2753,85 @@ function clockOp(which: 'timer' | 'focus' | 'stopwatch', op: 'start' | 'pause' |
 }
 
 /** Runs one parsed command and returns the short confirmation shown in the footer. */
+function exactAction<T>(items: T[], name: string, label: (item: T) => string, apply: (item: T) => string) {
+  const found = items.filter(x => normalize(label(x)) === name)
+  if (found.length !== 1) return found.length ? 'DUPLICATE NAME · RENAME FIRST' : 'NO EXACT MATCH · SAY FULL NAME'
+  return apply(found[0])
+}
+
+function editRecord(c: Extract<VoiceCmd, {kind:'edit'}>): string {
+  const { name, remove } = c
+  function finish(action: () => void) {
+    action()
+    return ((remove ? 'DELETED ' : 'COMPLETED ') + c.target + ' · ' + name).toUpperCase()
+  }
+  switch (c.target) {
+    case 'quest': return exactAction(S.quests, name, q => q.title, q =>
+      q.tasks.length ? 'QUEST HAS TASKS · REMOVE THEM FIRST' : finish(() => deleteQuest(q.id)))
+    case 'task': return exactAction(S.quests.flatMap(q => q.tasks.map(t => ({q,t}))), name, x => x.t.text, ({q,t}) =>
+      remove ? finish(() => deleteTask(q.id,t.id)) : t.done ? 'ALREADY DONE' : finish(() => toggleTask(q.id,t.id)))
+    case 'habit': case 'objective': return exactAction(S.perks, name, h => h.name, h =>
+      remove ? finish(() => deletePerk(h.id)) : perkDoneToday(h) ? 'ALREADY DONE' : finish(() => togglePerk(h.id)))
+    case 'note': return exactAction(S.notes, name, n => n.text, n =>
+      remove ? finish(() => deleteNote(n.id)) : n.done ? 'ALREADY DONE' : finish(() => toggleNote(n.id)))
+    case 'marker': return remove ? exactAction(S.waypoints, name, w => w.name, w => finish(() => deleteWaypoint(w.id))) : 'MARKERS HAVE NO DONE STATE'
+    case 'event': return exactAction(S.events, name, e => e.title, e => {
+      if (e.src === 'ics' || e.rrule) return 'IMPORT OR SERIES · EDIT AT SOURCE'
+      return finish(() => { if (remove) deleteEvent(e.id); else { e.done = true; changed() } })
+    })
+    case 'item': return exactAction(S.lists.flatMap(l => l.items.map(i => ({l,i}))), name, x => x.i.text, ({l,i}) =>
+      finish(() => { if (remove) deleteShopItem(l.id,i.id); else { i.state = 'bought'; changed() } }))
+    case 'list': return exactAction(S.lists, name, l => l.name, l => {
+      if (remove && l.items.length) return 'LIST HAS ITEMS · REMOVE THEM FIRST'
+      if (!remove && !l.items.length) return 'EMPTY LIST · ADD AN ITEM'
+      return finish(() => { if (remove) deleteList(l.id); else { l.items.forEach(i => { i.state = 'bought' }); changed() } })
+    })
+  }
+}
+
 function execVoice(c: VoiceCmd): string {
-  if (hidden && c.kind !== 'torch' && c.kind !== 'media' && c.kind !== 'clock' && c.kind !== 'addQuest' && c.kind !== 'addNote') return 'DISPLAY IS HIDDEN'
+  if (hidden && c.kind !== 'wake' && c.kind !== 'finder' && c.kind !== 'torch' && c.kind !== 'media' && c.kind !== 'clock' && c.kind !== 'addQuest' && c.kind !== 'addNote') return 'DISPLAY IS HIDDEN'
   switch (c.kind) {
+    case 'wake': hidden = false; render(); renderPhone(); return 'DISPLAY ON'
+    case 'finder': void findPhone(); return 'REQUESTING PHONE ALERT'
+    case 'camera': void cameraAction(c.action); return 'CAMERA REQUEST'
+    case 'route': setTab(T.MAP); openPhone('MAP'); prepareRoute(c.destination,c.mode); return 'ROUTE READY · OPEN MAPS ON PHONE'
+    case 'setting':
+      if (c.setting === 'radio') {
+        if (c.on && !S.helperKey) return 'PAIR ROB-CO LINK BEFORE RADIO'
+        enableRadio(c.on)
+      } else { S[c.setting] = c.on; changed() }
+      return c.setting.toUpperCase() + (c.on ? ' ON' : ' OFF')
+    case 'section': {
+      const name = c.name
+      if (name === 'perks') { setTab(T.STAT); characterPage = 2; openPhone('STAT'); $('catalog').scrollIntoView() }
+      else if (name === 'condition') { setTab(T.STAT); characterPage = 1; openPhone('STAT') }
+      else if (['calendar','objectives','habits'].includes(name)) {
+        setTab(T.DATA); dataSec = name === 'calendar' ? 2 : 1; openPhone('DATA', SECTIONS[dataSec])
+      } else {
+        setTab(T.INV)
+        const index = ['gear','apparel','aid'].indexOf(name)
+        invSec = index >= 0 ? index : 3
+        if (invSec === 3) holo = name === 'utilities' ? 'utils' : name as Holo
+        if (name === 'clock') openPhone('DATA','CLOCK')
+        else openPhone('INV', name === 'utilities' ? 'UTILS' : name.toUpperCase())
+      }
+      return name.toUpperCase()
+    }
+    case 'edit': return editRecord(c)
+    case 'append':
+      if (c.group === 'list') return exactAction(S.lists,c.name,l => l.name,l => { addShopItem(l.id,c.item); return 'ITEM ADDED' })
+      return exactAction(activeQuests(),c.name,q => q.title,q => { addTask(q.id,c.item); return 'TASK ADDED' })
+    case 'create':
+      if (c.target === 'list') addList(c.name)
+      else if (c.target === 'event') {
+        const tomorrow = / tomorrow$/i.test(c.name)
+        const title = c.name.replace(/ (today|tomorrow)$/i,'')
+        if (/^(today|tomorrow)$/i.test(title)) return 'EVENT NEEDS A NAME'
+        addEvent(title,addDays(dayStart(Date.now()),tomorrow ? 1 : 0),null,true,'')
+        return tomorrow ? 'EVENT ADDED · TOMORROW' : 'EVENT ADDED · TODAY'
+      } else addPerk(c.name)
+      return c.target.toUpperCase() + ' ADDED'
     case 'status':
       setTab(T.STAT); openPhone('STAT', 'STATUS')
       return `LVL ${level()} · ${S.xp} XP · ${S.caps} CAPS`
@@ -2669,7 +2892,7 @@ function execVoice(c: VoiceCmd): string {
         }
         for (const p of S.perks.filter(p => !perkDoneToday(p))) {
           options.push({ name: p.name, label: 'HABIT · ' + p.name,
-            apply: () => { togglePerk(p.id); return 'PERK DONE: ' + p.name } })
+            apply: () => { togglePerk(p.id); return 'OBJECTIVE DONE: ' + p.name } })
         }
       }
       return choose(c.query, options)
@@ -2678,47 +2901,28 @@ function execVoice(c: VoiceCmd): string {
 }
 
 type Choice = { name: string; label: string; apply: () => string }
-let confirmationTimer: number | undefined
-function clearChoices() {
-  clearTimeout(confirmationTimer)
-  $('confirmVoice').replaceChildren()
-}
-function confirmChoices(options: Choice[]) {
-  clearChoices()
-  const panel = $('confirmVoice')
-  panel.append('Confirm on phone', ...options.map(item => btn(item.label, () => {
-    clearChoices()
-    voiceSay(item.apply().toUpperCase())
-    void syncLocation()
-  })), btn('CANCEL', () => { clearChoices(); voiceSay('CANCELLED') }))
-  confirmationTimer = window.setTimeout(clearChoices, 20000)
-  panel.scrollIntoView({ block: 'nearest' })
-  return 'CONFIRM ON PHONE'
-}
 function choose(query: string, choices: Choice[]) {
   const hits = matches(query, choices, item => item.name)
   if (!hits.length) return 'NOT FOUND: ' + query
-  if (hits.length > 1) {
-    if (new Set(hits.map(item => item.label)).size !== hits.length) return 'DUPLICATE NAMES · CHOOSE MANUALLY'
-    return confirmChoices(hits)
-  }
+  if (hits.length > 1) return 'MULTIPLE MATCHES · SAY FULL NAME'
   return hits[0].apply().toUpperCase()
 }
 
 function runVoiceText(text: string, uncertain = false) {
-  clearChoices()
   $('transcript').textContent = 'Heard · ' + text
   const cmd = parseCommand(text)
-  if (!cmd) { voiceSay('UNSUPPORTED OR INCOMPLETE COMMAND'); return }
-  const confirm = uncertain || (cmd.kind === 'clock' && cmd.op === 'reset') || (cmd.kind === 'nav' && cmd.act === 'select')
-  const msg = confirm ? confirmChoices([{ name: text, label: text, apply: () => execVoice(cmd) }]) : execVoice(cmd)
+  if (!cmd) { voiceSay(/^(delete|erase|wipe|remove|reset)/.test(normalize(text)) ? 'BLOCKED · NAME ONE SAVED ITEM' : 'UNSUPPORTED OR INCOMPLETE COMMAND'); return }
+  if (uncertain) { voiceSay('UNCLEAR SPEECH · PLEASE REPEAT'); return }
+  if (storage === 'LOAD FAILED' && ['edit','append','create','addQuest','addNote','complete','bought','log','setting','nav'].includes(cmd.kind)) {
+    voiceSay('SAVE UNREADABLE · RESTART FIRST'); return
+  }
+  const msg = execVoice(cmd)
   void syncLocation(); voiceSay(msg)
 }
 
 /* ───────────────────────── glue ───────────────────────── */
 
 function changed() {
-  clearChoices()
   evVersion++
   icur[0] = Math.min(icur[0], S.gear.length)
   icur[2] = Math.min(icur[2], S.aid.length)
@@ -2739,7 +2943,7 @@ $<HTMLSelectElement>('gearPreset').append(...GEAR_PRESETS.map((p, i) => {
   const o = document.createElement('option'); o.value = String(i); o.textContent = `${p.name} (~${p.oz} oz)`; return o
 }))
 if (!inEven) {
-  for (const id of ['cloudOptIn', 'hideBtn', 'radioChk', 'compassChk', 'overlayChk', 'voiceTalk', 'voiceSave', 'voiceKey',
+  for (const id of ['speakPlace','mapHud','testMotion','cloudOptIn', 'hideBtn', 'radioChk', 'compassChk', 'overlayChk', 'voiceTalk', 'voiceSave', 'voiceKey',
     'clearKey', 'voiceRate', 'voiceProv', 'voiceSrc', 'pairCode', 'findPhone', 'utilPerm', 'wpHere', 'wxRefresh']) {
     $<HTMLInputElement>(id).disabled = true
   }
@@ -2759,6 +2963,8 @@ window.setInterval(() => {
   if (gpsError && locOn && !wantsGPS() && battTick % 10 === 0) void syncLocation()
   if (S.radio && S.helperKey && wsState === 'closed' && Date.now() >= wsRetryAt) connectBridge()
   syncBridgeVisibility()
+  void pollField()
+  renderMapPanel()
   if (media?.isPlaying) renderRadioPhone()
   if (tab === T.INV && invSec === 1 && !hidden && wxState !== 'loading'
       && (!weather || Date.now() - weather.at > WX_STALE_MS) && Date.now() - wxTried > 60000) void fetchWeather()
