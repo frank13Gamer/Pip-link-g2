@@ -2,7 +2,7 @@
   "package_id": "com.frankie.pipboytaskio",
   "edition": "202601",
   "name": "Pip-Boy TASK.IO",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
@@ -12,11 +12,12 @@
     },
     {
       "name": "network",
-      "desc": "Connects to Glance Companion (127.0.0.1:8080), the paired Android utilities and offline speech helper (127.0.0.1:8081), Open-Meteo for the apparel forecast, and your chosen speech-to-text provider (OpenAI or Groq) for voice commands.",
+      "desc": "ROB-CO Link shares media metadata and accepts player controls locally (127.0.0.1:8082) using the paired Android utilities and offline speech helper (127.0.0.1:8081). Also connects to Open-Meteo and your chosen speech-to-text provider (OpenAI or Groq).",
       "whitelist": [
-        "ws://127.0.0.1:8080",
-        "http://127.0.0.1:8080",
+        "ws://127.0.0.1:8082",
+        "ws://localhost:8082",
         "http://127.0.0.1:8081",
+        "http://localhost:8081",
         "https://api.open-meteo.com",
         "https://api.openai.com",
         "https://api.groq.com"

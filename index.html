@@ -99,9 +99,9 @@
     </section>
     <section data-tab="INV" data-label="UTILS" hidden>
       <h2>HOLOTAPE · UTILITIES</h2>
-      <div class="sub">Optional Android helper · Start TorchBridge v2.1 and enter its private pairing code. Pairing saves the code locally for the flashlight fallback and phone finder. The chime respects phone sound settings.</div>
+      <div class="sub">The optional Android helper, ROB-CO Link, shares active media and accepts playback controls. Enter its private 12-character pairing code here. Pairing also enables flashlight fallback, phone finder and optional offline speech. The phone chime follows sound settings.</div>
       <div class="row">
-        <input id="pairCode" type="password" maxlength="12" placeholder="TorchBridge code" autocomplete="off" />
+        <input id="pairCode" type="password" maxlength="12" placeholder="ROB-CO Link code" autocomplete="off" />
         <button id="pair">PAIR</button><button id="unpair">FORGET</button>
       </div>
       <div id="pairState" class="sub"></div>
@@ -111,7 +111,7 @@
       <div class="row"><button id="utilPerm">REQUEST UTILITY PERMISSIONS</button></div>
       <div class="sub" id="utilPermState"></div>
       <div class="msg" id="utilMsg"></div>
-      <div class="sub">First tries the phone camera's torch through Even's WebView (no photos or video are captured). If that WebView cannot control the torch, it falls back to the optional TorchBridge helper app (android-torchbridge folder in the source zip), which switches the LED on natively. The app requests shutoff after two minutes.</div>
+      <div class="sub">The phone first tries the WebView flashlight (without capturing images or video). If unsupported, ROB-CO Link can switch the torch natively. It turns the light off after two minutes.</div>
     </section>
     <section data-tab="DATA" data-label="QUESTS" hidden>
       <h2>QUEST LOG <span id="questCount"></span></h2>
@@ -203,15 +203,15 @@
       <ul id="wpList"></ul>
     </section>
     <section data-tab="RADIO" data-label="PLAYER" hidden>
-      <h2>RADIO · GLANCE</h2>
-      <label class="main"><input type="checkbox" id="radioChk" /> Connect to Glance on this phone. Shares display visibility and media controls, receives track and battery data.</label>
+      <h2>RADIO · ROB-CO LINK</h2>
+      <label class="main"><input type="checkbox" id="radioChk" /> Connect to ROB-CO Link on this phone. Shares display visibility and media controls, receives track metadata.</label>
       <div class="sub" id="radioState"></div>
       <div class="sub" id="radioNow"></div>
       <div class="row"><button id="rPrev">PREV</button><button id="rPlay">PLAY/PAUSE</button><button id="rNext">NEXT</button></div>
       <div class="row"><button id="rBack">-10S</button><button id="rFwd">+10S</button><button id="rVd">VOL -</button><button id="rVu">VOL +</button></div>
       <div class="row"><button id="rReconnect">RECONNECT</button></div>
       <div class="msg" id="radioMsg"></div>
-      <div class="sub">Controls your current player through Glance Companion (Android), which listens on this phone at ws://127.0.0.1:8080. It needs notification access and its bridge started.</div>
+      <div class="sub">Controls your current player through ROB-CO Link, included in the TorchBridge phone app. Pair it under INV → UTILS and start the bridge. Notification access is needed for active-player discovery.</div>
     </section>
     <section data-tab="SYSTEM" data-label="DISPLAY" hidden>
       <h2>DISPLAY & STORAGE</h2>

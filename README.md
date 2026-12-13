@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.10.1 G2 test build](pipboy-task-io.ehpk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.10.2 G2 test build](Pip-link-g2-v0.10.2.ehpk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -33,7 +33,7 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 | **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and log daily counters. Open holotapes for shopping lists, notes and utilities. |
 | **DATA** | Manage quests, track daily streaks under PERKS, and browse the calendar. Select **NEXT SECTION** to cycle through them. |
 | **MAP** | Save a marker and check the direction and distance back to it. |
-| **RADIO** | Control playback, tracks and volume in the active Android media player through Glance Companion. Enable RADIO first in SYSTEM. |
+| **RADIO** | Control playback, tracks and volume in the active Android media player through ROB-CO Link, included in the optional phone helper. Enable RADIO in SYSTEM after pairing. |
 | **SYSTEM** | Press to toggle compass, overlay or RADIO. Check GPS, the selected voice source and provider, and storage status. Press the storage row to retry a save. [SYSTEM reference](docs/system.md) |
 
 ## Character progression
@@ -121,5 +121,5 @@ Use the [owner checklist](docs/device-checks.md) to validate the actual G2, live
 
 - **Location and weather** — MAP and the compass use phone location. Turn off the compass under **SYSTEM** to avoid keeping GPS active outside MAP while the display is visible. The apparel forecast sends coordinates rounded to about 1 km to Open-Meteo.
 - **Calendar** — Add events manually or import an `.ics` file on the phone. Imports are snapshots. Export and import again to refresh them.
-- **Android media** — RADIO defaults to off. Enable it in SYSTEM. Give Glance Companion notification access and start its bridge on the same phone. RADIO connects to `ws://127.0.0.1:8080`.
-- **Flashlight** — In **INV → UTILS**, try **REQUEST UTILITY PERMISSIONS** on the phone first. If the WebView cannot control the torch, the experimental [TorchBridge helper](android-torchbridge/README.md) provides a paired Android fallback on port 8081. The helper also supports **FIND PHONE**. See [companion permissions and networking](docs/companion.md).
+- **Android media** — RADIO defaults to off. Pair ROB-CO Link in **INV → UTILS** using its 12-character code, enable Notification access in Android settings, start ROB-CO Link, then enable RADIO. This Pip-Link build uses the ROB-CO Link protocol on `ws://127.0.0.1:8082`.
+- **Scout illustration** — The STAT / CONDITION phone panel uses a classic vault-suit Pip-Boy portrait, scanline phosphor shading, cheerful face, and arm-mounted terminal, replacing the space-suit scout.
