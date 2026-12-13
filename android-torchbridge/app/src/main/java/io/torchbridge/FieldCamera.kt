@@ -21,6 +21,10 @@ class FieldCamera : Activity(), SurfaceHolder.Callback {
     }
     private lateinit var surface: SurfaceView
     private lateinit var label: TextView
+    private var lens = -1
+    private var rotation = 90
+    private fun info(id: Int) = Camera.CameraInfo().also { Camera.getCameraInfo(id, it) }
+    private fun findLens(facing: Int) = (0 until Camera.getNumberOfCameras()).firstOrNull { info(it).facing == facing }
     private var camera: Camera? = null
     private var recorder: MediaRecorder? = null
     private var clip: File? = null
@@ -36,7 +40,7 @@ class FieldCamera : Activity(), SurfaceHolder.Callback {
         surface = SurfaceView(this)
         root.addView(surface, LinearLayout.LayoutParams(-1, 0, 1f))
         surface.holder.addCallback(this)
-        for ((title, action) in listOf("PHOTO" to "photo", "START SILENT VIDEO" to "video", "STOP VIDEO" to "stop"))
+        for ((title, action) in listOf("PHOTO" to "photo", "START SILENT VIDEO" to "video", "STOP VIDEO" to "stop", "FLIP CAMERA" to "flip"))
             root.addView(Button(this).apply { text = title; setOnClickListener { command(action) } })
         setContentView(root)
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
@@ -60,10 +64,17 @@ class FieldCamera : Activity(), SurfaceHolder.Callback {
             return
         }
         try {
-            camera = Camera.open()
+            if (lens < 0) lens = findLens(Camera.CameraInfo.CAMERA_FACING_BACK) ?: 0
+            val spec = info(lens)
+            val front = spec.facing == Camera.CameraInfo.CAMERA_FACING_FRONT
+            val degrees = windowManager.defaultDisplay.rotation * 90
+            rotation = (spec.orientation + (if (front) -degrees else degrees) + 360) % 360
+            val preview = if (front) (360 - (spec.orientation + degrees) % 360) % 360
+                          else (spec.orientation - degrees + 360) % 360
+            camera = Camera.open(lens)
             camera!!.apply {
-                setDisplayOrientation(90)
-                parameters = parameters.apply { setRotation(90) }
+                setDisplayOrientation(preview)
+                parameters = parameters.apply { setRotation(this@FieldCamera.rotation) }
                 setPreviewDisplay(surface.holder)
                 startPreview()
             }
@@ -86,6 +97,22 @@ class FieldCamera : Activity(), SurfaceHolder.Callback {
         if (recorder != null) return "Recording - stop video first"
         return try {
             when (action) {
+                "flip" -> {
+                    val target = if (info(lens).facing == Camera.CameraInfo.CAMERA_FACING_FRONT)
+                        Camera.CameraInfo.CAMERA_FACING_BACK else Camera.CameraInfo.CAMERA_FACING_FRONT
+                    val next = findLens(target)
+                    if (next == null) "No other camera" else {
+                        val previous = lens
+                        release()
+                        lens = next
+                        open()
+                        if (camera == null) {
+                            lens = previous
+                            open()
+                            "Switch failed"
+                        } else if (target == Camera.CameraInfo.CAMERA_FACING_FRONT) "Front camera" else "Rear camera"
+                    }
+                }
                 "photo" -> {
                     snapping = true
                     cam.takePicture(null, null) { bytes, source ->
@@ -96,7 +123,7 @@ class FieldCamera : Activity(), SurfaceHolder.Callback {
                     "Taking photo"
                 }
                 "video" -> {
-                    val profile = CamcorderProfile.get(CamcorderProfile.QUALITY_480P)
+                    val profile = CamcorderProfile.get(lens, CamcorderProfile.QUALITY_480P)
                     val file = File.createTempFile("record", ".mp4", cacheDir)
                     clip = file
                     val rec = MediaRecorder()
@@ -110,7 +137,7 @@ class FieldCamera : Activity(), SurfaceHolder.Callback {
                         setVideoFrameRate(profile.videoFrameRate)
                         setVideoEncodingBitRate(profile.videoBitRate)
                         setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-                        setOrientationHint(90)
+                        setOrientationHint(this@FieldCamera.rotation)
                         setOutputFile(file.absolutePath)
                         setPreviewDisplay(this@FieldCamera.surface.holder.surface)
                         setMaxDuration(300000)

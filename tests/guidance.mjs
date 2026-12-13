@@ -46,3 +46,15 @@ test('fix filter rejects stale, invalid and low precision samples', () => {
   ])
     assert.equal(validFix({ ...point, ...change }, now), false)
 })
+
+import { turnArrow } from '../src/navigation.ts'
+test('navigator distinguishes the next turn from the following instruction', () => {
+  const points = [0, 1, 2, 3].map(n => ({ lat: 0, lng: n / 1000 }))
+  const line = geometry({ steps: ['East', 'Turn right', 'Sharp left'].map((instruction, i) =>
+    ({ instruction, path: points.slice(i, i + 2) })), warnings: [] })
+  const cue = locate(line, points[0], 5)
+  assert.equal(turnArrow(cue.instruction), '→')
+  assert.equal(turnArrow(cue.then), '←')
+  assert.equal(turnArrow('Make a U-turn'), '↶')
+  assert.equal(locate(line, points[3], 5).then, undefined)
+})

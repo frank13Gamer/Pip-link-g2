@@ -8,6 +8,7 @@ export function cameraPanel(report: (text: string) => void, store: (blob: Blob) 
   const status = panel.querySelector('output')!
   const link = document.querySelector<HTMLAnchorElement>('#lastCapture')!
   let stream: MediaStream | undefined
+  let activeLens = 'environment'
   let recording: MediaRecorder | undefined
   let stopAt = 0,
     generation = 0
@@ -59,19 +60,20 @@ export function cameraPanel(report: (text: string) => void, store: (blob: Blob) 
       saving = false
     }
   }
-  async function open() {
+  async function open(lens?: string) {
     const ticket = ++generation
     if (document.hidden || !navigator.mediaDevices?.getUserMedia) throw Error('No visible camera')
     panel.showModal()
     notice('ALLOW PHONE CAMERA')
     const candidate = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: { facingMode: lens ? { exact: lens } : { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false,
     })
     if (ticket !== generation || document.hidden || !panel.open) {
       candidate.getTracks().forEach((track) => track.stop())
       return
     }
+    activeLens = candidate.getVideoTracks()[0].getSettings().facingMode || lens || 'environment'
     stream = candidate
     stream.getVideoTracks()[0].onended = () => {
       if (stream === candidate) close()
@@ -91,6 +93,24 @@ export function cameraPanel(report: (text: string) => void, store: (blob: Blob) 
     if (recording) return notice('REC · STOP VIDEO FIRST')
     pending = true
     try {
+      if (action === 'flip') {
+        if (!stream) return notice('OPEN CAMERA FIRST')
+        const current = activeLens
+        const target = current === 'user' ? 'environment' : 'user'
+        stream.getTracks().forEach(track => track.stop())
+        stream = undefined
+        video.srcObject = null
+        try {
+          await open(target)
+        } catch {
+          if (!panel.open || document.hidden) return
+          await open(current)
+          if (panel.open) notice('OTHER CAMERA UNAVAILABLE')
+          return
+        }
+        if (panel.open) notice(target === 'user' ? 'FRONT CAMERA' : 'REAR CAMERA')
+        return
+      }
       if (!stream) await open()
       if (!stream || !panel.open || document.hidden) return
       if (action === 'open') return notice('CAMERA READY')

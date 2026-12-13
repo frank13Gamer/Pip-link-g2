@@ -120,15 +120,15 @@
       <div class="row"><button id="torchBtn">TURN FLASHLIGHT ON</button></div>
       <h2>REMOTE CAMERA</h2>
       <select id="cameraMode" aria-label="Camera mode"><option value="inline">EVEN VIEWFINDER</option><option value="native">NATIVE · ROB-CO LINK</option></select>
-      <div class="sub">Keep the preview visible. Video is silent. Pair ROB-CO Link 3.5 to save to Android. Native mode needs its own open viewfinder.</div>
+      <div class="sub">Keep the preview visible. Video is silent. Pair ROB-CO Link 3.6 to save to Android. Native mode needs its own open viewfinder.</div>
       <div id="cameraMsg" role="status"></div><a id="lastCapture" hidden>DOWNLOAD UNSAVED CAPTURE</a>
       <dialog id="viewfinder">
         <h2>ROB-CO · LIVE VIEW</h2><video muted playsinline autoplay></video>
         <output aria-live="polite"></output>
         <div class="row"><button data-camera="photo">PHOTO</button><button data-camera="video">VIDEO</button>
-        <button data-camera="stop">STOP VIDEO</button><button data-camera="close">CLOSE</button></div>
+        <button data-camera="stop">STOP VIDEO</button><button data-camera="flip">FLIP CAMERA</button><button data-camera="close">CLOSE</button></div>
       </dialog>
-      <div class="row"><button data-camera="open">OPEN CAMERA</button><button data-camera="photo">PHOTO</button><button data-camera="video">VIDEO</button><button data-camera="stop">STOP VIDEO</button></div>
+      <div class="row"><button data-camera="open">OPEN CAMERA</button></div>
       <div class="msg" id="torchMsg"></div>
       <div class="row"><button id="utilPerm">REQUEST UTILITY PERMISSIONS</button></div>
       <div class="sub" id="utilPermState"></div>
@@ -214,32 +214,42 @@
       <div class="row"><button id="swGo">START</button><button id="lap">LAP</button><button id="swReset">RESET</button></div>
       <div id="lapTimes" class="sub"></div>
     </section>
-    <section data-tab="MAP" data-label="MARKERS" hidden>
-      <h2>ROUTE TERMINAL</h2>
-      <output id="speed">-- MPH</output>
-      <div id="signal" class="sub"></div>
+    <section data-tab="MAP" data-label="NAVIGATOR" hidden>
+      <h2>FIELD NAVIGATOR</h2>
+      <div class="row"><input id="destination" maxlength="180" placeholder="Where to?" type="search"><button id="favorite">★ SAVE</button></div>
+      <div class="travel">
+        <button data-travel="driving" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17v-6l3-6h12l3 6v6H3ZM3 11h18M6 14h2m8 0h2M5 17v2m14-2v2"/></svg>CAR</button><button data-travel="walking" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0ZM5 13l2-4 5-2 3 5 4 1M12 7l-2 7 5 3 1 5M10 14l-2 5-4 2"/></svg>WALK</button>
+        <button id="speakPlace"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg>SPEAK</button>
+      </div>
+      <div class="msg" id="navMsg" role="status"></div>
+      <div class="navDisplay">
+        <strong id="turnArrow" aria-hidden="true">◇</strong>
+        <div><div id="turn">Select a destination to start.</div><div id="thenTurn"></div></div>
+        <output id="speed">-- MPH</output>
+        <div id="signal" class="sub"></div>
+      </div>
       <div id="credit" translate="no" hidden>Google Maps</div>
-      <div id="turn" class="sub">Start Google Maps navigation for directions.</div>
-      <div class="row"><input id="destination" maxlength="180" placeholder="Destination or address"><select id="travelMode" aria-label="Travel mode"><option value="driving">DRIVE</option><option value="walking">WALK</option></select></div>
-      <div class="row"><button id="speakPlace">SPEAK DESTINATION</button><button id="favorite">★ SAVE</button>
-        <a id="directions" target="_blank" rel="noopener noreferrer" hidden>OPEN GOOGLE MAPS ↗</a></div>
+      <iframe id="road" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="Google Maps road map" hidden></iframe>
+      <div id="schematicLabel" class="sub" hidden>SCHEMATIC · NO ROAD BASEMAP</div>
+      <canvas id="terrain" width="600" height="300" hidden aria-label="Route schematic"></canvas>
+      <div class="sub" id="mapTiming"></div>
+      <div class="row"><a id="directions" target="_blank" rel="noopener noreferrer" hidden>OPEN GOOGLE MAPS ↗</a></div>
       <div id="handoff" role="status"></div>
       <a id="browserRoute" target="_blank" rel="noopener noreferrer" hidden>TRY BROWSER LINK ↗</a>
       <div class="row"><button id="routePreview">PREVIEW</button><button id="startRoute">START / RECALCULATE</button><button id="clearRoute">STOP</button></div>
       <div role="status" id="routeStatus"></div>
+      <h2>FAVORITES</h2><ul id="favorites"></ul>
+      <h2>RECENT</h2><ul id="recentPlaces"></ul><button id="clearRecent">CLEAR RECENT</button>
+      <div class="row"><button id="mapHud">SHOW MAP ON G2</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · TILTED</option></select></div>
       <div class="sub">Set up before travel. Opening Maps shares the destination. New route requests share precise GPS with Google and may incur charges. Walking routes may omit safe paths. Follow posted signs.</div>
       <details><summary>PHONE ROAD MAP · OPTIONAL</summary>
-        <p>Use a restricted Maps JavaScript + Routes key for this session. Loading the map shares location with Google and can incur charges. STOP releases the map. Without it, use a paired ROB-CO Link 3.5 Routes key for a schematic.</p>
+        <p>Use a restricted Maps JavaScript + Routes key for this session. Loading the map shares location with Google and can incur charges. STOP releases the map. Without it, use a paired ROB-CO Link 3.6 Routes key for a schematic.</p>
         <input type="password" autocomplete="off" id="mapKey" placeholder="Restricted Maps browser key">
         <div class="row"><button id="connectRoad">LOAD MAP</button><button id="disconnectRoad">REMOVE KEY</button></div>
       </details>
       <div id="roadStatus" role="status"></div>
-      <details><summary>FAVORITES &amp; RECENT</summary><ul id="favorites"></ul><h2>RECENT</h2><ul id="recentPlaces"></ul><button id="clearRecent">CLEAR RECENT</button></details>
-      <div class="row"><button id="mapHud">SHOW MAP ON G2</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · TILTED</option></select></div>
-      <iframe id="road" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="Google Maps road map" hidden></iframe>
-      <div id="schematicLabel" class="sub" hidden>SCHEMATIC · NO ROAD BASEMAP</div>
-      <canvas id="terrain" width="600" height="300" hidden aria-label="Route schematic or saved markers"></canvas>
-      <div class="sub" id="mapTiming"></div>
+    </section>
+    <section data-tab="MAP" data-label="MARKERS" hidden>
       <h2>MAP MARKERS</h2>
       <div class="row"><input type="text" id="wpName" placeholder="Name (optional)" maxlength="30" /></div>
       <div class="row">

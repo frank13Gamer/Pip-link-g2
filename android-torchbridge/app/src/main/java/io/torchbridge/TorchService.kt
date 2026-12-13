@@ -218,7 +218,7 @@ class TorchService : Service() {
                 method == "GET" && target == "/status" -> json()
                 method == "POST" && target == "/speech" -> speech.start()
                 method == "GET" && target.startsWith("/speech/") -> speech.poll(target.removePrefix("/speech/"))
-                method == "POST" && target in listOf("/ring", "/heading", "/map", "/camera/open", "/camera/photo", "/camera/video", "/camera/stop") ->
+                method == "POST" && target in listOf("/ring", "/heading", "/map", "/camera/open", "/camera/photo", "/camera/video", "/camera/stop", "/camera/flip") ->
                     field(target.substringAfterLast('/'))
                 method == "POST" && target == "/torch?on=1" && setLight(true) -> json()
                 method == "POST" && target == "/torch?on=0" && setLight(false) -> json()

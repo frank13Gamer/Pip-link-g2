@@ -152,3 +152,17 @@ input[type=number] { width:76px; flex:0 1 76px }
 [data-tab="MAP"] .row {flex-wrap:wrap}
 #routeStatus,#handoff,#roadStatus {overflow-wrap:anywhere;color:var(--warn)}
 #turn,#signal {overflow-wrap:anywhere}
+.travel {display:grid; grid-template-columns:repeat(3,1fr); gap:4px; padding:4px; background:#112e1e; border-radius:9px}
+.travel button {border:0; background:transparent; border-radius:6px}
+.travel [aria-pressed=true] {background:var(--lit); color:var(--bg)}
+.navDisplay {display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:center; padding:12px 0; margin-top:12px; border-block:1px solid var(--rule); overflow-wrap:anywhere}
+#turnArrow {font:2.4rem/1 sans-serif; text-align:center}
+#turn {color:var(--lit); font-weight:bold}
+#thenTurn {color:var(--soft); font-size:.85rem}
+.navDisplay #speed {font-size:clamp(1.1rem,5vw,1.7rem);letter-spacing:.03em;font-variant-numeric:tabular-nums}
+#favorites:empty::before,#recentPlaces:empty::before {color:var(--soft);font-size:.85rem}
+#favorites:empty::before {content:"Enter a destination and tap ★ SAVE."}
+#recentPlaces:empty::before {content:"Your last eight destinations appear here."}
+#terrain {filter:sepia(1) hue-rotate(65deg) saturate(3)}
+.travel svg {display:block; margin:0 auto 3px}
+#projection {min-width:140px}
