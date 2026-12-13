@@ -26,6 +26,9 @@ import { decodePath, trace, directionsUrl, remember, mph, plot, type Mode as Tra
 import { setupTerminal } from './terminal'
 import { drawIcon, drawSky, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
+import {cameraPanel} from './camera'
+import {dress,outfits} from './wardrobe'
+import {pool,grant,equipped} from './economy'
 import { drawCondition } from './scoutReference'
 import { BOOT_FRAMES } from './bootFrames'
 import { getTextWidth } from '@evenrealities/pretext'
@@ -50,6 +53,7 @@ type ShopList = { id: number; name: string; items: ShopItem[] }
 type AidItem = { id: number; name: string; target: number; count: number; day: string }
 type Save = {
   economy?: Economy
+  outfit?:string
   progress: Progress
   recentPlaces?: string[]; favorites?: string[]
   helperKey: string
@@ -87,12 +91,13 @@ const seed = (): Save => ({
 
 const yesterdayKey = () => { const d = new Date(); d.setDate(d.getDate() - 1); return dayKey(d) }
 
-const openPhone = setupTerminal()
 const bridge = await waitForEvenAppBridge()
 // A regular browser has no Even host. Use its own origin's storage for local
 // tasks only. Never pretend to have a HUD, device, or synced phone data.
 const inEven = typeof (window as Window & { flutter_inappwebview?: { callHandler?: unknown } })
   .flutter_inappwebview?.callHandler === 'function'
+if(!inEven) document.getElementById('overseer')?.remove()
+const openPhone = setupTerminal()
 const browserKey = 'piplink.browser.v1'
 
 let storage = 'READY'
@@ -402,6 +407,7 @@ async function webviewTorch(): Promise<{ ok: true; track: MediaStreamTrack; vide
 
 async function setTorch(on: boolean) {
   if (!inEven) { voiceSay('OPEN IN EVEN FOR FLASHLIGHT'); return }
+  if(on&&camera.visible())return voiceSay('CLOSE CAMERA FIRST')
   if (torchBusy || (on && torch)) return
   torchBusy = true; render(); renderPhone()
   try {
@@ -1519,7 +1525,7 @@ function holoText(): string {
   if (holo === 'clock') return timeScreen('HOLOTAPE: CLOCK', '◀ BACK', hcur.clock)
   if (holo === 'utils') {
     const flash = torchBusy ? 'FLASHLIGHT  …' : `FLASHLIGHT  ${torch ? '■ ON' : '□ OFF'}`
-    const rows = plainRows(['◀ BACK', flash, 'FIND PHONE', 'OPEN CAMERA', 'TAKE PHOTO', 'START VIDEO', 'STOP VIDEO'], hcur.utils, 4)
+    const rows = plainRows(['◀ BACK', flash, 'FIND PHONE', 'OPEN CAMERA', 'TAKE PHOTO', 'START VIDEO', 'STOP VIDEO','CLOSE PREVIEW'], hcur.utils, 4)
     const msg = hcur.utils >= 3 ? ['KEEP VIEWFINDER OPEN'] : hcur.utils === 2 ? [S.helperKey ? 'PRESS TO SOUND ALARM' : 'PAIR ROB-CO LINK ON PHONE'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
     return ['HOLOTAPE: UTILITIES', ...rows, ...msg].join('\n')
   }
@@ -1824,7 +1830,7 @@ async function push() {
     }))
     if (updated) last[id] = next[id]
   }
-  if (laidOut === 'map' || laidOut === 'wx' || laidOut === 'cloth') await syncImages()
+  if (laidOut === 'scout' || laidOut === 'map' || laidOut === 'wx' || laidOut === 'cloth') await syncImages()
 }
 
 /* weather + outfit pictures: drawn on a canvas, sent as PNG bytes (the host converts them to 4-bit grey) */
@@ -1863,7 +1869,7 @@ let portraitFrame: Promise<Uint8Array> | undefined
 function preparePortrait() {
   const portrait = document.getElementById('scout') as HTMLImageElement
   const { w, h } = IMG_BOX.scout
-  return portraitFrame ??= portrait.decode().then(() => pngBytes(w,h,c => drawCondition(c,portrait)))
+  return portraitFrame ??= portrait.decode().then(() => pngBytes(w,h,c => drawCondition(c,portrait,equipped(S,S.outfit))))
     .catch(error => { portraitFrame = undefined; throw error })
 }
 if (inEven) void preparePortrait().catch(() => {})
@@ -1880,10 +1886,12 @@ async function syncImages() {
     return
   }
   if (laidOut === 'scout') {
+    const key=equipped(S,S.outfit)||'standard'
+    if(imgSent[IMG.scout]===key)return
     const box = IMG_BOX.scout
     try {
       const bytes = await preparePortrait()
-      if (wantLayout() === 'scout') await sendImage(IMG.scout, box.name, bytes)
+      if (wantLayout() === 'scout' && await sendImage(IMG.scout, box.name, bytes)) imgSent[IMG.scout]=key
     } catch (error) { console.error('CONDITION portrait unavailable', error) }
     return
   }
@@ -2115,11 +2123,11 @@ function handleInv(act: Act) {
     return
   }
   if (holo === 'utils') {
-    hcur.utils = nav(act, hcur.utils, 7)
+    hcur.utils = nav(act, hcur.utils, 8)
     if (act !== 'select') return
     if (hcur.utils === 0) holo = 'menu'
     else if (hcur.utils === 2) void findPhone()
-    else if (hcur.utils >= 3) void cameraAction(['open','photo','video','stop'][hcur.utils-3])
+    else if (hcur.utils >= 3) void cameraAction(['open','photo','video','stop','close'][hcur.utils-3])
     else void setTorch(!torch)
     return
   }
@@ -2404,6 +2412,9 @@ async function transact(id: string, serial: number, week: string) {
     renderShop()
     return
   }
+  await commitPack(draft,(use?'USED ':'BOUGHT ')+item(id)!.name)
+}
+async function commitPack(draft:NonNullable<ReturnType<typeof prepare>>,label:string) {
   selected = ''
   shopCursor = 0
   busy = writing = true
@@ -2415,7 +2426,7 @@ async function transact(id: string, serial: number, week: string) {
   try {
     await persist({ ...S, ...draft })
     const cost = publish(S, draft, before, prior)
-    receipt = (use ? 'USED ' : 'BOUGHT ') + item(id)!.name + (cost ? ' · −' + cost + ' CAPS' : '')
+    receipt = label + (cost ? ' · −' + cost + ' CAPS' : '')
     storage = 'SAVED'
   } catch {
     storage = 'SAVE FAILED'
@@ -2544,7 +2555,94 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('pageshow', checkStock)
 
+function renderSuit() {
+  const id = equipped(S, S.outfit)
+  const layer = $<HTMLCanvasElement>('suit')
+  if (layer.dataset.outfit !== id) {
+    const c = layer.getContext('2d')!
+    c.clearRect(0, 0, 384, 384)
+    dress(c, id)
+    layer.dataset.outfit = id
+  }
+  const choices = [{ id: '', name: 'Standard' }, ...outfits.filter((i) => equipped(S, i.id))]
+  setKids(
+    'wardrobe',
+    ...choices.map((i) => {
+      const b = btn(i.name, () => {
+        S.outfit = i.id
+        portraitFrame = undefined
+        delete imgSent[IMG.scout]
+        changed()
+      })
+      b.setAttribute('aria-pressed', String(id === i.id))
+      return b
+    }),
+    btn('VISIT BOS', () => {
+      openPhone('INV', 'BOS')
+      changeShelf('QUARTERMASTER')
+    }),
+  )
+}
+if (inEven) {
+  for (const [id, control] of [
+    ['osCompass', 'compassChk'],
+    ['osOverlay', 'overlayChk'],
+    ['osRadio', 'radioChk'],
+  ]) {
+    $<HTMLInputElement>(id).onchange = () => $<HTMLInputElement>(control).click()
+  }
+  const targets = [
+    ['DISPLAY & STORAGE', 'SYSTEM', 'DISPLAY'],
+    ['VOICE & KEYS', 'SYSTEM', 'VOICE'],
+    ['RADIO', 'RADIO', 'PLAYER'],
+    ['PAIRING & CAMERA', 'INV', 'UTILS'],
+    ['SPECIAL', 'STAT', 'S.P.E.C.I.A.L.'],
+    ['APPAREL', 'STAT', 'STATUS'],
+    ['MAP & PLACES', 'MAP', 'MARKERS'],
+    ['GEAR', 'INV', 'GEAR'],
+    ['DAILY COUNTERS', 'INV', 'AID'],
+    ['CLOCK', 'DATA', 'CLOCK'],
+  ]
+  setKids('settingsLinks', ...targets.map(([name, tab, label]) => btn(name, () => openPhone(tab, label))))
+  const timer = $<HTMLInputElement>('osTimer'),
+    focus = $<HTMLInputElement>('osFocus')
+  function defaults() {
+    timer.value = String(S.timerMin)
+    focus.value = String(S.focusMin)
+  }
+  defaults()
+  document.querySelector('#sections')!.addEventListener('click', () => {
+    if (!$('overseer').hidden) defaults()
+  })
+  $('osApply').onclick = () => {
+    if (S.timer.state !== 'idle' || S.focus.state !== 'idle') return say('osMsg', 'Reset both clocks first.')
+    if (!timer.reportValidity() || !focus.reportValidity()) return
+    S.timerMin = timer.valueAsNumber
+    S.focusMin = focus.valueAsNumber
+    changed()
+    say('osMsg', 'Minutes applied. Check storage status.')
+  }
+  const select = $<HTMLSelectElement>('osCatalog')
+  for (const i of [...shop, ...pool]) select.add(new Option(i.category + ' · ' + i.name, i.id))
+  $('osIssue').onclick = async () => {
+    if (busy || writing || storage === 'LOAD FAILED') return say('osMsg', 'Storage unavailable or busy.')
+    const id = select.value,
+      n = $<HTMLInputElement>('osQty').valueAsNumber
+    const draft = grant(S, id, n)
+    if (!draft) return say('osMsg', 'Check quantity and pack limit.')
+    say('osMsg', 'Saving…')
+    await commitPack(draft, 'ISSUED ' + n + ' × ' + item(id)!.name)
+    say('osMsg', receipt)
+  }
+}
+
 function renderPhone() {
+  renderSuit()
+  if(inEven) {
+    $<HTMLInputElement>('osCompass').checked=S.compass
+    $<HTMLInputElement>('osOverlay').checked=S.overlay
+    $<HTMLInputElement>('osRadio').checked=S.radio
+  }
   renderShop()
   refreshClocks()
   renderCharacter()
@@ -2761,12 +2859,50 @@ $('testMotion').onclick = async () => {
   imuTimeout = window.setTimeout(() => { void stopMotion() }, 10000)
 }
 window.addEventListener('pagehide', () => { void stopMotion() })
+const camera = cameraPanel(
+  (message) => {
+    say('cameraMsg', message)
+    voiceSay(message)
+  },
+  async (blob) => {
+    if (!S.helperKey) throw Error('Pair ROB-CO Link')
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), 30000)
+    try {
+      const response = await fetch(TORCH_HELPER + '/capture', {
+        method: 'POST',
+        redirect: 'error',
+        cache: 'no-store',
+        signal: controller.signal,
+        headers: { 'X-Pip-Key': S.helperKey },
+        body: blob,
+      })
+      const result = await response.json()
+      if (!response.ok || result.saved !== true) throw Error('Not saved')
+      return String(result.message).toUpperCase()
+    } finally {
+      clearTimeout(timeout)
+    }
+  },
+)
 async function cameraAction(action: string) {
-  if (!inEven || !S.helperKey) return voiceSay('PAIR ROB-CO LINK FIRST')
+  if (!inEven) return
   if (torch || torchBusy) return voiceSay('TURN OFF FLASHLIGHT FIRST')
-  const response = await helper('/camera/' + action)
-  voiceSay(response?.message?.toUpperCase() || 'CHECK ROB-CO LINK 3.2')
+  if (action === 'close') {
+    if ($<HTMLSelectElement>('cameraMode').value === 'native') return voiceSay('CLOSE NATIVE CAMERA ON PHONE')
+    return camera.close()
+  }
+  if ($<HTMLSelectElement>('cameraMode').value === 'native') {
+    if (!S.helperKey) return voiceSay('PAIR ROB-CO LINK FIRST')
+    const response = await helper('/camera/' + action)
+    const message = response?.message?.toUpperCase() || 'CHECK ROB-CO LINK 3.4'
+    say('cameraMsg', message)
+    return voiceSay(message)
+  }
+  if (!camera.visible() && action !== 'stop') openPhone('INV', 'UTILS')
+  await camera.act(action)
 }
+
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-camera]')) {
   b.disabled = !inEven
   b.onclick = () => { void cameraAction(b.dataset.camera!) }

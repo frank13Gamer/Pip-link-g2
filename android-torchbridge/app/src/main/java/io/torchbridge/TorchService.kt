@@ -175,23 +175,44 @@ class TorchService : Service() {
     private fun handle(s: Socket) {
         s.use {
             s.soTimeout = 2000
-            val reader = s.getInputStream().bufferedReader()
-            val request = reader.readLine()?.split(" ") ?: return
+            // Keep binary bytes following the ASCII headers intact.
+            val reader = s.getInputStream().buffered()
+            fun header(): String? {
+                val line = StringBuilder()
+                while (line.length <= 8192) {
+                    val b = reader.read()
+                    if (b == -1) return null
+                    if (b == 10) return line.toString().trimEnd('\r')
+                    line.append(b.toChar())
+                }
+                return null
+            }
+            var size = 0
+            var mime = ""
+            val request = header()?.split(" ") ?: return
             val method = request.first()
             val target = request.getOrNull(1) ?: return
             var route = ""
             var code = ""
             var count = 0
             while (true) {
-                val line = reader.readLine() ?: return
+                val line = header() ?: return
                 if (line.isEmpty()) break
                 if (++count > 64) return
+                when (line.substringBefore(':').lowercase()) {
+                    "content-length" -> size = line.substringAfter(':').trim().toIntOrNull() ?: return
+                    "content-type" -> mime = line.substringAfter(':').substringBefore(';').trim().lowercase()
+                }
                 if (line.substringBefore(':').equals("X-Pip-Route", true)) route = line.substringAfter(':').trim().take(4096)
                 if (line.substringBefore(':').equals("X-Pip-Key", true)) code = line.substringAfter(':').trim()
             }
             val body = when {
                 method == "OPTIONS" -> ""
                 stopping || code != pairingCode() -> null
+                method == "POST" && target == "/capture" -> {
+                    s.soTimeout = 10000
+                    storeCapture(reader, size, mime)
+                }
                 method == "POST" && (target == "/navigate" || target == "/preview") ->
                     RouteDesk.request(this, target == "/preview", route)
                 method == "GET" && target == "/status" -> json()
@@ -209,7 +230,7 @@ class TorchService : Service() {
                 "Content-Type: application/json\r\n" +
                 "Access-Control-Allow-Origin: *\r\n" +
                 "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
-                "Access-Control-Allow-Headers: X-Pip-Key, X-Pip-Route\r\n" +
+                "Access-Control-Allow-Headers: X-Pip-Key, X-Pip-Route, Content-Type\r\n" +
                 "Access-Control-Allow-Private-Network: true\r\n" +
                 "Content-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
             s.getOutputStream().apply { write(head.toByteArray()); write(payload); flush() }

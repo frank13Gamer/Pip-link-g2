@@ -2,7 +2,7 @@
   "package_id": "com.frankie.pipboytaskio",
   "edition": "202601",
   "name": "Pip-Boy TASK.IO",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
@@ -25,7 +25,7 @@
     },
     {
       "name": "camera",
-      "desc": "Turns on the phone flashlight (the camera torch) for the Utilities holotape. Remote capture uses a separate visible ROB-CO Link camera and saves photos or silent video on Android."
+      "desc": "Utilities uses the phone camera for the flashlight and visible viewfinder. Remote photos and silent clips are sent locally to paired ROB-CO Link for saving."
     },
     {
       "name": "g2-microphone",

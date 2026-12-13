@@ -185,6 +185,28 @@ def run(browser, url):
                 section.click()
                 assert page.evaluate("document.documentElement.scrollWidth") <= width, section.inner_text()
             assert page.evaluate("document.documentElement.scrollWidth") <= width, tab.inner_text()
+    select("#tabs","SYSTEM")
+    expect(page.locator("#overseer")).to_have_count(0)
+    expect(page.locator("[data-camera=open]")).to_be_disabled()
+    page.click("#caps")
+    select("#shelves","QUARTERMASTER")
+    outfits = ["Dustline Ranger","Reactor Mechanic","Radio Scout","Mojave Courier"]
+    for suit in outfits:
+        inspect(suit)
+        select("#supplies","CONFIRM BUY")
+    expect(page.locator("#caps")).to_have_text("5 CAPS")
+    select("#tabs","STAT")
+    select("#sections","STATUS")
+    frames=set()
+    for suit in outfits:
+        select("#wardrobe",suit)
+        frames.add(page.locator("#suit").evaluate("c=>c.toDataURL()"))
+    assert len(frames)==4
+    page.reload()
+    select("#tabs","STAT")
+    expect(page.locator("#wardrobe [aria-pressed=true]")).to_have_text("Mojave Courier")
+    select("#wardrobe","Standard")
+    expect(page.locator("#suit")).to_have_attribute("data-outfit","")
     # Verify migrations and that unreadable saves stay byte-for-byte intact.
     page.evaluate("""() => {
       const data=JSON.parse(localStorage.getItem('piplink.browser.v1'))
@@ -192,7 +214,7 @@ def run(browser, url):
       localStorage.setItem('piplink.browser.v1',JSON.stringify(data))
     }""")
     page.reload()
-    expect(page.locator("#caps")).to_have_text("105 CAPS")
+    expect(page.locator("#caps")).to_have_text("5 CAPS")
     select("#tabs","STAT")
     expect(page.locator("#catalog")).to_contain_text("ACTIVE")
     page.evaluate("localStorage.setItem('piplink.browser.v1','{bad')")

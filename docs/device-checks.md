@@ -1,17 +1,17 @@
-# G2 test sheet · Pip-Link 0.13.0
+# G2 test sheet · Pip-Link 0.14.0
 
-**Status** — v0.13.0 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
+**Status** — v0.14.0 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
 
 Record the Even app version, G2 firmware, phone model and OS, input device, package hash, and any failing steps. Never include keys, pairing codes, raw saves or precise coordinates in issue reports.
 
 ## 1 · Startup and controls
 
-- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.13.0. Repeat with a press during boot.
+- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.14.0. Repeat with a press during boot.
 - [ ] Try swipes, press, double press and long press from the temple and ring if available. While hidden, swipes and single presses should do nothing. Double press should restore the same tab.
 - [ ] Check long quest names, dates, media titles, menus and the overlay for clipping. Note delays or dropped inputs, especially during quick tab switches.
 - [ ] Cycle all six tabs. Confirm every label stays visible without scrolling, the selection moves and the right-hand date and clock fit.
 - [ ] Follow the [SYSTEM guide](system.md). Hide with a running timer and a due quest, toggle overlay and retry. Outdoors check GPS FIX, MOVE and changing course while walking and turning. Pause for 30 seconds and compare GPS and heading freshness.
-- [ ] Install the [ROB-CO Link 3.3 test APK](../android-torchbridge/ROB-CO-Link-3.3-test.apk) and US English speech pack on Android 12+. Pair and enable offline voice. Disable mobile data and Wi-Fi, keep Bluetooth on and leave cloud off. Test LISTEN NOW and the G2 VOICE menu using the phone mic. Try the [command list](../README.md#offline-push-to-talk), verify phone and HUD results and restart to check persistence.
+- [ ] Install the [ROB-CO Link 3.4 test APK](../android-torchbridge/ROB-CO-Link-3.4-test.apk) and US English speech pack on Android 12+. Pair and enable offline voice. Disable mobile data and Wi-Fi, keep Bluetooth on and leave cloud off. Test LISTEN NOW and the G2 VOICE menu using the phone mic. Try the [command list](../README.md#offline-push-to-talk), verify phone and HUD results and restart to check persistence.
 - [ ] Try duplicate names, a bulk delete and deleting a nonempty list. Verify an explanation and no data loss. Check immediate execution for a unique target and toggle overlay by voice. Test silence, denied mic permission and a stopped helper. Check that the microphone releases, manual entry still works and cloud stays off.
 - [ ] Only if opting in with a live provider, check both microphones and key clearing when switching providers. Remove the key and verify offline mode after restart.
 
@@ -35,7 +35,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 4 · Optional Android integrations
 
-- [ ] Install [ROB-CO Link 3.3](../android-torchbridge/ROB-CO-Link-3.3-test.apk). If upgrading from the 2.1 test build, verify the code survives and the launcher shows the new name. Stop any separately installed 3.0 bridge.
+- [ ] Install [ROB-CO Link 3.4](../android-torchbridge/ROB-CO-Link-3.4-test.apk). If upgrading from the 2.1 test build, verify the code survives and the launcher shows the new name. Stop any separately installed 3.0 bridge.
 - [ ] Start without Notification access. Verify utilities work independently. Grant media access, start music, pair in INV → UTILS and enable RADIO. Compare title, artist, progress and duration across Android, Even and G2.
 - [ ] Test pause/resume, next/previous, ±10 seconds, a faster podcast and both volume buttons. Try an unsupported control and verify RADIO stays connected. Switch players, stop playback, lock and wake the phone.
 - [ ] Revoke media access and verify old metadata clears. Try FORGET and verify RADIO disconnects. Pair again and stop the bridge to check shutdown.
@@ -54,7 +54,15 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 - [ ] In MAP try an address with spaces and a saved coordinate. Tap the Android notification, confirm the destination and verify turn text with sharing enabled. Check denied notifications too.
 - [ ] Outdoors, compare the marker plot and list. If opting into billable Routes API, preview a short walk, verify the line, attribution, update latency and GPS loss. Clear preview and key. Verify that opening Maps still works without a key.
 
-## 6 · Release gate
+## 6 · Camera and wardrobe retest
+
+- [ ] Install both builds over the previous versions. Pair ROB-CO Link 3.4. With Even foreground and the phone unlocked, open INV → UTILS → EVEN VIEWFINDER. Test permission denial and grant. Verify an actual live preview.
+- [ ] From the ring, take a JPEG and start and stop a silent clip. Wait for the save result. Open both files and check orientation, duration and playback. Close the viewfinder and verify camera release. Check the unsaved download option with the helper stopped.
+- [ ] If Even disallows capture, try NATIVE mode with the ROB-CO Link preview visible. Record which app was in front and whether ring input arrived.
+- [ ] In SYSTEM → OVERSEER check display toggles, clock limits and settings shortcuts. Verify the menu is absent on G2. Grant a weekly item and an outfit. Compare Caps, ledger and Exchange before and after. Restart and verify ownership.
+- [ ] Wear each outfit on STAT. Check monochrome contrast and image refresh without switching tabs. Restore Standard and verify no leftover lines or battery changes.
+
+## 7 · Release gate
 
 - [ ] Review microphone, location, camera and notification prompts and data flows against the [companion notes](companion.md). Verify key removal across restart and confirm no unrequested audio upload.
 - [ ] Compare battery use over equal periods with GPS and RADIO enabled and disabled. Check reconnection after phone sleep and Bluetooth loss.
@@ -62,13 +70,13 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ### Local build record
 
-Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. All 23 Node tests passed, including Friday rollover, DST, timezones and delayed rewards. Chromium checks included storage exhaustion, double confirmation, migration and corrupt-save protection. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. The packaged portrait matches the optimized PNG in the browser build. ROB-CO Link compiled against Android SDK 34. APK signatures v1, v2 and v3 verified. The signing certificate matches the 2.1 test APK. Hardware and live services remain unchecked.
+Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. All 25 Node tests passed, including Friday rollover, DST, timezones and delayed rewards. Chromium checks included storage exhaustion, double confirmation, migration, corrupt-save protection and buying, equipping and restoring outfits. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. The packaged portrait matches the optimized PNG in the browser build. ROB-CO Link compiled against Android SDK 34. APK signatures v1, v2 and v3 verified. The signing certificate matches the 2.1 test APK. Hardware and live services remain unchecked.
 
 SHA-256
 
 ```text
-406a5b0d957cce55a1b01ddff3d34ec08360b30095e57ac4cf9305f752f44413  pipboy-task-io.ehpk
-b37158be141695a8b03aae48621a6049a6bfad06dadf4b22a97846f91b4948c4  android-torchbridge/ROB-CO-Link-3.3-test.apk
+28272032e34124b350e4f07bff874af6f2ed81449f1c6732feabcf2210bfbf1a  pipboy-task-io.ehpk
+5646560f3d0180ccd74a66cdb2be706c5c95a512528cc718edd6dd5bad25af43  android-torchbridge/ROB-CO-Link-3.4-test.apk
 ```
 
 ### Future versions

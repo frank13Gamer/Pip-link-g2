@@ -1,4 +1,4 @@
-# SYSTEM field guide · 0.13.0
+# SYSTEM field guide · 0.14.0
 
 The G2 shows the installed app version above five rows. Swipe to select a row and press once to use it.
 
@@ -27,3 +27,9 @@ Double press to hide the main HUD. With OVERLAY on, the top right can still show
 - **SYSTEM → DISPLAY** shows version, GPS and storage. SAVE NOW retries writes unless loading failed. HIDE or SHOW GLASSES DISPLAY changes HUD visibility. The two checkboxes mirror compass and overlay. Battery notes report phone availability and any supplied glasses or other-device percentages. The extra reading cannot identify an accessory model.
 - **SYSTEM → VOICE** offers typed input, listening, transcript and command results, Android setup, cloud opt-in, provider, microphone source, key management, phone sample rate and optional WebView speech. See [voice setup](../README.md#voice-commands).
 - **RADIO** on the phone houses its switch and reconnect control. See [ROB-CO Link requirements](companion.md). Browser editing uses separate local storage and cannot verify the G2 or host services.
+
+## OVERSEER
+
+Only the Even phone editor shows **SYSTEM → OVERSEER**. It is absent from the G2 menu and standalone browser editor. Toggle compass, overlay and RADIO directly. Set timer and focus minutes from 1 to 180 when both clocks are reset. Shortcuts open the existing controls for display, storage, voice, keys, pairing, camera, SPECIAL, apparel, maps, gear, counters and clocks. Android permissions and companion preferences stay in Android.
+
+Choose a catalog entry and quantity, then **ADD TO PACK**. This grants supplies, Exchange items or outfits directly. It respects the nine-unit consumable limit and one-per-collectible limit. The save must succeed before the grant appears. It leaves Caps, ledger, perks and Friday stock unchanged. Use **GEAR** for a custom name and weight. Use STAT to put on apparel.

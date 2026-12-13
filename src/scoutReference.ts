@@ -1,8 +1,10 @@
+import { dress } from './wardrobe'
 /** Preserve the reference's framing. The G2 reads brightness against black. */
-export function drawCondition(c: CanvasRenderingContext2D, portrait: HTMLImageElement) {
+export function drawCondition(c: CanvasRenderingContext2D, portrait: HTMLImageElement, outfit='') {
   const { width, height } = c.canvas
   c.imageSmoothingQuality = 'high'
   c.drawImage(portrait, 0, 0, width, height)
+  dress(c,outfit)
   // Use green as luminance so the phosphor lines survive 4-bit quantization.
   const pixels = c.getImageData(0, 0, width, height)
   const data = pixels.data
