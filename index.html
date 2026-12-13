@@ -31,10 +31,11 @@
       <h2>STATUS</h2>
       <div class="conditionPanel">
         <div>HP<strong id="statPhone"></strong>RAD<strong id="statG2"></strong>LOAD<strong id="statCarry"></strong></div>
-        <img id="scout" src="./condition.png" fetchpriority="high" width="160" height="160" alt="">
+        <div class="portrait"><img id="scout" src="./condition.png" fetchpriority="high" width="160" height="160" alt=""><canvas id="suit" width="384" height="384" aria-hidden="true"></canvas></div>
         <div>QUESTS<strong id="statOpen"></strong>DAILY<strong id="statDaily"></strong><strong id="statLevel"></strong></div>
       </div>
       <div class="sub">HP and RAD show phone and glasses batteries. All effects are fictional.</div>
+      <div class="row" id="wardrobe" aria-label="STAT apparel"></div>
       <h2>CONDITION</h2>
       <div id="condition"></div>
       <h2>ACTIVE EFFECTS</h2>
@@ -118,7 +119,15 @@
       <div class="row"><button id="findPhone">FIND PHONE</button></div>
       <div class="row"><button id="torchBtn">TURN FLASHLIGHT ON</button></div>
       <h2>REMOTE CAMERA</h2>
-      <div class="sub">Keep the unlocked ROB-CO Link viewfinder visible. Video is silent.</div>
+      <select id="cameraMode" aria-label="Camera mode"><option value="inline">EVEN VIEWFINDER</option><option value="native">NATIVE · ROB-CO LINK</option></select>
+      <div class="sub">Keep the preview visible. Video is silent. Pair ROB-CO Link 3.4 to save to Android. Native mode needs its own open viewfinder.</div>
+      <div id="cameraMsg" role="status"></div><a id="lastCapture" hidden>DOWNLOAD UNSAVED CAPTURE</a>
+      <dialog id="viewfinder">
+        <h2>ROB-CO · LIVE VIEW</h2><video muted playsinline autoplay></video>
+        <output aria-live="polite"></output>
+        <div class="row"><button data-camera="photo">PHOTO</button><button data-camera="video">VIDEO</button>
+        <button data-camera="stop">STOP VIDEO</button><button data-camera="close">CLOSE</button></div>
+      </dialog>
       <div class="row"><button data-camera="open">OPEN CAMERA</button><button data-camera="photo">PHOTO</button><button data-camera="video">VIDEO</button><button data-camera="stop">STOP VIDEO</button></div>
       <div class="msg" id="torchMsg"></div>
       <div class="row"><button id="utilPerm">REQUEST UTILITY PERMISSIONS</button></div>
@@ -279,6 +288,23 @@
       </details>
       <details><summary>Command reference</summary><p>“Open quests” · “How many quests do I have?” · “Show my status” · “Go to inventory” · “Complete laundry” · “Add quest patch the roof” · “Start a timer for ten minutes” · “Log water” · “Next song” · “Flashlight on”</p></details>
       <button id="clearKey">REMOVE SAVED KEY</button>
+    </section>
+    <section data-tab="SYSTEM" data-label="OVERSEER" id="overseer" hidden>
+      <h2>OVERSEER · LOCAL CONTROL</h2>
+      <div class="sub">Changes apply to this save only. Open the original controls to edit protected settings.</div>
+      <label><input type="checkbox" id="osCompass"> Compass and GPS strip</label>
+      <label><input type="checkbox" id="osOverlay"> Timer and reminder overlay</label>
+      <label><input type="checkbox" id="osRadio"> RADIO connection</label>
+      <div class="row" id="settingsLinks"></div>
+      <h2>COUNTDOWN DEFAULTS</h2>
+      <div class="row"><label>Timer <input id="osTimer" type="number" min="1" max="180" required></label>
+        <label>Focus <input id="osFocus" type="number" min="1" max="180" required></label>
+        <button id="osApply">APPLY MINUTES</button></div>
+      <h2>ISSUE SUPPLIES</h2>
+      <div class="sub">Add any catalog item directly to PACK without spending Caps. Equip apparel on STAT. Limit one collectible or nine per consumable.</div>
+      <label>Catalog<select id="osCatalog"></select></label>
+      <div class="row"><label>Quantity <input id="osQty" type="number" value="1" min="1" max="9" required></label><button id="osIssue">ADD TO PACK</button></div>
+      <div role="status" id="osMsg"></div>
     </section>
   </main>
   <footer><span id="saveState"></span><button id="voiceShortcut" aria-label="Open voice control">◉ VOICE</button></footer>

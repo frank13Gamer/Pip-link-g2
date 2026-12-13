@@ -1,9 +1,15 @@
+import { outfits } from './wardrobe.ts'
 // All prices and effects come from the installed catalog, never from a save.
 type Effect = 'STR' | 'INT' | 'collect'
-type Category = 'Medical Supplies' | 'Field Equipment' | 'Special Orders' | 'Exchange'
+type Category = 'Overseer' | 'Apparel' | 'Medical Supplies' | 'Field Equipment' | 'Special Orders' | 'Exchange'
 function supply(id: string, name: string, category: Category, price: number, effect: Effect, rarity = 'Common') {
   const stackable = effect !== 'collect'
-  const description = stackable ? '+2 ' + effect + ' for 30 min · game only' : 'Collection only · no device effect'
+  const description =
+    category === 'Apparel'
+      ? 'Wear on STAT · cosmetic'
+      : stackable
+        ? '+2 ' + effect + ' for 30 min · game only'
+        : 'Collection only · no device effect'
   return { id, name, category, price, effect, rarity, stackable, description }
 }
 export const shop = [
@@ -13,6 +19,7 @@ export const shop = [
   supply('mint', 'Mentats', 'Medical Supplies', 15, 'INT'),
   supply('kit', 'Repair Kit', 'Field Equipment', 35, 'collect'),
   supply('seal', 'Knight Insignia', 'Special Orders', 75, 'collect', 'Rare'),
+  ...outfits.map((i) => supply(i.id, i.name, 'Apparel', 25, 'collect', 'Rare')),
 ]
 export const pool = [
   supply('ration', 'Trail Ration', 'Exchange', 10, 'STR'),
@@ -201,4 +208,21 @@ export function publish(
   w.caps -= cost
   w.economy = draft.economy
   return cost
+}
+
+// Phone-only catalog grants do not reroll stock, create rewards or spend Caps.
+export function grant(w: Wallet, id: string, quantity: number) {
+  const i = item(id)
+  if (!i || !integer(quantity) || !quantity) return
+  const economy = JSON.parse(JSON.stringify(migrate(w))) as Economy
+  const owned = economy.owned.find((o) => o.id === id)
+  if ((owned?.quantity ?? 0) + quantity > (i.stackable ? 9 : 1)) return
+  if (owned) owned.quantity += quantity
+  else economy.owned.push({ id, quantity, source: 'Overseer' })
+  economy.serial++
+  return { caps: w.caps, economy }
+}
+export function equipped(w: Wallet, id?: string) {
+  if (!id || !outfits.some((i) => i.id === id)) return ''
+  return w.economy?.owned.some((o) => o.id === id && o.quantity > 0) ? id : ''
 }

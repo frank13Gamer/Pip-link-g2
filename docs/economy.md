@@ -15,6 +15,7 @@ A side quest earns 10 Caps, a main quest 25, a focus session 15 and a daily OBJE
 | Medical Supplies | Buffout and Mentats, 15 each | +2 Strength or Intelligence respectively for 30 minutes |
 | Medical Supplies | Stimpak and RadAway, 20 each | Collection only |
 | Field Equipment | Repair Kit, 35 | Collection only |
+| Apparel | Four outfits, 25 each | Equip from STAT. No bonuses or device effects. |
 | Special Orders | Knight Insignia, 75 | Collection only |
 | Wasteland Exchange | Six weekly offers, 10–45 | Inspect each listing before buying |
 
@@ -33,3 +34,5 @@ Local calendar dates handle 23- and 25-hour days. Crossing Friday eastbound adva
 - [economy.ts](../src/economy.ts) checks event IDs against the newest 100 ledger entries. Active completion flags, stored credits, focus end times and the purchase serial guard normal retries. Lifetime net earned and spent totals survive ledger pruning. The ledger records local date, timestamp, source, amount and resulting balance.
 - A purchase stages ownership, sold state, debit and receipt together. The editor publishes the snapshot after the storage write succeeds. Failed saves leave the prior purchase state intact. Unreadable saves block writes. Use one editor per save. Browser storage and Even saves are separate.
 - Add new catalog rows with permanent IDs and an existing typed effect. Extend the effect type, allowlist and tests before adding another bonus. Saved item IDs never execute code. Unknown owned IDs stay visible and cannot be consumed.
+
+The phone-only [OVERSEER](system.md#overseer) menu can grant any catalog entry without a purchase. Grants use the same ownership limits and save checks.

@@ -130,3 +130,10 @@ test('STAT leaves the center clear and objectives stay distinct from perks', asy
   assert.equal(parseCommand('open perks').name, 'perks')
   assert.equal(parseCommand('delete perk scout'), null)
 })
+
+test('recorder selects only supported formats, phone grants stay outside voice',async()=>{
+  const {recordingType}=await import('../src/camera.ts')
+  assert.equal(recordingType(()=>false),undefined)
+  assert.equal(recordingType(type=>type.startsWith('video/webm')),'video/webm;codecs=vp8')
+  assert.equal(parseCommand('open overseer'),null)
+})
