@@ -27,7 +27,7 @@ class OfflineSpeech(private val context: Context, private val main: Handler) {
 
     @Synchronized fun start(): String {
         if (Build.VERSION.SDK_INT < 31) return error("Offline speech requires Android 12 or later")
-        if (!enabled) return error("Enable offline voice in TorchBridge")
+        if (!enabled) return error("Enable offline voice in ROB-CO Link")
         if (session != null && result == null) return error("Microphone busy")
         clear()
         val id = UUID.randomUUID().toString()
@@ -70,7 +70,7 @@ class OfflineSpeech(private val context: Context, private val main: Handler) {
     @Synchronized private fun listen(id: String) {
         if (session != id || Build.VERSION.SDK_INT < 31) return
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            finish(id, error("Allow microphone access in TorchBridge"))
+            finish(id, error("Allow microphone access in ROB-CO Link"))
             return
         }
         try {
@@ -92,7 +92,7 @@ class OfflineSpeech(private val context: Context, private val main: Handler) {
                 }
                 override fun onError(code: Int) {
                     val message = when (code) {
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Allow microphone access in TorchBridge"
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Allow microphone access in ROB-CO Link"
                         SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "Install the English US speech pack"
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech recognized"
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Microphone busy"

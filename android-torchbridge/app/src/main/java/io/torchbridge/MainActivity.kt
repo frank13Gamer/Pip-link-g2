@@ -6,12 +6,40 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.graphics.Typeface
+import android.graphics.Color
 
 /** One screen: start or stop the bridge, and test the flashlight by hand. */
 class MainActivity : Activity() {
+    private var accessState: TextView? = null
+    private lateinit var bridgeState: TextView
+    private lateinit var player: TextView
+    private val refresh = object : Runnable {
+        override fun run() {
+            bridgeState.text = "RADIO  /  " + MediaBridgeServer.status.uppercase()
+            val track = MediaSessionListener.currentSnapshot()
+            player.text = when {
+                !MediaBridgeServer.enabled -> "Start the bridge to connect Pip-Link."
+                !MediaSessionListener.isEnabled(this@MainActivity) -> "Enable media access for RADIO."
+                track.sourceApp == null -> "Waiting for an active player"
+                else -> listOf(track.title, track.artist,
+                    (if (track.isPlaying) "▶ " else "Ⅱ ") + clock(track.position) +
+                    if (track.duration > 0) " / " + clock(track.duration) else ""
+                ).joinToString("\n")
+            }
+            bridgeState.postDelayed(this, 1000)
+        }
+    }
+    private fun clock(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+
+    override fun onPause() {
+        bridgeState.removeCallbacks(refresh)
+        super.onPause()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -19,23 +47,41 @@ class MainActivity : Activity() {
         ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
 
         val pad = (16 * resources.displayMetrics.density).toInt()
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad * 2, pad, pad) }
-        root.addView(TextView(this).apply {
-            textSize = 16f
-            text = "TorchBridge lets the Pip-Boy plugin switch this phone's flashlight on and off.\n\n" +
-                "It listens only on 127.0.0.1:${TorchService.PORT}, so only apps on this phone can reach it. " +
-                "Start it, then enter this private code in Pip-Link under Utilities. Stop the bridge when finished.\n\nPairing code: ${pairingCode()}"
-        })
+        val green = Color.rgb(153, 255, 158)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad * 2, pad, pad)
+        }
         fun button(label: String, onClick: () -> Unit) =
-            root.addView(Button(this).apply { text = label; setOnClickListener { onClick() } })
-
-        button("Start bridge") {
+            root.addView(Button(this).apply {
+                text = label
+                typeface = Typeface.MONOSPACE
+                setTextColor(green)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(19, 61, 36))
+                setOnClickListener { onClick() }
+            })
+        fun line(label: String, size: Float = 15f) = TextView(this).apply {
+            text = label
+            textSize = size
+            typeface = Typeface.MONOSPACE
+            setTextColor(green)
+            setPadding(0, pad / 2, 0, pad / 2)
+            root.addView(this)
+        }
+        line("ROB-CO LINK  //  3.1", 23f)
+        line("INV > UTILS  /  ${pairingCode()}", 18f)
+        line("Keep this code private. Notification access lets RADIO read active media sessions. Only player details are shared with the paired client.")
+        accessState = line("")
+        bridgeState = line("")
+        player = line("", 16f)
+        button("Enable media access") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        button("Start ROB-CO Link") {
             val i = Intent(this, TorchService::class.java)
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         }
-        root.addView(TextView(this).apply {
-            text = "Offline voice uses this phone’s mic only when you press VOICE in Pip-Link. Requires Android 12+ and an installed US English speech pack. Stop the bridge to disable."
-        })
+        line("PHONE UTILITIES  //  LOCAL")
         button("Enable offline voice") {
             if (Build.VERSION.SDK_INT < 31) {
                 android.widget.Toast.makeText(this, "Android 12 or later required", android.widget.Toast.LENGTH_LONG).show()
@@ -52,7 +98,15 @@ class MainActivity : Activity() {
             val i = Intent(this, TorchService::class.java).setAction(TorchService.ACTION_RING)
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
         }
-        setContentView(android.widget.ScrollView(this).apply { addView(root) })
+        setContentView(android.widget.ScrollView(this).apply { setBackgroundColor(Color.rgb(5, 20, 13)); addView(root) })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val enabled = MediaSessionListener.isEnabled(this)
+        accessState?.text = if (enabled) "Media access: enabled" else "Media access: off — enable it to find active players"
+        refresh.run()
+        MediaSessionListener.currentInstance()?.refreshIfConnected()
     }
 
     private fun enableSpeech() {

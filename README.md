@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.10.4 G2 test build](pipboy-task-io.ehpk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.11.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.1 Android APK](android-torchbridge/ROB-CO-Link-3.1-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -53,14 +53,20 @@ Swipe on the STAT home screen for condition, character perks, milestones, statis
 
 Quest progress, settings, tracked markers, timers and focus countdowns use the Even app’s local save. Running countdowns catch up when the app reopens. The stopwatch and its laps are session-only. If SYSTEM shows a save failure, retry before closing. A load failure blocks writes to protect the previous save.
 
+## RADIO on Android
+
+[Install ROB-CO Link](android-torchbridge/README.md) on the phone running Even. Tap **Enable media access**, grant Notification access, then tap **Start ROB-CO Link**. Pair the private code in **INV → UTILS** and turn on RADIO. Play a song or podcast to see the title, artist and elapsed time. Try play/pause, previous, next, ten-second seeks and volume. Controls depend on the active player.
+
+This companion replaces Glance Companion and includes the former TorchBridge utilities. The phone finder, flashlight and offline speech work independently of media access.
+
 ## Voice commands
 
 Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the report” and tap **RUN**. Check **DATA → QUESTS** for **Finish the report**. This tests the command parser without microphone access or an API key.
 
 ### Offline push-to-talk
 
-1. Install the [TorchBridge 2.1 test APK](android-torchbridge/TorchBridge-v2.1-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
-2. [Pair the helper](android-torchbridge/README.md) in **INV → UTILS**. In TorchBridge tap **Enable offline voice** and allow microphone access. Leave **Use cloud transcription** unchecked. Tap **SAVE** after changing modes.
+1. Install the [ROB-CO Link 3.1 test APK](android-torchbridge/ROB-CO-Link-3.1-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
+2. [Pair the helper](android-torchbridge/README.md) in **INV → UTILS**. In ROB-CO Link tap **Enable offline voice** and allow microphone access. Leave **Use cloud transcription** unchecked. Tap **SAVE** after changing modes.
 3. In Even tap **LISTEN NOW** or open the G2 menu and choose **VOICE**. Wait for **LISTENING** and speak one command into the **phone**. The glasses can start the request. The helper listens once and returns the transcript locally. There is no wake word or automatic cloud fallback.
 
 | Try saying | Expected result |

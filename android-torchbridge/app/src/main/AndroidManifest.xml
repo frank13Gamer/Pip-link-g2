@@ -17,10 +17,10 @@
 
     <application
         android:allowBackup="false"
-        android:label="TorchBridge"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.Material.NoActionBar">
 
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -28,12 +28,22 @@
         </activity>
 
         <service
+            android:name=".MediaSessionListener"
+            android:label="ROB-CO Link media access"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".TorchService"
             android:exported="false"
             android:foregroundServiceType="specialUse|microphone">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Local flashlight bridge for a smart-glasses plugin" />
+                android:value="Local media and utility bridge for a smart-glasses plugin" />
         </service>
     </application>
 </manifest>

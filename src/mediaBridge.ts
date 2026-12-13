@@ -54,3 +54,9 @@ export function mediaWireCommand(command: string): MediaWireCommand | null {
   }
   return null
 }
+
+/** Android positions are milliseconds. A zero duration means a live or unknown-length stream. */
+export function playbackPosition(position: number, duration: number, speed: number, elapsed: number) {
+  const now = Math.max(0, position + speed * Math.max(0, elapsed))
+  return duration > 0 ? Math.min(duration, now) : now
+}

@@ -27,7 +27,7 @@ import { drawCondition } from './scoutReference'
 import { BOOT_FRAMES } from './bootFrames'
 import { getTextWidth } from '@evenrealities/pretext'
 import { parseCommand, matches, toBytes, rms16, wav16, transcribe, VOICE_PRESETS, type VoiceCmd, type TabName } from './voice'
-import { mediaBridgeKeyAccepted, mediaHandshakeProtocols, mediaSnapshotUsable, mediaWireCommand } from './mediaBridge'
+import { mediaBridgeKeyAccepted, mediaHandshakeProtocols, mediaHandshakeAccepted, mediaSnapshotAccepted, playbackPosition, mediaSnapshotUsable, mediaWireCommand } from './mediaBridge'
 
 /* ───────────────────────── types & constants ───────────────────────── */
 
@@ -319,7 +319,7 @@ function deleteAid(id: number) { S.aid = S.aid.filter(x => x.id !== id); changed
 
 // The Even SDK has no flashlight API, and a plugin cannot bring its own WebView (it runs inside Even's). Two routes:
 //  1. the WebView camera torch: open the rear camera and switch its torch constraint on (needs a WebView that supports it);
-//  2. the optional TorchBridge helper app (android-torchbridge/), which turns the LED on natively through Android's
+//  2. the optional ROB-CO Link helper app (android-torchbridge/), which turns the LED on natively through Android's
 //     CameraManager and answers on http://127.0.0.1:8081. It needs no camera permission and no WebView support.
 const TORCH_HELPER = 'http://127.0.0.1:8081'
 type Torch = { kind: 'webview'; track: MediaStreamTrack; video: HTMLVideoElement } | { kind: 'helper' }
@@ -327,7 +327,7 @@ let torch: Torch | null = null
 let torchMsg = ''
 let torchBusy = false
 
-type HelperReply = { session?: string; error?: string; ready?: boolean; text?: string; uncertain?: boolean; version?: number; torch?: boolean; on?: boolean; ring?: boolean }
+type HelperReply = { app?: string; session?: string; error?: string; ready?: boolean; text?: string; uncertain?: boolean; version?: number; torch?: boolean; on?: boolean; ring?: boolean }
 let torchTimeout: number | undefined
 async function helper(path: string, key = S.helperKey): Promise<HelperReply | null> {
   if (!key) return null
@@ -410,7 +410,7 @@ async function setTorch(on: boolean) {
       return
     }
     if (!S.helperKey) { torchMsg = `${w.reason}. PAIR ROB-CO LINK.`; return }
-    const h = await helper('/torch?on=1') // fall back to the TorchBridge helper app if it is running
+    const h = await helper('/torch?on=1') // fall back to the ROB-CO Link helper app if it is running
     if (h?.on) { torch = { kind: 'helper' }; torchMsg = ''; return }
     torchMsg = h === null ? `${w.reason}. HELPER APP NOT RUNNING.` : `${w.reason}. HELPER COULD NOT SWITCH ON THE LED.`
   } finally {
@@ -861,7 +861,7 @@ const BRIDGE_URL = 'ws://127.0.0.1:8082/'
 
 type Media = {
   title: string; artist: string; isPlaying: boolean
-  position: number; duration: number // milliseconds
+  position: number; duration: number; speed: number
   volume: number | null; sourceApp: string | null
   version: string | null
   at: number // when this snapshot arrived, so position can advance locally between pushes
@@ -899,11 +899,12 @@ function enableRadio(enabled: boolean) {
 
 function connectBridge() {
   if (!inEven || !S.radio) return
-  if (!S.helperKey) { wsState = 'closed'; return }
+  if (!mediaBridgeKeyAccepted(S.helperKey)) { wsState = 'closed'; return }
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
   wsRetryAt = Date.now() + 5000
   let sock: WebSocket
-  try { sock = new WebSocket(BRIDGE_URL, mediaHandshakeProtocols(S.helperKey)) } catch (e) { wsState = 'closed'; bridgeProblem = `WebSocket setup failed: ${(e as Error).message}`; return }
+  const protocols = mediaHandshakeProtocols(S.helperKey)
+  try { sock = new WebSocket(BRIDGE_URL, protocols) } catch (e) { wsState = 'closed'; bridgeProblem = `WebSocket setup failed: ${(e as Error).message}`; return }
   ws = sock; wsState = 'connecting'; bridgeProblem = 'Waiting for ROB-CO Link handshake'
   const deadline = window.setTimeout(() => {
     if (ws === sock && wsState === 'connecting') {
@@ -915,18 +916,29 @@ function connectBridge() {
   sock.onopen = () => {
     if (ws !== sock) return
     clearTimeout(deadline)
+    if (!mediaHandshakeAccepted(sock.protocol, protocols)) {
+      bridgeProblem = 'Unexpected ROB-CO Link protocol'
+      sock.close()
+      return
+    }
     wsState = 'open'; bridgeProblem = ''; sentVisible = null; syncBridgeVisibility(); render(); renderPhone()
   }
   sock.onmessage = ev => {
-    if (ws !== sock || typeof ev.data !== 'string') return
+    if (ws !== sock || wsState !== 'open' || typeof ev.data !== 'string') return
     try {
       const m = JSON.parse(ev.data) as unknown
+      if (mediaSnapshotAccepted(m) && typeof m.error === 'string') {
+        say('radioMsg', 'No active player or unsupported control.')
+        voiceSay('CHECK PLAYER OR CONTROL')
+        return
+      }
       if (!mediaSnapshotUsable(m)) { bridgeProblem = 'ROB-CO Link sent invalid media data'; sock.close(); renderPhone(); return }
       media = {
         title: m.title,
         artist: m.artist,
         isPlaying: m.isPlaying,
         position: m.position,
+        speed: typeof m.speed === 'number' && Number.isFinite(m.speed) ? m.speed : 1,
         duration: m.duration,
         volume: typeof m.volume === 'number' && Number.isFinite(m.volume) ? m.volume : null,
         sourceApp: typeof m.sourceApp === 'string' ? m.sourceApp : null,
@@ -946,9 +958,9 @@ function connectBridge() {
   sock.onerror = () => { bridgeProblem = 'WebSocket failed; check ROB-CO Link is running on this phone'; renderPhone() }
 }
 
-/** Tells the companion whether the HUD is on screen: it only streams updates while visible. */
+/** Request a fresh player snapshot on visibility changes. */
 function syncBridgeVisibility() {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return
+  if (!ws || wsState !== 'open' || ws.readyState !== WebSocket.OPEN) return
   const want = !hidden
   if (sentVisible === want) return
   const mapped = mediaWireCommand(want ? 'ui_visible' : 'ui_hidden')
@@ -956,7 +968,7 @@ function syncBridgeVisibility() {
 }
 
 function sendBridgeMessage(message: string): boolean {
-  if (!ws || ws.readyState !== WebSocket.OPEN) { lastCmd = 'NOT CONNECTED'; render(); return false }
+  if (!ws || wsState !== 'open' || ws.readyState !== WebSocket.OPEN) { lastCmd = 'NOT CONNECTED'; render(); return false }
   const mapped = mediaWireCommand(message)
   if (!mapped) { lastCmd = 'UNSUPPORTED COMMAND'; render(); return false }
   ws.send(JSON.stringify(mapped)); lastCmd = message
@@ -973,9 +985,7 @@ function sendCmd(cmd: string): boolean { return sendBridgeMessage(cmd) }
 
 function mediaPosition(): number {
   if (!media) return 0
-  let p = media.position
-  if (media.isPlaying) p += Date.now() - media.at
-  return media.duration > 0 ? Math.max(0, Math.min(p, media.duration)) : Math.max(0, p)
+  return playbackPosition(media.position, media.duration, media.isPlaying ? media.speed : 0, Date.now() - media.at)
 }
 const clockMs = (ms: number) => {
   const t = Math.floor(ms / 1000), h = Math.floor(t / 3600)
@@ -1512,11 +1522,12 @@ function mapText(): string {
 
 function radioText(): string {
   if (!S.radio) return 'RADIO OFF\nENABLE IN SYSTEM OR ON PHONE.\nREQUIRES ROB-CO LINK.'
+  if (!S.helperKey) return 'PAIR ROB-CO LINK ON PHONE\nINV > UTILS'
   if (wsState !== 'open') {
     return [wsState === 'connecting' ? 'CONNECTING…' : 'OFFLINE', ' ',
       'ROB-CO LINK NOT FOUND.', 'OPEN IT ON THE PHONE, ALLOW', 'NOTIFICATION ACCESS, START THE BRIDGE.', ' '].join('\n')
   }
-  const idle = !media || !media.title || media.title === 'No Track'
+  const idle = !media || (!media.sourceApp && (!media.title || media.title === 'No Track'))
   const state = idle ? 'IDLE' : media!.isPlaying ? '▶ ON AIR' : 'PAUSED'
   const head = `${state}${media?.sourceApp ? `   ${fitPx(media.sourceApp.toUpperCase(), 280)}` : ''}`
   // every control is visible as a symbol; the selected one is bracketed. Play/pause shows the action a press will perform.
@@ -2284,7 +2295,11 @@ function renderPhone() {
       btn('X', () => deleteWaypoint(w.id)))
   }))
 
-  const idle = !media || !media.title || media.title === 'No Track'
+  renderRadioPhone()
+}
+
+function renderRadioPhone() {
+  const idle = !media || (!media.sourceApp && (!media.title || media.title === 'No Track'))
   for (const id of ['rPlay','rNext','rPrev','rBack','rFwd','rVd','rVu']) {
     $<HTMLButtonElement>(id).disabled = wsState !== 'open'
   }
@@ -2307,7 +2322,7 @@ $('pair').onclick = async () => {
     say('utilMsg', 'Turn off the phone light before pairing.')
     return
   }
-  helperVerified = reply?.version === 2
+  helperVerified = reply?.version === 2 && (reply.app === 'robco-link' || reply.app === 'torchbridge')
   if (!helperVerified) {
     bridgeProblem = 'No valid HTTP status response; same phone and service required'
     say('utilMsg', 'Pairing failed: no valid response from ROB-CO Link. Confirm the helper is running on this phone and retry.')
@@ -2317,10 +2332,16 @@ $('pair').onclick = async () => {
   bridgeProblem = ''
   input.value = ''
   S.helperKey = key
+  if (S.radio) enableRadio(true)
   say('utilMsg', reply?.torch ? 'Code verified; LED available.' : 'Code verified; no LED detected.')
   changed()
 }
-$('unpair').onclick = () => { S.helperKey = ''; say('utilMsg', 'Code removed.'); changed() }
+$('unpair').onclick = () => {
+  S.helperKey = ''
+  helperVerified = null
+  enableRadio(false)
+  say('utilMsg', 'Code removed. RADIO disconnected.')
+}
 window.addEventListener('pagehide', () => { if (torch) void setTorch(false) })
 $('torchBtn').onclick = () => { void setTorch(!torch) }
 $('utilPerm').onclick = async () => {
@@ -2738,6 +2759,7 @@ window.setInterval(() => {
   if (gpsError && locOn && !wantsGPS() && battTick % 10 === 0) void syncLocation()
   if (S.radio && S.helperKey && wsState === 'closed' && Date.now() >= wsRetryAt) connectBridge()
   syncBridgeVisibility()
+  if (media?.isPlaying) renderRadioPhone()
   if (tab === T.INV && invSec === 1 && !hidden && wxState !== 'loading'
       && (!weather || Date.now() - weather.at > WX_STALE_MS) && Date.now() - wxTried > 60000) void fetchWeather()
   if (++battTick % 60 === 0) { if (purgeDoneQuests()) changed(); else renderPhone() }
