@@ -217,3 +217,15 @@ export const VOICE_PRESETS: Record<string, { base: string; model: string }> = {
   openai: { base: 'https://api.openai.com/v1', model: 'whisper-1' },
   groq: { base: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3-turbo' },
 }
+
+// Android's score describes the transcript, not whether it matched the grammar.
+// Let reversible intents through. A generic select can trigger a purchase or camera.
+export function speechGuard(cmd: VoiceCmd, uncertain: boolean) {
+  if (!uncertain) return ''
+  if (cmd.kind === 'edit' && cmd.remove) return 'DELETE UNCERTAIN · USE MANUAL DELETE'
+  if (cmd.kind === 'clock' && cmd.op === 'reset') return 'RESET UNCERTAIN · USE CLOCK'
+  if (cmd.kind === 'camera' && cmd.action !== 'stop') return 'CAMERA UNCERTAIN · USE UTILITIES'
+  if (cmd.kind === 'finder') return 'ALARM UNCERTAIN · USE UTILITIES'
+  if (cmd.kind === 'nav' && cmd.act === 'select') return 'SELECTION UNCERTAIN · PRESS TO SELECT'
+  return ''
+}

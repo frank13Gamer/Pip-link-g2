@@ -24,15 +24,15 @@ The [Android helper](../android-torchbridge/README.md) binds to `http://127.0.0.
 | POST /torch?on=1 or POST /torch?on=0 | Same status after requesting an explicit LED state. |
 | POST /ring | `{"ring":true}` when alarm playback was requested. The optional loud mode temporarily requests maximum alarm volume and DND suspension where permitted. |
 | POST /heading | Optional `heading` in magnetic degrees from the phone rotation vector. Sampling stops after four seconds without requests. |
-| POST /navigate | A paired request with URL-encoded JSON in `X-Pip-Route` supplies destination and mode. A user-tapped Android notification opens a fixed Google Maps directions URL. |
-| POST /preview | Adds precise lat/lng to the same header. With a session key, the companion requests Google Routes over HTTPS. Returns a preview polyline, distance, duration and warnings or a status message. No automatic route polling. |
+| POST /navigate | A paired request with URL-encoded JSON in `X-Pip-Route` supplies destination and mode. A user-tapped Android notification targets Google Maps when installed and otherwise opens the directions URL via Android. |
+| POST /preview | Adds precise lat/lng to the same header. With a session key, the companion requests Google Routes over HTTPS. Returns route and step polylines, instructions, distances, durations and warnings or a status message. No automatic route polling. |
 | POST /map | Same as /heading plus optional `directions` from ongoing Google Maps navigation with explicit sharing enabled. |
 | POST /capture | Paired binary upload from the visible Even viewfinder. Accepts JPEG, MP4 or WebM with a known length up to 32 MiB. The helper checks file signatures, chooses a local name and acknowledges after writing. |
 | POST /camera/open, /camera/photo, /camera/video, /camera/stop | Returns a status `message`. The visible Android camera owns capture. Media stays on the phone. |
 | POST /speech | Start one on-device recognition request. Returns a session UUID in `session` or an error. |
 | GET /speech/{uuid} | Poll for `ready` until the final `text` and `uncertain` flag or an `error` arrives. |
 
-Both speech routes require pairing. Enable offline voice in the foreground first. Android 12+ must provide an on-device recognizer. Recognition times out after 12 seconds. The helper discards the result after delivery or five seconds. No audio crosses this interface. The phone editor shows the transcript and saves the effects of accepted commands, such as new quest names. Older v2 helpers support the utilities but lack speech.
+The uncertain flag describes transcript confidence. Routine grammar matches can proceed, while risky actions and ambiguous edits remain guarded. Both speech routes require pairing. Enable offline voice in the foreground first. Android 12+ must provide an on-device recognizer. Recognition times out after 12 seconds. The helper discards the result after delivery or five seconds. No audio crosses this interface. The phone editor shows the transcript and saves the effects of accepted commands, such as new quest names. Older v2 helpers support the utilities but lack speech.
 
 A non-success response, invalid code, or timeout indicates an unavailable operation. The helper uses local HTTP and allows cross-origin requests. The code deters accidental access but cannot authenticate the server or protect against a malicious local app occupying the port. Speech keys and microphone recordings stay out of this local interface. User-requested route previews send coordinates and destination to the helper for Google routing. Viewfinder photos and silent clips go to the local helper for storage. The WebView camera path is attempted first for flashlight control.
 

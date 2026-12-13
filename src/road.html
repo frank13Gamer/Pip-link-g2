@@ -1,0 +1,119 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body,
+  #road {
+    margin: 0;
+    height: 100vh;
+    background: #061609;
+  }
+</style>
+<div id="road"></div>
+<script>
+  // Sandboxed without same-origin access. No storage, pairing code or speech keys.
+  addEventListener(
+    'message',
+    (event) => {
+      if (event.source !== parent || !event.ports[0]) return
+      const port = event.ports[0]
+      let map,
+        position,
+        finish,
+        line,
+        follow = true,
+        last,
+        revision = 0
+      const send = (data) => port.postMessage(data)
+      const fail = () => send({ error: 'Map unavailable · check referrer, key, network and API access.' })
+      window.gm_authFailure = fail
+      const script = document.createElement('script')
+      script.onerror = fail
+      window.startRoad = () => {
+        const g = google.maps
+        map = new g.Map(document.getElementById('road'), {
+          center: event.data.center,
+          zoom: 17,
+          renderingType: g.RenderingType.VECTOR,
+          streetViewControl: false,
+          mapTypeControl: false,
+          fullscreenControl: false,
+          gestureHandling: 'greedy',
+        })
+        map.addListener('dragstart', () => {
+          follow = false
+        })
+        map.addListener('idle', () => send({ quality: map.getRenderingType(), tilt: map.getTilt() || 0 }))
+        position = new g.Marker({
+          map,
+          position: event.data.center,
+          title: 'You',
+          icon: {
+            path: g.SymbolPath.CIRCLE,
+            scale: 7,
+            fillColor: '#13783f',
+            fillOpacity: 1,
+            strokeColor: '#fff',
+            strokeWeight: 3,
+          },
+        })
+        line = new g.Polyline({ map, strokeColor: '#006c46', strokeWeight: 6 })
+        finish = new g.Marker({ map, title: 'Destination' })
+        send({ ready: true })
+      }
+      script.src =
+        'https://maps.googleapis.com/maps/api/js?v=weekly&libraries=marker&loading=async&callback=startRoad&key=' +
+        encodeURIComponent(event.data.key)
+      document.head.append(script)
+      function move(data) {
+        if (last && last.tilt !== data.tilt) follow = true
+        last = data
+        position.setVisible(!!data.center)
+        if (!data.center) return
+        position.setPosition(data.center)
+        if (follow) map.moveCamera({ center: data.center, heading: data.heading, tilt: data.tilt })
+      }
+      port.onmessage = async ({ data }) => {
+        if (!map) return
+        if (data.clear) {
+          revision++
+          line.setPath([])
+          finish.setVisible(false)
+          return
+        }
+        if (data.recenter) {
+          follow = true
+          if (last) move(last)
+          return
+        }
+        if (data.camera) {
+          move(data.camera)
+          return
+        }
+        if (!data.request) return
+        const current = ++revision
+        try {
+          const { Route } = await google.maps.importLibrary('routes')
+          const { routes } = await Route.computeRoutes({ ...data.request, fields: ['path', 'legs', 'warnings'] })
+          if (current !== revision) return
+          const route = routes[0]
+          const steps = route.legs[0].steps.map((s) => ({
+            path: s.path.map((p) => ({ lat: p.lat, lng: p.lng })),
+            instruction: s.instructions || 'Continue',
+            seconds: s.staticDurationMillis / 1000,
+          }))
+          const path = steps.flatMap((s) => s.path)
+          if (!path.length) throw Error()
+          line.setPath(path)
+          finish.setPosition(path[path.length - 1])
+          finish.setVisible(true)
+          follow = true
+          send({ plan: { steps, warnings: route.warnings || [] }, ticket: data.ticket })
+        } catch {
+          if (current === revision)
+            send({ ticket: data.ticket, error: 'No route · check destination, Routes API, network or quota.' })
+        }
+      }
+    },
+    { once: true },
+  )
+</script>

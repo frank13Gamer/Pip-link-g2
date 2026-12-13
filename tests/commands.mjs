@@ -137,3 +137,15 @@ test('recorder selects only supported formats, phone grants stay outside voice',
   assert.equal(recordingType(type=>type.startsWith('video/webm')),'video/webm;codecs=vp8')
   assert.equal(parseCommand('open overseer'),null)
 })
+
+test('confidence cannot veto a parsed routine intent, but guards sensitive commands',async()=>{
+  const {speechGuard}=await import('../src/voice.ts')
+  for(const words of ['open inventory','add quest pack lunch','start a timer for five minutes','how many quests do I have','complete quest pack lunch','open objectives','stop video','compass on']){
+    assert.equal(speechGuard(parseCommand(words),true),'',words)
+  }
+  for(const words of ['delete quest pack lunch','take photo','select','reset timer','find phone']){
+    const cmd=parseCommand(words)
+    assert.ok(speechGuard(cmd,true),words)
+    assert.equal(speechGuard(cmd,false),'')
+  }
+})
