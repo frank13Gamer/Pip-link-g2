@@ -27,6 +27,8 @@ object RouteDesk {
                 .appendQueryParameter("travelmode",if(walking) "walking" else "driving")
                 .appendQueryParameter("dir_action","navigate").build()
             val intent = Intent(Intent.ACTION_VIEW,url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val maps = Intent(intent).setPackage("com.google.android.apps.maps")
+            if (maps.resolveActivity(ctx.packageManager) != null) intent.setPackage("com.google.android.apps.maps")
             val tap = PendingIntent.getActivity(ctx,32,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx,TorchService.CHANNEL) else Notification.Builder(ctx)
             nm.notify(32,builder.setSmallIcon(android.R.drawable.ic_dialog_map)
@@ -38,7 +40,12 @@ object RouteDesk {
         if (token.isBlank()) return status("Enter a Google Routes key in ROB-CO Link")
         val location = JSONObject().put("latitude",input.getDouble("lat")).put("longitude",input.getDouble("lng"))
         val origin = JSONObject().put("location",JSONObject().put("latLng",location))
-        val payload = JSONObject().put("origin",origin).put("destination",JSONObject().put("address",place))
+        val coords = place.split(',').map { it.trim().toDoubleOrNull() }
+        val destination = if (coords.size == 2 && coords.all { it != null }) {
+            val point = JSONObject().put("latitude",coords[0]).put("longitude",coords[1])
+            JSONObject().put("location",JSONObject().put("latLng",point))
+        } else JSONObject().put("address",place)
+        val payload = JSONObject().put("origin",origin).put("destination",destination)
             .put("travelMode",if(walking) "WALK" else "DRIVE")
         val http = URL("https://routes.googleapis.com/directions/v2:computeRoutes").openConnection() as HttpsURLConnection
         try {
@@ -49,12 +56,13 @@ object RouteDesk {
             http.doOutput = true
             http.setRequestProperty("Content-Type","application/json")
             http.setRequestProperty("X-Goog-Api-Key",token)
-            http.setRequestProperty("X-Goog-FieldMask","routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.warnings")
+            http.setRequestProperty("X-Goog-FieldMask","routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.warnings,routes.legs.steps.polyline.encodedPolyline,routes.legs.steps.navigationInstruction,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration")
             http.outputStream.use { it.write(payload.toString().toByteArray()) }
             if (http.responseCode != 200) return status("Google Routes HTTP "+http.responseCode+" • check API, billing and destination")
             val route = JSONObject(http.inputStream.bufferedReader().use { it.readText() })
                 .optJSONArray("routes")?.optJSONObject(0) ?: return status("No route found")
             JSONObject().put("line",route.getJSONObject("polyline").getString("encodedPolyline"))
+                .put("steps",route.optJSONArray("legs")?.optJSONObject(0)?.optJSONArray("steps"))
                 .put("meters",route.getInt("distanceMeters")).put("duration",route.getString("duration"))
                 .put("warnings",route.optJSONArray("warnings")).toString()
         } finally { http.disconnect() }

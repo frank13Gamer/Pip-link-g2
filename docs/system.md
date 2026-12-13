@@ -1,4 +1,4 @@
-# SYSTEM field guide · 0.14.0
+# SYSTEM field guide · 0.15.0
 
 The G2 shows the installed app version above five rows. Swipe to select a row and press once to use it.
 
@@ -12,7 +12,7 @@ The G2 shows the installed app version above five rows. Swipe to select a row an
 
 ## Why GPS FIX can appear without rotation
 
-FIX means a position arrived in the past 30 seconds. STALE means no newer position arrived. WAIT indicates a location request in progress, SEARCH means updates started without a position, OFF means stopped and UNAVAILABLE indicates a failed location operation. Check phone location access and move outdoors. The app requests updates at high accuracy every second with no minimum distance, which can increase battery use. Standing still can leave the last position stale.
+FIX means a position arrived in the past 30 seconds. STALE means no newer position arrived. WAIT indicates a location request in progress, SEARCH means updates started without a position, OFF means stopped and UNAVAILABLE indicates a failed location operation. Check phone location access and move outdoors. The app requests updates every four seconds for compass alone and every second at high accuracy in MAP, which can increase battery use. [MAP guidance](navigation.md) uses a stricter 15-second freshness limit. Standing still can leave the last position stale.
 
 **MAG** uses the paired Android phone’s magnetic heading when available. Aim the top edge of a flat phone, or point the rear camera forward in an upright portrait mount. Nearby metal and magnetic declination can affect the reading. In SYSTEM → DISPLAY, CHECK G2 MOTION requests ten seconds of real motion samples. The [SDK](https://hub.evenrealities.com/docs/build/device-apis) documents three motion axes without a north-referenced head bearing.
 

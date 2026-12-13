@@ -120,7 +120,7 @@
       <div class="row"><button id="torchBtn">TURN FLASHLIGHT ON</button></div>
       <h2>REMOTE CAMERA</h2>
       <select id="cameraMode" aria-label="Camera mode"><option value="inline">EVEN VIEWFINDER</option><option value="native">NATIVE · ROB-CO LINK</option></select>
-      <div class="sub">Keep the preview visible. Video is silent. Pair ROB-CO Link 3.4 to save to Android. Native mode needs its own open viewfinder.</div>
+      <div class="sub">Keep the preview visible. Video is silent. Pair ROB-CO Link 3.5 to save to Android. Native mode needs its own open viewfinder.</div>
       <div id="cameraMsg" role="status"></div><a id="lastCapture" hidden>DOWNLOAD UNSAVED CAPTURE</a>
       <dialog id="viewfinder">
         <h2>ROB-CO · LIVE VIEW</h2><video muted playsinline autoplay></video>
@@ -217,17 +217,29 @@
     <section data-tab="MAP" data-label="MARKERS" hidden>
       <h2>ROUTE TERMINAL</h2>
       <output id="speed">-- MPH</output>
+      <div id="signal" class="sub"></div>
+      <div id="credit" translate="no" hidden>Google Maps</div>
       <div id="turn" class="sub">Start Google Maps navigation for directions.</div>
       <div class="row"><input id="destination" maxlength="180" placeholder="Destination or address"><select id="travelMode" aria-label="Travel mode"><option value="driving">DRIVE</option><option value="walking">WALK</option></select></div>
       <div class="row"><button id="speakPlace">SPEAK DESTINATION</button><button id="favorite">★ SAVE</button>
         <a id="directions" target="_blank" rel="noopener noreferrer" hidden>OPEN GOOGLE MAPS ↗</a></div>
-      <div class="sub">Google Maps receives your destination when opened. For G2 turn text, allow navigation sharing in ROB-CO Link. Set up before moving.</div>
-      <div class="row"><button id="routePreview">PREVIEW ROUTE</button><button id="clearRoute">CLEAR PREVIEW</button></div>
-      <div class="sub">Preview sends precise GPS and destination to Google via ROB-CO Link. Routes API charges may apply. Walking routes may lack sidewalks or paths. Follow posted signs.</div>
+      <div id="handoff" role="status"></div>
+      <a id="browserRoute" target="_blank" rel="noopener noreferrer" hidden>TRY BROWSER LINK ↗</a>
+      <div class="row"><button id="routePreview">PREVIEW</button><button id="startRoute">START / RECALCULATE</button><button id="clearRoute">STOP</button></div>
       <div role="status" id="routeStatus"></div>
+      <div class="sub">Set up before travel. Opening Maps shares the destination. New route requests share precise GPS with Google and may incur charges. Walking routes may omit safe paths. Follow posted signs.</div>
+      <details><summary>PHONE ROAD MAP · OPTIONAL</summary>
+        <p>Use a restricted Maps JavaScript + Routes key for this session. Loading the map shares location with Google and can incur charges. STOP releases the map. Without it, use a paired ROB-CO Link 3.5 Routes key for a schematic.</p>
+        <input type="password" autocomplete="off" id="mapKey" placeholder="Restricted Maps browser key">
+        <div class="row"><button id="connectRoad">LOAD MAP</button><button id="disconnectRoad">REMOVE KEY</button></div>
+      </details>
+      <div id="roadStatus" role="status"></div>
       <details><summary>FAVORITES &amp; RECENT</summary><ul id="favorites"></ul><h2>RECENT</h2><ul id="recentPlaces"></ul><button id="clearRecent">CLEAR RECENT</button></details>
-      <div class="row"><button id="mapHud">SHOW MAP ON G2</button><select id="projection" aria-label="Marker projection"><option value="3d">PERSPECTIVE</option><option value="2d">TOP DOWN</option></select></div>
-      <canvas id="terrain" width="600" height="300" hidden aria-label="Saved markers relative to current location"></canvas>
+      <div class="row"><button id="mapHud">SHOW MAP ON G2</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · TILTED</option></select></div>
+      <iframe id="road" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="Google Maps road map" hidden></iframe>
+      <div id="schematicLabel" class="sub" hidden>SCHEMATIC · NO ROAD BASEMAP</div>
+      <canvas id="terrain" width="600" height="300" hidden aria-label="Route schematic or saved markers"></canvas>
+      <div class="sub" id="mapTiming"></div>
       <h2>MAP MARKERS</h2>
       <div class="row"><input type="text" id="wpName" placeholder="Name (optional)" maxlength="30" /></div>
       <div class="row">

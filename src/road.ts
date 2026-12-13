@@ -1,0 +1,100 @@
+import html from './road.html?raw'
+import type { Point, Plan } from './guidance'
+import type { Mode } from './navigation'
+
+export class RoadMap {
+  private port?: MessagePort
+  private timer = 0
+  private ticket = 0
+  private reject?: (err: Error) => void
+  ready = false
+  constructor(
+    private frame: HTMLIFrameElement,
+    private status: (msg: string) => void,
+  ) {}
+  connect(key: string, center: Point) {
+    this.close()
+    const { port1, port2 } = new MessageChannel()
+    this.port = port1
+    this.frame.hidden = false
+    this.frame.onload = () => {
+      this.frame.onload = null
+      this.frame.contentWindow?.postMessage({ key, center }, '*', [port2])
+    }
+    this.frame.srcdoc = html
+    this.status('Loading Google Maps…')
+    this.timer = window.setTimeout(() => {
+      this.close()
+      this.status('Maps timed out · check network and key restrictions.')
+    }, 18000)
+    port1.onmessage = ({ data }) => {
+      if (data.error && !data.ticket) {
+        this.close()
+        this.status(data.error)
+      }
+      if (data.ready) {
+        this.ready = true
+        clearTimeout(this.timer)
+        this.status('Google Maps loaded')
+      }
+      if (data.quality)
+        this.status(
+          data.quality === 'VECTOR'
+            ? 'Google Maps · tilt ' + Math.round(data.tilt) + '°'
+            : 'Google Maps · 2D fallback',
+        )
+    }
+  }
+  close() {
+    this.clear()
+    clearTimeout(this.timer)
+    this.port?.close()
+    this.port = undefined
+    this.ready = false
+    this.frame.onload = null
+    this.frame.removeAttribute('srcdoc')
+    this.frame.hidden = true
+    this.status('')
+  }
+  clear() {
+    this.reject?.(Error('Cancelled'))
+    this.port?.postMessage({ clear: true })
+  }
+  move(center: Point | null, tilted: boolean, heading: number | null) {
+    if (this.ready)
+      this.port?.postMessage({ camera: { center, tilt: tilted ? 45 : 0, heading: tilted ? (heading ?? 0) : 0 } })
+  }
+  recenter() {
+    this.port?.postMessage({ recenter: true })
+  }
+  calculate(origin: Point, destination: string, mode: Mode) {
+    this.clear()
+    const ticket = ++this.ticket,
+      port = this.port!
+    return new Promise<Plan>((resolve, reject) => {
+      const finish = (error?: Error, plan?: Plan) => {
+        this.reject = undefined
+        clearTimeout(timeout)
+        port.removeEventListener('message', receive)
+        if (error) reject(error)
+        else resolve(plan!)
+      }
+      const timeout = setTimeout(() => {
+        finish(Error('Route timed out'))
+        this.clear()
+      }, 16000)
+      const receive = ({ data }: MessageEvent) => {
+        if (data.ticket === ticket) finish(data.error ? Error(data.error) : undefined, data.plan)
+      }
+      this.reject = finish
+      port.addEventListener('message', receive)
+      const coords = destination.split(',').map(Number)
+      const target =
+        coords.length === 2 && coords.every(Number.isFinite) ? { lat: coords[0], lng: coords[1] } : destination
+      port.postMessage({
+        ticket,
+        request: { origin, destination: target, travelMode: mode === 'walking' ? 'WALKING' : 'DRIVING' },
+      })
+    })
+  }
+}

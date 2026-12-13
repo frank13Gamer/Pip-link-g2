@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.14.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.4 Android APK](android-torchbridge/ROB-CO-Link-3.4-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.15.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.5 Android APK](android-torchbridge/ROB-CO-Link-3.5-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -77,17 +77,15 @@ This companion replaces Glance Companion and includes the former TorchBridge uti
 
 ## Field tools and device status
 
-The owner [reported working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [working RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [0.14.0 hardware checks](docs/device-checks.md) are still pending.
+The owner [reported working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [working RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [0.15.0 hardware checks](docs/device-checks.md) are still pending.
 
 On the phone, select **MAP**, choose walking or driving, type a place or use **SPEAK DESTINATION** with offline voice. “Walk to Central Park” also prepares a route. Verify the destination before tapping **OPEN GOOGLE MAPS**. That action shares the destination with Google. Favorites and recent destinations each hold eight entries in the save. Set up routes before driving.
 
-With ROB-CO Link 3.4 paired, tap the Android notification to open Maps outside the Even WebView. **SHOW MAP ON G2** needs a fresh GPS fix. The north-up plot shows your position and markers out to 320 m, with farther markers on the rim. Press for the marker list. Reopen MAP to return to the plot.
+With ROB-CO Link 3.5 paired, tap the Android notification to open Maps. **SHOW MAP ON G2** displays a schematic with a fresh fix. Press for markers. Reopen MAP to return to the plot.
 
-**PREVIEW ROUTE** optionally draws a Google Maps route line on the phone and glasses with a [Routes API key](android-torchbridge/README.md#google-maps). It sends precise GPS and destination to Google and can incur charges. The preview shows the original trip distance and duration. It does not reroute or render 3D streets.
+[Experimental guidance](docs/navigation.md) adds step-based turns, distance and ETA, plus optional Google road maps on the phone. Try **PREVIEW** and **START / RECALCULATE**. G2 shows route geometry in 2D or tilted perspective. Google requests share location and can incur charges. Hardware checks are pending. See [compass sources](docs/system.md) for heading limits.
 
-The local phone plot shows saved markers from above or in perspective. Google Maps opens separately for road maps and navigation. With [ROB-CO Link](android-torchbridge/README.md) navigation sharing enabled, MAP can show turn and distance text when Google supplies it. Even may suspend updates in the background. Missing GPS speed displays as dashes. For stationary direction, **MAG** follows the paired phone. See [compass sources](docs/system.md) for the G2 sensor limits.
-
-Use the Utilities holotape with the paired Android helper for the alarm finder or remote camera. Loud finder is opt-in. For the new camera flow, install and start ROB-CO Link 3.4, pair in **INV → UTILS** and turn off the flashlight. Keep Even open on the unlocked phone.
+Use the Utilities holotape with the paired Android helper for the alarm finder or remote camera. Loud finder is opt-in. For the new camera flow, install and start ROB-CO Link 3.5, pair in **INV → UTILS** and turn off the flashlight. Keep Even open on the unlocked phone.
 
 1. Select **EVEN VIEWFINDER → OPEN CAMERA**, allow camera access and wait for a live picture. The phone may require a tap for the first permission request.
 2. On G2 open **INV → HOLO → UTILITIES**. Select **TAKE PHOTO** or **START VIDEO**, then **STOP VIDEO**. The same controls are on the phone. Video is silent and limited to 90 seconds or about 30 MB.
@@ -101,7 +99,7 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 
 ### Offline push-to-talk
 
-1. Install the [ROB-CO Link 3.4 test APK](android-torchbridge/ROB-CO-Link-3.4-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
+1. Install the [ROB-CO Link 3.5 test APK](android-torchbridge/ROB-CO-Link-3.5-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
 2. [Pair the helper](android-torchbridge/README.md) in **INV → UTILS**. In ROB-CO Link tap **Enable offline voice** and allow microphone access. Leave **Use cloud transcription** unchecked. Tap **SAVE** after changing modes.
 3. In Even tap **LISTEN NOW** or open the G2 menu and choose **VOICE**. Wait for **LISTENING** and speak one command into the **phone**. The glasses can start the request. The helper listens once and returns the transcript locally. There is no wake word or automatic cloud fallback.
 
@@ -113,7 +111,7 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 | “Start a timer for five minutes” | Start a countdown. |
 | “Show my status”, “How many quests do I have?” | Check status or the open quest count. |
 
-Commands run immediately. Check the transcript for the result or the reason a request was blocked. Use unique names. Low confidence, ambiguous targets, bulk deletion and deleting a list or quest with children can block changes. Keep permanent character perk purchases on the phone.
+Commands run immediately. Check the transcript for the result or the reason a request was blocked. Use unique names. A low speech score alone no longer blocks routine commands. Uncertain completion needs an exact unique name. Uncertain deletion, camera capture, timer reset, alarm and generic selection stay blocked. Ambiguous targets, bulk deletion and deleting a list or quest with children can block changes. Keep permanent character perk purchases on the phone.
 
 - Try “Add objective stretch”, “Complete objective stretch”, “Add event lunch tomorrow” or “Delete event lunch”. Spoken events are all-day entries.
 - Try “Add list groceries”, “Add item apples to list groceries”, then “Complete item apples”. Use “Open objectives” for habits and “Open perks” for character bonuses.

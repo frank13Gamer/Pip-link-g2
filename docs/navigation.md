@@ -1,0 +1,24 @@
+# MAP field guide · experimental
+
+Set up before moving. Check the destination, route warnings and local conditions. Walking directions can miss safe paths. Follow posted signs. Have a passenger operate the display during driving tests.
+
+## Choose a source
+
+- **No key** — Save markers, check speed or use OPEN GOOGLE MAPS. With ROB-CO Link 3.5, tap the Android notification. Try the browser link if needed. Optional navigation notification sharing supplies fallback text when no in-app route is running.
+- **Android schematic** — Enter a session key in [ROB-CO Link](../android-torchbridge/README.md#google-maps). Use a dedicated billing project with Routes API enabled and restrict the key to that API. Clear the key in the helper afterwards.
+- **Phone roads** — Enable Maps JavaScript API and Routes API with billing. Use a separate browser key restricted to these APIs and the approved website referrer. In MAP open PHONE ROAD MAP · OPTIONAL, enter it and tap LOAD MAP. The sandbox may omit the referrer. If restrictions fail, leave them in place and use another source. The phone needs a compatible WebView, allowed Google origins and WebGL for vector tilt. Check actual tilt in the status line. Raster rendering may stay flat.
+
+Set quotas and billing alerts before testing. Browser keys are visible to clients. Never commit or share keys. Loading the phone map sends location to Google. New routes send precise origin and destination and can incur charges. Pip-Link keeps the browser key and route in memory. Favorites and recents persist separately. Use STOP to drop the route and unload the phone map.
+
+## Follow a route
+
+1. Obtain a fresh outdoor position. Select walking or driving and enter a destination by voice, text or saved place. Check what was heard.
+2. PREVIEW requests a route. START / RECALCULATE starts that preview or requests a new route. Progress uses the nearest route geometry and step durations. ETA is an estimate. Crossings and parallel roads can give a wrong step. If off course, stop safely and recalculate manually. There is no automatic paid polling.
+3. SHOW MAP ON G2 displays a high-contrast schematic. Switch between north-up 2D and tilted 3D using the phone selector or swipe up and down on the plot. The tilt follows available heading. The square marks a nearby destination. Press for markers and reopen MAP for the plot. RECENTER resumes following after panning the phone map.
+4. Check GPS when updates stop. MAP rejects positions older than 15 seconds or less accurate than 60 m. Missing speed appears as dashes. Even may suspend updates when hidden. STOP ends guidance.
+
+## Feasibility and release checks
+
+The [Even display guide](https://hub.evenrealities.com/docs/build/display) describes a 576 × 288 display, 4-bit grayscale and image containers up to 288 × 144. Pip-Link uses a 144 × 144 PNG, serializes image updates and throttles changed frames to at most one per 1.4 seconds. Text can update independently. Phone timing measures the SDK call, not delivery. Measure visible lag on G2. Check the [network allowlist](https://hub.evenrealities.com/docs/build/networking) against actual requests. Even requires explicit origins. WebView sandbox, provider access, billing and hardware behavior remain unverified.
+
+The phone uses the [vector map](https://developers.google.com/maps/documentation/javascript/vector-map) and [Routes library](https://developers.google.com/maps/documentation/javascript/routes/get-a-route). G2 draws standalone route geometry without copying Google road pixels or caching tiles. Before distribution, confirm this specific schematic, legibility, third-party credits and Google Maps attribution on both displays against [Routes policies](https://developers.google.com/maps/documentation/routes/policies) and [applicable service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) for the account and territory. Do not combine Google routes with a non-Google basemap. Publish compliant terms and privacy disclosures referencing Google's terms and privacy policy. Complete the [physical checklist](device-checks.md) before claiming support.
