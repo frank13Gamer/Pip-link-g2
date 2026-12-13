@@ -18,10 +18,11 @@ import {
 } from '@evenrealities/even_hub_sdk'
 import { catalog, dailyActive, dayKey, earn, emptyMetrics, levelOf, milestones, newProgress,
   perkStatus, payout, points, recent, recentLevels, undo, unlock, type Credit, type Progress } from './progression'
+import { type Economy, migrate, refresh, shop, bonus, available, prepare, publish, item, nextFriday } from './economy'
 import { version } from '../app.json'
 import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip } from './hudHeader'
 import { listenOffline } from './offlineSpeech'
-import { directionsUrl, remember, mph, plot, type Mode as TravelMode } from './navigation'
+import { decodePath, trace, directionsUrl, remember, mph, plot, type Mode as TravelMode } from './navigation'
 import { setupTerminal } from './terminal'
 import { drawIcon, drawSky, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
@@ -48,6 +49,7 @@ type ShopItem = { id: number; text: string; state: 'open' | 'bought' | 'missing'
 type ShopList = { id: number; name: string; items: ShopItem[] }
 type AidItem = { id: number; name: string; target: number; count: number; day: string }
 type Save = {
+  economy?: Economy
   progress: Progress
   recentPlaces?: string[]; favorites?: string[]
   helperKey: string
@@ -100,6 +102,7 @@ async function load(): Promise<Save> {
     if (raw) {
       const parsed = JSON.parse(raw)
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid save')
+      if (!('quests' in parsed) || !('caps' in parsed)) throw Error('Missing player data')
       const s = { ...seed(), ...parsed } as Save
       if (!s.progress?.total || !s.progress.days || !Array.isArray(s.progress.perks)
         || !s.voice || !s.timer || !s.focus) throw new Error('Incomplete save')
@@ -112,12 +115,24 @@ async function load(): Promise<Save> {
         s.quests.push({ id: n.id, title: n.text.slice(0, 40), done: n.done, doneAt: n.done ? Date.now() : null, main: false, due: n.due ?? null, tasks: [] })
       }
       s.notes = old.filter(x => x.kind !== 'reminder').map(x => ({ id: x.id, text: x.text, done: x.done }))
+      migrate(s)
       return s
     }
   } catch { storage = 'LOAD FAILED' }
   return seed()
 }
 const S: Save = await load()
+const newWallet=!S.economy
+migrate(S)
+async function persist(state: Save) {
+  if (inEven) {
+    if (!(await bridge.setLocalStorage(KEY, JSON.stringify(state)))) throw Error('Storage rejected')
+  } else
+    localStorage.setItem(
+      browserKey,
+      JSON.stringify({ ...state, voice: { ...state.voice, key: '' }, helperKey: '', radio: false }),
+    )
+}
 
 // Serialize writes so a slow bridge cannot overwrite a newer snapshot.
 let writing = false
@@ -131,12 +146,8 @@ async function save() {
     pending = false
     storage = 'SAVING'
     try {
-      if (inEven) {
-        storage = await bridge.setLocalStorage(KEY, JSON.stringify(S)) ? 'SAVED' : 'SAVE FAILED'
-      } else {
-        localStorage.setItem(browserKey, JSON.stringify({ ...S, voice: { ...S.voice, key: '' }, helperKey: '', radio: false }))
-        storage = 'SAVED'
-      }
+      await persist(S)
+      storage='SAVED'
     } catch { storage = 'SAVE FAILED' }
   }
   writing = false
@@ -331,17 +342,17 @@ let torch: Torch | null = null
 let torchMsg = ''
 let torchBusy = false
 
-type HelperReply = { heading?: number; directions?: string; message?: string; app?: string; session?: string; error?: string; ready?: boolean; text?: string; uncertain?: boolean; version?: number; torch?: boolean; on?: boolean; ring?: boolean }
+type HelperReply = { line?:string; meters?:number; duration?:string; warnings?:string[]; heading?: number; directions?: string; message?: string; app?: string; session?: string; error?: string; ready?: boolean; text?: string; uncertain?: boolean; version?: number; torch?: boolean; on?: boolean; ring?: boolean }
 let torchTimeout: number | undefined
-async function helper(path: string, key = S.helperKey): Promise<HelperReply | null> {
+async function helper(path: string, key = S.helperKey, route=""): Promise<HelperReply | null> {
   if (!key) return null
   const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort(), 3000)
+  const timeout = window.setTimeout(() => controller.abort(), path==="/preview"?13000:3000)
   try {
     const r = await fetch(`${TORCH_HELPER}${path}`, {
       method: path === '/status' || path.startsWith('/speech/') ? 'GET' : 'POST',
       cache: 'no-store', redirect: 'error', signal: controller.signal,
-      headers: { 'X-Pip-Key': key },
+      headers: { 'X-Pip-Key': key, ...(route?{'X-Pip-Route':route}:{}) },
     })
     return r.ok ? await r.json() : null
   } catch { return null }
@@ -1077,7 +1088,7 @@ const INV_SECTIONS = ['WEAPONS', 'APPAREL', 'AID', 'HOLO'] as const
 let invSec = 0
 const icur = [0, 0, 0, 0]
 let apPage = 0 // APPAREL page: 0 now, 1 forecast, 2 what to wear
-type Holo = 'menu' | 'lists' | 'items' | 'clock' | 'notes' | 'utils'
+type Holo = 'shop' | 'menu' | 'lists' | 'items' | 'clock' | 'notes' | 'utils'
 let holo: Holo = 'menu'
 let openList: number | null = null
 const hcur = { lists: 0, items: 0, clock: 0, notes: 0, utils: 0 }
@@ -1209,7 +1220,7 @@ function characterPages() {
       `BEST STREAK  ${p.bestStreak} DAYS`, '3+ DAYS  +2 XP PER CHECK-IN'],
     [`CHARACTER PERKS   ${points(S)} PT`, ...catalog.map(c => `${c.name}  LV${c.level}  ${perkStatus(S, c)}`), 'CHOOSE ON PHONE'],
     ['MILESTONES', ...milestones(p).map(([name, n, goal]) => `${n >= goal ? '★' : '○'} ${name}  ${n}/${goal}`)],
-    ['STATS   TOTAL / LAST 7 DAYS', `XP  ${S.xp} / ${week.xp}`, `CAPS  ${S.caps} / ${week.caps}`,
+    ['STATS   TOTAL / LAST 7 DAYS', `XP  ${S.xp} / ${week.xp}`, `EARNED  ${wallet().earned} / ${week.caps}`,
       `QUESTS  ${p.total.quests} / ${week.quests}`, `TASKS  ${p.total.tasks} / ${week.tasks}`, `HABITS  ${p.total.habits} / ${week.habits}`],
     ['ACTIVE EFFECTS',
       ...catalog.map(c => effects.includes(c) ? c.name + '  ' + c.effect : c.name + '  ' + perkStatus(S, c)),
@@ -1224,7 +1235,7 @@ let characterPage = 0
 function statText(): string {
   if (characterPage) return characterPages()[characterPage - 1].join('\n')
   if (statView === 'special') {
-    const total = S.special.reduce((a, b) => a + b, 0)
+    const total = S.special.reduce((a, b, i) => a + b + (editing?0:bonus(wallet(),SPECIAL[i])), 0)
     const head = `S.P.E.C.I.A.L.   TOTAL ${total}`
     const { start, end } = listWindow(8, spCursor)
     const rows: string[] = []
@@ -1232,7 +1243,7 @@ function statText(): string {
       const cur = i === spCursor ? '▶' : ' '
       if (i === 7) rows.push(`${cur} ◀ BACK`)
       else {
-        const v = S.special[i]
+        const v = S.special[i] + (editing ? 0 : bonus(wallet(),SPECIAL[i]))
         rows.push(`${cur} ${SPECIAL[i]}  ${bar(v, 10, 10)}  ${editing && i === spCursor ? `◀ ${v} ▶` : v}`)
       }
     }
@@ -1485,9 +1496,10 @@ function aidText(): string {
 }
 
 function holoText(): string {
+  if(holo==='shop') return shopText()
   const strip = invStrip()
   if (holo === 'menu') {
-    return [strip, 'HOLOTAPES IN YOUR PACK', ...plainRows([nextInvLabel(), 'SHOPPING LIST', 'CLOCK', 'NOTES', 'UTILITIES'], icur[3], 4)].join('\n')
+    return [strip, 'HOLOTAPES IN YOUR PACK', ...plainRows([nextInvLabel(), 'SHOPPING LIST', 'CLOCK', 'NOTES', 'UTILITIES', 'BOS QUARTERMASTER'], icur[3], 4)].join('\n')
   }
   if (holo === 'lists') {
     const labels = ['◀ BACK', ...S.lists.map(l => fit('', l.name, `  ${listLeft(l)}/${l.items.length} LEFT`, BODY_PX - CUR_W))]
@@ -1521,10 +1533,87 @@ function holoText(): string {
 }
 
 let showMarkers = false
+let preview: ReturnType<typeof decodePath> = []
+let routeVersion = 0
+let routeSummary = ''
+let lastMapSend = 0
+const hasPlot = () => !!fix && !staleFix() && !showMarkers
+function mapFrame(c: CanvasRenderingContext2D, pos: AppLocation) {
+  const tilted = $<HTMLSelectElement>('projection').value === '3d'
+  if (preview.length) return trace(c, pos, preview, tilted)
+  c.strokeStyle = '#888'
+  c.lineWidth = 1
+  for (let r = 20; r < 72; r += 22) {
+    c.beginPath()
+    c.arc(72, 72, r, 0, Math.PI * 2)
+    c.stroke()
+  }
+  c.fillText('N', 69, 9)
+  c.fillRect(69, 69, 7, 7)
+  for (const w of S.waypoints) {
+    const a = (bearingDeg(pos.latitude, pos.longitude, w.lat, w.lng) * Math.PI) / 180
+    const r = Math.min(64, distanceM(pos.latitude, pos.longitude, w.lat, w.lng) / 5)
+    const x = 72 + Math.sin(a) * r,
+      y = 72 - Math.cos(a) * r
+    if (w.id === S.trackedId) c.strokeRect(x - 6, y - 6, 12, 12)
+    c.fillRect(x - 2, y - 2, 5, 5)
+  }
+}
+function clearRoute() {
+  routeVersion++
+  preview = []
+  routeSummary = ''
+  say('routeStatus', '')
+  renderMapPanel()
+  void render()
+}
+function showMap() {
+  hidden = false
+  setTab(T.MAP)
+  void syncLocation()
+  void render()
+  renderMapPanel()
+}
+async function requestRoute(destination: string, travel: string, previewOnly = false) {
+  if (!S.helperKey) return say('routeStatus', 'Pair ROB-CO Link 3.3 under INV → UTILS.')
+  if (!destination.trim()) return say('routeStatus', 'Enter a destination.')
+  showMap()
+  if (previewOnly && (!fix || staleFix())) return say('routeStatus', 'Wait for a fresh GPS fix and retry.')
+  const ticket = ++routeVersion
+  const args = { destination, mode: travel, ...(previewOnly ? { lat: fix!.latitude, lng: fix!.longitude } : {}) }
+  say('routeStatus', previewOnly ? 'Requesting Google Maps route…' : 'Sending to Android…')
+  const result = await helper(
+    previewOnly ? '/preview' : '/navigate',
+    S.helperKey,
+    encodeURIComponent(JSON.stringify(args)),
+  )
+  if (ticket !== routeVersion) return
+  if (!result?.line) {
+    const msg = result?.message ?? 'Check ROB-CO Link 3.3 and pairing. Copy the destination into Maps if needed.'
+    say('routeStatus', preview.length ? 'Google Maps · Preview ' + routeSummary + ' · ' + msg : msg)
+    return
+  }
+  try {
+    preview = decodePath(result.line)
+    routeSummary = fmtDist(result.meters!) + ' · ' + Math.ceil(parseFloat(result.duration!) / 60) + ' min'
+    say('routeStatus', 'Google Maps · Preview ' + routeSummary + ' ' + (result.warnings ?? []).join(' '))
+    renderMapPanel()
+    void render()
+  } catch {
+    say('routeStatus', 'Unable to display this route.')
+  }
+}
+
 function mapText(): string {
   const lastHeading = currentCourse()
   const hdg = lastHeading != null ? compass(lastHeading) : '--'
   const spd = mph(staleFix() ? undefined : fix?.speed) + ' MPH'
+  if(hasPlot()) {
+    const label=preview.length?'Google Maps · PREVIEW':'MARKERS · 320 M'
+    const turn=fieldFresh()&&directions?directions:routeSummary||'North up · You are at center'
+    const arrow=/\bright\b/i.test(turn)?'→ ':/\bleft\b/i.test(turn)?'← ':''
+    return [spd+'   '+hdg, ...wrapPx(arrow+turn,392,3), label, 'PRESS FOR MARKERS'].map(l=>fitPx(l,392)).join('\n')
+  }
   if (fieldFresh() && directions && !showMarkers) return [
     `[ ${spd} ]   ${hdg}   MAP / ROUTE`, ...wrapPx(directions, BODY_PX, 4), 'PRESS FOR MARKERS'
   ].join('\n')
@@ -1669,7 +1758,9 @@ const hiddenObjects = () => [
 const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'VOICE', 'SYSTEM'] as const
 const menuObj = () => new MenuContainerProperty({ menuItems: MENU_ITEMS.map((n, i) => new MenuItemProperty({ itemName: n, itemID: i + 1 })) })
 
-const imageObjectsFor = (l: Layout) => (l === 'scout' ? [scoutImage()] : l === 'boot' ? [bootImage()] : l === 'wx' ? [wxImage()] : l === 'cloth' ? [clothImage()] : [])
+const imageObjectsFor = (l: Layout) => (l==='map'?[new ImageContainerProperty({
+  xPosition:420,yPosition:54,width:144,height:144,containerID:11,containerName:'navmap'
+})]:l === 'scout' ? [scoutImage()] : l === 'boot' ? [bootImage()] : l === 'wx' ? [wxImage()] : l === 'cloth' ? [clothImage()] : [])
 const scoutImage = () => {
   const { x, y, w, h, name } = IMG_BOX.scout
   return new ImageContainerProperty({ xPosition: x, yPosition: y, width: w, height: h, containerID: IMG.scout, containerName: name })
@@ -1682,9 +1773,10 @@ const bootImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.boot.x, 
  * Which containers exist right now. A blank image container still hides the text underneath it, so picture containers are
  * only in the layout while they are used: the boot picture during boot, the scout on STAT and weather pictures on INV > APPAREL.
  */
-type Layout = 'scout' | 'boot' | 'hud' | 'wx' | 'cloth' | 'hidden'
+type Layout = 'map' | 'scout' | 'boot' | 'hud' | 'wx' | 'cloth' | 'hidden'
 const wantLayout = (): Layout =>
   hidden ? 'hidden' : booting && bootPic ? 'boot'
+  : !booting && tab===T.MAP && hasPlot() ? 'map'
   : !booting && tab === T.STAT && statView === 'home' && characterPage === 0 ? 'scout'
   : tab === T.INV && invSec === 1 ? (apPage === 0 ? 'wx' : apPage === 2 ? 'cloth' : 'hud') : 'hud'
 const hudContent = (): Record<number, string> => ({
@@ -1719,7 +1811,8 @@ async function push() {
     // Cache the snapshot actually sent. Input can change while the bridge is busy.
     last = Object.fromEntries(text.map(t => [t.containerID, t.content ?? '']))
     for (const k of Object.keys(imgSent)) delete imgSent[Number(k)] // rebuilt image containers start empty
-    if (want === 'scout') await syncImages()
+    if (want==='map') lastMapSend=0
+    if (want === 'scout'||want==='map') await syncImages()
     return
   }
   const next = hidden ? { [C.ovl]: overlayText() } : hudContent()
@@ -1731,7 +1824,7 @@ async function push() {
     }))
     if (updated) last[id] = next[id]
   }
-  if (laidOut === 'wx' || laidOut === 'cloth') await syncImages()
+  if (laidOut === 'map' || laidOut === 'wx' || laidOut === 'cloth') await syncImages()
 }
 
 /* weather + outfit pictures: drawn on a canvas, sent as PNG bytes (the host converts them to 4-bit grey) */
@@ -1776,6 +1869,16 @@ function preparePortrait() {
 if (inEven) void preparePortrait().catch(() => {})
 
 async function syncImages() {
+  if(laidOut==='map'&&fix) {
+    const pos=fix
+    const key=[pos.latitude.toFixed(5),pos.longitude.toFixed(5),routeVersion,preview.length,
+      $('projection').getAttribute('data-view'),S.trackedId,S.waypoints.map(w=>w.id)].join(':')
+    if(imgSent[11]===key||Date.now()-lastMapSend<1000) return
+    lastMapSend=Date.now()
+    const bytes=await pngBytes(144,144,c=>mapFrame(c,pos))
+    if(wantLayout()==='map'&&await sendImage(11,'navmap',bytes)) imgSent[11]=key
+    return
+  }
   if (laidOut === 'scout') {
     const box = IMG_BOX.scout
     try {
@@ -1921,7 +2024,7 @@ function handle(act: Act) {
     return
   }
 
-  if (tab === T.MAP && fieldFresh() && directions && !showMarkers) {
+  if (tab === T.MAP && (hasPlot() || fieldFresh() && directions && !showMarkers)) {
     if (act === 'select') showMarkers = true
     return
   }
@@ -1977,12 +2080,14 @@ function handleInv(act: Act) {
     else bumpAid(S.aid[c - 1].id)
     return
   }
+  if(holo==='shop') return shopInput(act)
   // HOLO
   if (holo === 'menu') {
-    icur[3] = nav(act, icur[3], 5)
+    icur[3] = nav(act, icur[3], 6)
     if (act !== 'select') return
     const c = icur[3]
     if (c === 0) nextInv()
+    else if(c===5) { holo='shop'; changeShelf('QUARTERMASTER') }
     else holo = c === 1 ? 'lists' : c === 2 ? 'clock' : c === 3 ? 'notes' : 'utils'
     return
   }
@@ -2237,12 +2342,210 @@ function renderCharacter() {
     return row(`${c.name} · ${c.category} · Level ${c.level} · ${c.effect}`, false, button)
   }))
   setKids('milestones', ...pages[2].slice(1).map(line => row(line, false)))
-  const totals = { ...p.total, xp: S.xp, caps: S.caps }
+  const totals = { ...p.total, xp: S.xp, caps: wallet().earned }
   setKids('metrics', row(pages[5][1], false), ...(Object.keys(totals) as (keyof typeof totals)[]).map(k =>
-    row(`${k.toUpperCase()}   ${totals[k]} / ${week[k]}`, false)))
+    row(`${k==="caps"?"CAPS EARNED":k.toUpperCase()}   ${totals[k]} / ${week[k]}`, false)))
 }
 
+let shelf = 'QUARTERMASTER'
+const shelves = ['QUARTERMASTER', 'EXCHANGE', 'PACK', 'LEDGER']
+let selected = ''
+let shopCursor = 0
+let receipt = ''
+let busy = false
+const wallet = () => S.economy!
+const countOf = (id: string) => wallet().owned.find((o) => o.id === id)?.quantity ?? 0
+function stockIds() {
+  if (shelf === 'LEDGER') return []
+  if (shelf === 'PACK')
+    return wallet()
+      .owned.filter((o) => o.quantity)
+      .map((o) => o.id)
+  return shelf === 'EXCHANGE' ? wallet().stock.ids : shop.map((i) => i.id)
+}
+function changeShelf(name: string) {
+  shelf = name
+  selected = ''
+  shopCursor = 0
+  receipt = ''
+  checkStock()
+  renderShop()
+  void render()
+}
+function checkStock() {
+  if (!busy && refresh(wallet())) {
+    selected = ''
+    shopCursor = 0
+    void save()
+    renderPhone()
+  }
+}
+function inspect(id: string) {
+  selected = id
+  shopCursor = 0
+  receipt = ''
+  renderShop()
+  void render()
+}
+async function transact(id: string, serial: number, week: string) {
+  if (busy || !selected || id !== selected) return
+  checkStock()
+  if (!selected) return
+  if (writing || storage === 'LOAD FAILED') {
+    receipt = writing ? 'SAVE BUSY · RETRY' : 'LOAD FAILED · LOCKED'
+    renderShop()
+    return
+  }
+  const use = shelf === 'PACK'
+  const draft = prepare(S, id, use, serial, week)
+  if (!draft) {
+    receipt = available(S, id, use) || 'STOCK CHANGED · RETRY'
+    selected = ''
+    renderShop()
+    return
+  }
+  selected = ''
+  shopCursor = 0
+  busy = writing = true
+  storage = 'SAVING'
+  receipt = 'SAVING…'
+  renderShop()
+  const before = wallet().ledger[0]?.id
+  const prior = S.caps
+  try {
+    await persist({ ...S, ...draft })
+    const cost = publish(S, draft, before, prior)
+    receipt = (use ? 'USED ' : 'BOUGHT ') + item(id)!.name + (cost ? ' · −' + cost + ' CAPS' : '')
+    storage = 'SAVED'
+  } catch {
+    storage = 'SAVE FAILED'
+    receipt = 'SAVE FAILED · NO CHANGE'
+  } finally {
+    busy = writing = false
+    if (pending) void save()
+    renderPhone()
+    void render()
+  }
+}
+function renderShop() {
+  const e = wallet(),
+    use = shelf === 'PACK'
+  say('balance', S.caps + ' CAPS · ' + e.earned + ' NET EARNED · ' + e.spent + ' SPENT')
+  say('receipt', receipt || (S.caps < 0 ? 'Undo balance · earn Caps before spending again.' : ''))
+  say(
+    'boosts',
+    e.effects
+      .filter((b) => bonus(e, item(b.id)?.effect ?? ''))
+      .map(
+        (b) => item(b.id)!.name + ' +2 ' + item(b.id)!.effect + ' until ' + new Date(b.end).toLocaleTimeString(),
+      )
+      .join(' · '),
+  )
+  setKids(
+    'shelves',
+    ...shelves.map((s) => {
+      const b = btn(s, () => changeShelf(s))
+      b.setAttribute('aria-pressed', String(s === shelf))
+      return b
+    }),
+  )
+  say('merchant', shelf === 'EXCHANGE' ? 'WASTELAND EXCHANGE · Refresh ' + nextFriday(e).toLocaleString() : '')
+  if (shelf === 'LEDGER') {
+    const labels: Record<string, string> = { habits: 'Objective', quests: 'Quest', focus: 'Focus' }
+    const rows = e.ledger.map((t) =>
+      row(
+        t.day +
+          ' · ' +
+          (t.kind === 'undo' ? 'Undo ' : '') +
+          (item(t.source)?.name ?? labels[t.source] ?? t.source) +
+          ' ' +
+          (t.kind === 'reward' ? '+' : '−') +
+          t.amount +
+          ' → ' +
+          t.balance,
+        false,
+      ),
+    )
+    setKids('supplies', ...(rows.length ? rows : [row('No transactions yet.', false)]))
+    return
+  }
+  const rows = stockIds().map((id) => {
+    const i = item(id)
+    if (!i) return row('Unknown item · ' + id + ' × ' + countOf(id), false)
+    const reason = available(S, id, use)
+    const summary = i.name + ' · ' + (use ? '' : i.price + ' C · ') + countOf(id) + ' owned'
+    if (selected !== id)
+      return row(
+        summary + (reason ? ' · ' + reason : ''),
+        false,
+        btn('INFO', () => inspect(id)),
+      )
+    const controls = [btn('BACK', () => inspect(''))]
+    if (!reason)
+      controls.push(btn(use ? 'CONFIRM USE' : 'CONFIRM BUY', () => void transact(id, e.serial, e.stock.week)))
+    return row(
+      summary + ' · ' + i.category + ' · ' + i.rarity + ' · ' + i.description + ' ' + reason,
+      false,
+      ...controls,
+    )
+  })
+  setKids('supplies', ...(rows.length ? rows : [row('Pack empty. Visit the Quartermaster.', false)]))
+}
+function shopLines() {
+  const e = wallet(),
+    i = item(selected),
+    use = shelf === 'PACK'
+  if (i) return ['BACK', available(S, i.id, use) || (use ? 'CONFIRM USE' : 'CONFIRM BUY')]
+  return [
+    'BACK',
+    'NEXT · ' + (shelf === 'QUARTERMASTER' ? 'EXCHANGE' : shelf === 'EXCHANGE' ? 'PACK' : 'QUARTERMASTER'),
+    ...stockIds().map(
+      (id) => (item(id)?.name ?? 'Unknown') + ' · ' + (use ? '×' + countOf(id) : item(id)?.price + ' C'),
+    ),
+  ]
+}
+function shopText() {
+  const i = item(selected)
+  const header = shelf + ' · ' + S.caps + ' CAPS'
+  if (shelf === 'LEDGER')
+    return [
+      header,
+      'EARNED ' + wallet().earned + ' · SPENT ' + wallet().spent,
+      ...plainRows(shopLines(), shopCursor, 4),
+    ].join('\n')
+  const body = i
+    ? [i.name + ' · ' + i.price + ' C · OWN ' + countOf(i.id), i.description, i.rarity]
+    : [
+        receipt ||
+          (shelf === 'EXCHANGE'
+            ? 'FRI ' + nextFriday(wallet()).toLocaleDateString()
+            : 'BOS · ' + stockIds().length + ' ITEMS'),
+      ]
+  return [header, ...body, ...plainRows(shopLines(), shopCursor, 5 - body.length)].join('\n')
+}
+function shopInput(act: Act) {
+  if (busy) return
+  checkStock()
+  shopCursor = nav(act, shopCursor, shopLines().length)
+  if (act !== 'select') return
+  if (selected) {
+    if (!shopCursor) inspect('')
+    else void transact(selected, wallet().serial, wallet().stock.week)
+  } else if (!shopCursor) holo = 'menu'
+  else if (shopCursor === 1) changeShelf(shelves[(shelves.indexOf(shelf) + 1) % 3])
+  else inspect(stockIds()[shopCursor - 2] ?? '')
+}
+$('caps').onclick = () => {
+  openPhone('INV', 'BOS')
+  changeShelf('QUARTERMASTER')
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkStock()
+})
+window.addEventListener('pageshow', checkStock)
+
 function renderPhone() {
+  renderShop()
   refreshClocks()
   renderCharacter()
   $<HTMLButtonElement>('retrySave').disabled = storage === 'LOAD FAILED'
@@ -2286,7 +2589,7 @@ function renderPhone() {
       btn(perkDoneToday(p) ? 'UNDO' : 'DONE', () => togglePerk(p.id)), btn('X', () => deletePerk(p.id)))))
 
   setKids('special', ...SPECIAL_FULL.map((name, i) => {
-    const li = row(`${SPECIAL[i]} ${name}`, false, btn('−', () => setSpecial(i, S.special[i] - 1)))
+    const li = row(`${SPECIAL[i]} ${name}`+(bonus(wallet(),SPECIAL[i])?" (+2)":""), false, btn('−', () => setSpecial(i, S.special[i] - 1)))
     const v = document.createElement('span'); v.className = 'val'; v.textContent = String(S.special[i])
     li.append(v, btn('+', () => setSpecial(i, S.special[i] + 1)))
     return li
@@ -2342,7 +2645,7 @@ function renderPhone() {
   setKids('wpList', ...S.waypoints.map(w => {
     const i = wpInfo(w)
     return row(`${w.id === S.trackedId ? '★ ' : ''}${w.name} ${fix ? `· ${i.dist} ${i.dir}` : ''}`, false,
-      link('MAP', `https://www.google.com/maps/search/?api=1&query=${w.lat},${w.lng}`),
+      inEven&&S.helperKey?btn('MAP',()=>{prepareRoute(w.lat+','+w.lng);routeLink.click()}):link('MAP', `https://www.google.com/maps/search/?api=1&query=${w.lat},${w.lng}`),
       btn('ROUTE', () => { prepareRoute(`${w.lat},${w.lng}`); routeInput.focus() }),
       btn(w.id === S.trackedId ? 'UNTRACK' : 'TRACK', () => { S.trackedId = w.id === S.trackedId ? null : w.id; changed() }),
       btn('X', () => deleteWaypoint(w.id)))
@@ -2369,6 +2672,7 @@ const routeInput = $<HTMLInputElement>('destination')
 const mode = $<HTMLSelectElement>('travelMode')
 const routeLink = $<HTMLAnchorElement>('directions')
 function prepareRoute(place: string, travel = mode.value as TravelMode) {
+  clearRoute()
   routeInput.value = place.trim()
   mode.value = travel
   routeLink.hidden = !routeInput.value
@@ -2376,11 +2680,16 @@ function prepareRoute(place: string, travel = mode.value as TravelMode) {
   else routeLink.removeAttribute('href')
 }
 routeInput.oninput = () => {
+  clearRoute()
   routeLink.hidden = !routeInput.value.trim()
   routeLink.href = directionsUrl(routeInput.value, mode.value as TravelMode)
 }
 mode.onchange = () => prepareRoute(routeInput.value)
-routeLink.onclick = () => {
+routeLink.onclick = ev => {
+  if(inEven && S.helperKey) {
+    ev.preventDefault()
+    void requestRoute(routeInput.value,mode.value)
+  }
   S.recentPlaces = remember(S.recentPlaces ?? [], routeInput.value)
   setTab(T.MAP)
   changed()
@@ -2423,15 +2732,18 @@ function renderMapPanel() {
   $('speed').textContent = mph(pos?.speed) + ' MPH'
   $('turn').textContent = fieldFresh() && directions ? directions : 'Start Google Maps navigation for directions.'
   const canvas = $<HTMLCanvasElement>('terrain')
-  canvas.hidden = !pos || !S.waypoints.length
+  canvas.hidden = !pos || !S.waypoints.length&&!preview.length
+  if(pos&&preview.length) return trace(canvas.getContext('2d')!,pos,preview,$<HTMLSelectElement>('projection').value==='3d')
   if (!canvas.hidden && pos) plot(canvas, S.waypoints.map(w => ({
     name:w.name, tracked:w.id === S.trackedId,
     bearing:bearingDeg(pos.latitude,pos.longitude,w.lat,w.lng),
     metres:distanceM(pos.latitude,pos.longitude,w.lat,w.lng)
   })), $<HTMLSelectElement>('projection').value === '3d')
 }
-$('projection').onchange = renderMapPanel
-$('mapHud').onclick = () => { setTab(T.MAP); void syncLocation(); render(); renderMapPanel() }
+$('projection').onchange = () => { $('projection').dataset.view=$<HTMLSelectElement>('projection').value; renderMapPanel(); void render() }
+$('routePreview').onclick=()=>void requestRoute(routeInput.value,mode.value,true)
+$('clearRoute').onclick=clearRoute
+$('mapHud').onclick = showMap
 
 let imuActive = false
 let imuTimeout = 0
@@ -2943,7 +3255,7 @@ $<HTMLSelectElement>('gearPreset').append(...GEAR_PRESETS.map((p, i) => {
   const o = document.createElement('option'); o.value = String(i); o.textContent = `${p.name} (~${p.oz} oz)`; return o
 }))
 if (!inEven) {
-  for (const id of ['speakPlace','mapHud','testMotion','cloudOptIn', 'hideBtn', 'radioChk', 'compassChk', 'overlayChk', 'voiceTalk', 'voiceSave', 'voiceKey',
+  for (const id of ['routePreview','speakPlace','mapHud','testMotion','cloudOptIn', 'hideBtn', 'radioChk', 'compassChk', 'overlayChk', 'voiceTalk', 'voiceSave', 'voiceKey',
     'clearKey', 'voiceRate', 'voiceProv', 'voiceSrc', 'pairCode', 'findPhone', 'utilPerm', 'wpHere', 'wxRefresh']) {
     $<HTMLInputElement>(id).disabled = true
   }
@@ -2951,11 +3263,12 @@ if (!inEven) {
 }
 window.setInterval(() => {
   if (voiceLog && voiceState === 'idle' && Date.now() >= voiceUntil) { voiceLog = ''; $('voiceMsgPhone').textContent = '' }
+  checkStock()
   let finished = false
   for (const [cd, isFocus] of [[cdTimer, false], [cdFocus, true]] as const) {
     if (cd.state === 'run' && cd.end - Date.now() <= 0) {
       cd.state = 'done'; finished = true
-      if (isFocus) earn(S, 'focus', 15)
+      if (isFocus) earn(S, 'focus', 15, 0, 'focus:'+cd.end)
     }
   }
   if (finished) { save(); renderPhone() }
@@ -2974,6 +3287,7 @@ window.setInterval(() => {
 
 void subscribeDevice().catch(() => {})
 void initPhoneBattery()
+if (refresh(wallet()) || newWallet) void save()
 if (purgeDoneQuests()) void save()
 connectBridge()
 renderPhone()

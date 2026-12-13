@@ -2,13 +2,13 @@
   "package_id": "com.frankie.pipboytaskio",
   "edition": "202601",
   "name": "Pip-Boy TASK.IO",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "location",
-      "desc": "Supports MAP, the optional compass and local weather. Rounded coordinates go to Open-Meteo when you request apparel weather."
+      "desc": "Supports MAP, the optional compass and local weather. Route preview sends precise location and destination via ROB-CO Link to Google. Rounded coordinates go to Open-Meteo when you request apparel weather."
     },
     {
       "name": "network",

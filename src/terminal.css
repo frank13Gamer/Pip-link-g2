@@ -135,3 +135,4 @@ input[type=number] { width:76px; flex:0 1 76px }
 #directions[hidden] { display:none }
 
 .conditionPanel strong { display:block; margin:3px 0 8px; font-size:1.1em }
+#shelves{flex-wrap:wrap} #shelves [aria-pressed=true]{background:#97ff9b;color:#061309} #supplies li{flex-wrap:wrap} #supplies .t{min-width:10em;overflow-wrap:anywhere} #caps{padding:2px 4px} #receipt{color:#ffcf76}

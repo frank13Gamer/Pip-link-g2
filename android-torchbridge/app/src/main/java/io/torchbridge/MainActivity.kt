@@ -68,7 +68,7 @@ class MainActivity : Activity() {
             setPadding(0, pad / 2, 0, pad / 2)
             root.addView(this)
         }
-        line("ROB-CO LINK  //  3.2", 23f)
+        line("ROB-CO LINK  //  3.3", 23f)
         line("INV > UTILS  /  ${pairingCode()}", 18f)
         line("Keep this code private. Notification access lets RADIO read active media sessions. MAP directions require separate opt-in.")
         accessState = line("")
@@ -100,6 +100,24 @@ class MainActivity : Activity() {
             })
         }
         option("directions", "Share Google Maps navigation notification text with paired MAP")
+        line("GOOGLE MAPS • optional Routes API key. Preview sends your location and destination to Google and can incur charges. Use a restricted key.")
+        val api = android.widget.EditText(this).apply {
+            hint = "Routes API key"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSaveEnabled = false
+            root.addView(this)
+        }
+        val keyState = line(if(RouteDesk.key.isEmpty()) "Preview off" else "Key in memory")
+        button("Use key for this session") {
+            RouteDesk.key = api.text.toString().trim()
+            api.text.clear()
+            keyState.text = if(RouteDesk.key.isEmpty()) "Preview off" else "Key in memory"
+        }
+        button("Clear Maps key") {
+            RouteDesk.key = ""
+            api.text.clear()
+            keyState.text = "Preview off"
+        }
         option("loud", "Loud finder • raise alarm volume and pause Do Not Disturb for up to 8 seconds")
         button("Allow Do Not Disturb access") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))

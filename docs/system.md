@@ -1,4 +1,4 @@
-# SYSTEM field guide · 0.12.0
+# SYSTEM field guide · 0.13.0
 
 The G2 shows the installed app version above five rows. Swipe to select a row and press once to use it.
 
