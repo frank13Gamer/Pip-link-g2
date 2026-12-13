@@ -55,13 +55,13 @@ test('commands normalize speech and preserve target scope', () => {
 
 test('reject incomplete, unsupported and invalid instructions', () => {
   for (const text of ['Add quest', 'Complete quest', 'Start a timer for', 'Set timer for many minutes',
-    'Start timer for 0 minutes', 'Start timer for 4 hours', 'Delete quest done', 'Delete all quests'])
+    'Start timer for 0 minutes', 'Start timer for 4 hours', 'Delete quest', 'Delete all quests'])
     assert.equal(parseCommand(text), null, text)
   assert.equal(parseCommand('Start a timer for twenty-five minutes')?.minutes, 25)
   assert.equal(parseCommand('Start a timer for an hour')?.minutes, 60)
 })
 
-test('ambiguous names and duplicates remain unresolved until confirmed', () => {
+test('ambiguous names and duplicates never pick the first match', () => {
   const names = ['Pack lunch', 'Pack maps', 'Repack gear', 'Pack maps']
   const find = q => matches(q, names, x => x)
   assert.equal(find('pack').length, 3)
@@ -91,4 +91,42 @@ test('media progress follows playback rate and respects pauses, live streams and
   assert.equal(playbackPosition(59000, 60000, 1, 2000), 60000)
   assert.equal(playbackPosition(1000, 60000, -1, 2000), 0)
   assert.equal(playbackPosition(1000, 60000, 1, -100), 1000)
+})
+
+test('direct control grammar scopes one action and refuses bulk changes', () => {
+  assert.deepEqual(parseCommand('Delete note lunch'), {kind:'edit',target:'note',name:'lunch',remove:true})
+  assert.equal(parseCommand('delete all quests'), null)
+  assert.equal(parseCommand('delete list everything'), null)
+  assert.equal(parseCommand('turn off compass').on, false)
+  assert.equal(parseCommand('start video').action, 'video')
+  assert.equal(parseCommand('stop recording').action, 'stop')
+  assert.equal(parseCommand('find my phone').kind, 'finder')
+  assert.equal(parseCommand('open utilities').name, 'utilities')
+  assert.equal(parseCommand('walk to central station').mode, 'walking')
+  assert.equal(parseCommand('add item lunch to quest trip'), null)
+})
+
+test('navigation preserves destination text and bounds local history', async () => {
+  const {directionsUrl, remember, mph} = await import('../src/navigation.ts')
+  const url = new URL(directionsUrl('Main & 4th', 'walking'))
+  assert.equal(url.searchParams.get('destination'), 'Main & 4th')
+  assert.equal(url.searchParams.get('travelmode'), 'walking')
+  assert.deepEqual(remember(['home','work'], 'Work'), ['Work','home'])
+  assert.equal(remember(Array.from({length:8},(_,i)=>String(i)), 'new').length, 8)
+  assert.equal(mph(undefined), '--')
+  assert.equal(mph(-1), '--')
+  assert.equal(mph(10), '22')
+})
+
+test('STAT leaves the center clear and objectives stay distinct from perks', async () => {
+  const { statPair } = await import('../src/statPanel.ts')
+  for (const [left,right] of [['[ STATUS ]','LVL 123'],['RAD  100%','CAPS  123456'],['▶ SPECIAL','▼ CONDITION'],['QUESTS  123','DAILY  123/123']]) {
+    const line = statPair(left,right)
+    assert.ok(getTextWidth(left) < 204)
+    assert.ok(getTextWidth(line.slice(0,-right.length)) >= 360)
+    assert.ok(getTextWidth(line) <= 556)
+  }
+  assert.equal(parseCommand('open objectives').name, 'objectives')
+  assert.equal(parseCommand('open perks').name, 'perks')
+  assert.equal(parseCommand('delete perk scout'), null)
 })

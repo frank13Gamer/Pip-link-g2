@@ -25,14 +25,18 @@
   </header>
   <div id="storageWarning" role="alert"></div>
   <div id="voiceMsgPhone" class="msg" role="status"></div>
-  <div id="confirmVoice" role="group" aria-label="Voice confirmation"></div>
+
   <main>
     <section data-tab="STAT" data-label="STATUS" hidden>
-      <h2>CONDITION</h2>
+      <h2>STATUS</h2>
       <div class="conditionPanel">
-        <div id="condition"></div>
-        <img id="scout" src="./condition.png" width="120" height="120" alt="">
+        <div>HP<strong id="statPhone"></strong>RAD<strong id="statG2"></strong>LOAD<strong id="statCarry"></strong></div>
+        <img id="scout" src="./condition.png" fetchpriority="high" width="160" height="160" alt="">
+        <div>QUESTS<strong id="statOpen"></strong>DAILY<strong id="statDaily"></strong><strong id="statLevel"></strong></div>
       </div>
+      <div class="sub">HP and RAD show phone and glasses batteries. All effects are fictional.</div>
+      <h2>CONDITION</h2>
+      <div id="condition"></div>
       <h2>ACTIVE EFFECTS</h2>
       <div id="effects"></div>
       <details><summary>REMAINING CHECK-INS TODAY</summary>
@@ -107,6 +111,9 @@
       <div id="pairState" class="sub"></div>
       <div class="row"><button id="findPhone">FIND PHONE</button></div>
       <div class="row"><button id="torchBtn">TURN FLASHLIGHT ON</button></div>
+      <h2>REMOTE CAMERA</h2>
+      <div class="sub">Keep the unlocked ROB-CO Link viewfinder visible. Video is silent.</div>
+      <div class="row"><button data-camera="open">OPEN CAMERA</button><button data-camera="photo">PHOTO</button><button data-camera="video">VIDEO</button><button data-camera="stop">STOP VIDEO</button></div>
       <div class="msg" id="torchMsg"></div>
       <div class="row"><button id="utilPerm">REQUEST UTILITY PERMISSIONS</button></div>
       <div class="sub" id="utilPermState"></div>
@@ -153,8 +160,9 @@
       </div>
       <ul id="questList"></ul>
     </section>
-    <section data-tab="DATA" data-label="PERKS" hidden>
-      <h2>DAILY HABITS</h2>
+    <section data-tab="DATA" data-label="OBJECTIVES" hidden>
+      <h2>DAILY OBJECTIVES</h2>
+      <div class="sub">Check in once per day to build a streak. Character perks live under STAT.</div>
       <div class="row">
         <input type="text" id="perkIn" placeholder="New daily habit" maxlength="30" />
         <button id="perkAdd">ADD</button>
@@ -192,6 +200,16 @@
       <div id="lapTimes" class="sub"></div>
     </section>
     <section data-tab="MAP" data-label="MARKERS" hidden>
+      <h2>ROUTE TERMINAL</h2>
+      <output id="speed">-- MPH</output>
+      <div id="turn" class="sub">Start Google Maps navigation for directions.</div>
+      <div class="row"><input id="destination" maxlength="180" placeholder="Destination or address"><select id="travelMode" aria-label="Travel mode"><option value="driving">DRIVE</option><option value="walking">WALK</option></select></div>
+      <div class="row"><button id="speakPlace">SPEAK DESTINATION</button><button id="favorite">★ SAVE</button>
+        <a id="directions" target="_blank" rel="noopener noreferrer" hidden>OPEN GOOGLE MAPS ↗</a></div>
+      <div class="sub">Google Maps receives your destination when opened. For G2 turn text, allow navigation sharing in ROB-CO Link. Set up before moving.</div>
+      <details><summary>FAVORITES &amp; RECENT</summary><ul id="favorites"></ul><h2>RECENT</h2><ul id="recentPlaces"></ul><button id="clearRecent">CLEAR RECENT</button></details>
+      <div class="row"><button id="mapHud">SHOW MAP ON G2</button><select id="projection" aria-label="Marker projection"><option value="3d">PERSPECTIVE</option><option value="2d">TOP DOWN</option></select></div>
+      <canvas id="terrain" width="600" height="300" hidden aria-label="Saved markers relative to current location"></canvas>
       <h2>MAP MARKERS</h2>
       <div class="row"><input type="text" id="wpName" placeholder="Name (optional)" maxlength="30" /></div>
       <div class="row">
@@ -221,6 +239,8 @@
       <div class="row"><button id="hideBtn">HIDE GLASSES DISPLAY</button></div>
       <label class="main"><input type="checkbox" id="overlayChk" /> show running timers and due reminders in the corner while hidden</label>
       <label class="main"><input type="checkbox" id="compassChk" /> compass strip (keeps GPS on while the display is visible)</label>
+      <button id="testMotion">CHECK G2 MOTION · 10S</button>
+      <div class="sub" id="motion">Raw motion axes do not indicate north.</div>
       <div class="sub" id="battNote"></div>
     </section>
     <section data-tab="SYSTEM" data-label="VOICE" hidden>

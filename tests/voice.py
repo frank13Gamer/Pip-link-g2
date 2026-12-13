@@ -64,7 +64,7 @@ def run(browser):
     page.wait_for_function("() => !!window.booted", timeout=10000)
     page.fill("#questIn", "Laundry")
     page.click("#questAdd")
-    page.get_by_role("button", name="PERKS", exact=True).click()
+    page.get_by_role("button", name="OBJECTIVES", exact=True).click()
     page.fill("#perkIn", "Stretch")
     page.click("#perkAdd")
     page.click("#voiceShortcut")
@@ -122,7 +122,7 @@ def run(browser):
     expect(listen).to_be_enabled()
     page.fill("#voiceCmd", "Complete stretch")
     page.click("#voiceRun")
-    expect(message).to_contain_text("PERK DONE: STRETCH")
+    expect(message).to_contain_text("OBJECTIVE DONE: STRETCH")
     assert len(uploads) == 3
     assert not errors, errors
     print("Voice smoke test passed")
