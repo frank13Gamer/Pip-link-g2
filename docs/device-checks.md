@@ -1,6 +1,6 @@
-# G2 test sheet · Pip-Link 0.10.1
+# G2 test sheet · Pip-Link 0.10.2
 
-**Status** — Test build awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
+**Status** — v0.10.2 G2 package built and awaiting physical checks. [Download the G2 package](../Pip-link-g2-v0.10.2.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
 
 Record the Even app version, G2 firmware, phone model and OS, input device, package hash, and any failing steps. Never include keys, pairing codes, raw saves or precise coordinates in issue reports.
 
@@ -35,7 +35,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 4 · Optional Android integrations
 
-- [ ] With RADIO disabled verify no Glance traffic. Enable it without Glance, then start Glance with notification access. Test play/pause, next, seek and volume. Lock the phone, disconnect and reconnect, then disable RADIO again.
+- [ ] Install the [3.0 debug test APK](../ROB-CO-Link-3.0-debug.apk), enable ROB-CO Link under Android Notification access, start the bridge, pair Pip-Link with its code, then enable RADIO. Confirm track metadata, playback controls, volume/seek behavior, reconnect after phone sleep, and clean handling with no active session. This replaces the old Glance Companion dependency.
 - [ ] Follow the [TorchBridge instructions](../android-torchbridge/README.md). Test a wrong code, correct code and FORGET. Check the notification chime at normal volume and on silent. Test both the WebView torch and helper fallback where supported.
 - [ ] Verify manual off, two-minute shutoff and stopping the Android helper while its LED is on. Check behavior with the camera busy and with the helper absent.
 

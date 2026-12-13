@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pip-Boy TASK.IO</title>
+  <link rel="icon" href="./icon.png">
+  <script type="module" crossorigin src="./assets/index-BSAP58wu.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-gK4g8fLs.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 60 60" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true">
+        <ellipse cx="30" cy="30" rx="28" ry="10"/>
+        <ellipse cx="30" cy="30" rx="28" ry="10" transform="rotate(60 30 30)"/>
+        <ellipse cx="30" cy="30" rx="28" ry="10" transform="rotate(-60 30 30)"/>
+        <circle cx="30" cy="30" r="3" fill="currentColor"/><circle cx="47" cy="22" r="3" fill="currentColor"/>
+      </svg>
+      <div><h1>PIP-BOY</h1><span class="model">TASK.IO <span id="build"></span></span></div>
+      <div class="link"><span id="deviceState">CHECKING LINK</span><time id="clock"></time></div>
+    </div>
+    <div id="stats"><span id="level"></span><span>XP</span><meter aria-label="Level progress" id="xp" min="0" max="100"></meter><span id="xpText"></span><span id="caps"></span></div>
+    <nav id="tabs" aria-label="Pip-Boy sections"></nav>
+    <nav id="sections" aria-label="Current section"></nav>
+  </header>
+  <div id="storageWarning" role="alert"></div>
+  <div id="voiceMsgPhone" class="msg" role="status"></div>
+  <div id="confirmVoice" role="group" aria-label="Voice confirmation"></div>
+  <main>
+    <section data-tab="STAT" data-label="STATUS" hidden>
+      <h2>CONDITION</h2>
+      <div class="conditionPanel">
+        <div id="condition"></div>
+        <canvas id="scout" width="120" height="144" aria-hidden="true"></canvas>
+      </div>
+      <h2>ACTIVE EFFECTS</h2>
+      <div id="effects"></div>
+      <details><summary>REMAINING CHECK-INS TODAY</summary>
+        <div class="sub">Projected rewards include active perks and streak bonuses. Only unchecked habits appear here.</div>
+        <ul id="habitRewards"></ul>
+      </details>
+      <h2>CHARACTER PERKS</h2>
+      <div id="points"></div>
+      <div class="sub">Each level after 1 grants a point. Choices are permanent. Undoing rewards can pause bonuses until you regain the level.</div>
+      <ul id="catalog"></ul>
+      <details>
+        <summary>MILESTONES &amp; STATISTICS</summary>
+        <ul id="milestones"></ul>
+        <div class="sub">Total / last 7 days. Activity counts start with v0.9.0.</div>
+        <ul id="metrics"></ul>
+      </details>
+    </section>
+    <section data-tab="STAT" data-label="S.P.E.C.I.A.L." hidden>
+      <h2>ATTRIBUTES</h2>
+      <ul id="special"></ul>
+    </section>
+    <section data-tab="INV" data-label="GEAR" hidden>
+      <h2>CARRY WEIGHT</h2>
+      <div class="row"><select id="gearPreset"><option value="">Quick add a common item…</option></select></div>
+      <div class="row"><input type="text" id="gearName" placeholder="Item name" maxlength="30" /></div>
+      <div class="row">
+        <input type="text" id="gearWt" inputmode="decimal" placeholder="Weight" />
+        <select id="gearUnit"><option value="oz">oz</option><option value="lb">lb</option><option value="g">g</option><option value="kg">kg</option></select>
+        <button id="gearAdd">ADD</button>
+      </div>
+      <div class="sub">Preset weights are rough ballparks. Replace them with the real weight of your own item.</div>
+      <div class="msg" id="gearMsg"></div>
+      <div class="sub" id="gearTotals"></div>
+      <ul id="gearList"></ul>
+    </section>
+    <section data-tab="INV" data-label="APPAREL" hidden>
+      <h2>LOCAL FORECAST</h2>
+      <div class="row"><button id="wxRefresh">REFRESH WEATHER</button></div>
+      <div class="sub" id="wxState"></div>
+      <div class="sub">Weather comes from Open-Meteo. Your location is rounded to about 1 km before it is sent.</div>
+    </section>
+    <section data-tab="INV" data-label="AID" hidden>
+      <h2>DAILY COUNTERS</h2>
+      <div class="row">
+        <input type="text" id="aidName" placeholder="Name (water, vitamins…)" maxlength="24" />
+        <input type="text" id="aidTarget" inputmode="numeric" placeholder="Per day" style="max-width:80px" />
+        <button id="aidAdd">ADD</button>
+      </div>
+      <div class="sub">Entered by hand. The Even SDK does not expose R1 ring or health-app data.</div>
+      <ul id="aidList"></ul>
+    </section>
+    <section data-tab="INV" data-label="LISTS" hidden>
+      <h2>SHOPPING LISTS</h2>
+      <div class="row"><input type="text" id="listName" placeholder="New list name" maxlength="24" /><button id="listAdd">ADD LIST</button></div>
+      <div id="shopLists"></div>
+    </section>
+    <section data-tab="INV" data-label="NOTES" hidden>
+      <h2>FIELD NOTES</h2>
+      <div class="row"><input type="text" id="noteIn" placeholder="Quick note" maxlength="80" /><button id="noteAdd">ADD</button></div>
+      <ul id="noteList"></ul>
+      <div class="row"><textarea id="noteBulk" rows="4" placeholder="Paste notes here, one per line (for example copied from the Even Realities app)"></textarea></div>
+      <div class="row"><button id="noteImport">IMPORT PASTED LINES</button></div>
+      <div class="msg" id="noteMsg"></div>
+    </section>
+    <section data-tab="INV" data-label="UTILS" hidden>
+      <h2>HOLOTAPE · UTILITIES</h2>
+      <div class="sub">The optional Android helper, ROB-CO Link, shares active media and accepts playback controls. Enter its private 12-character pairing code here. Pairing also enables flashlight fallback, phone finder and optional offline speech. The phone chime follows sound settings.</div>
+      <div class="row">
+        <input id="pairCode" type="password" maxlength="12" placeholder="ROB-CO Link code" autocomplete="off" />
+        <button id="pair">PAIR</button><button id="unpair">FORGET</button>
+      </div>
+      <div id="pairState" class="sub"></div>
+      <div class="row"><button id="findPhone">FIND PHONE</button></div>
+      <div class="row"><button id="torchBtn">TURN FLASHLIGHT ON</button></div>
+      <div class="msg" id="torchMsg"></div>
+      <div class="row"><button id="utilPerm">REQUEST UTILITY PERMISSIONS</button></div>
+      <div class="sub" id="utilPermState"></div>
+      <div class="msg" id="utilMsg"></div>
+      <div class="sub">The phone first tries the WebView flashlight (without capturing images or video). If unsupported, ROB-CO Link can switch the torch natively. It turns the light off after two minutes.</div>
+    </section>
+    <section data-tab="DATA" data-label="QUESTS" hidden>
+      <h2>QUEST LOG <span id="questCount"></span></h2>
+      <form id="questForm">
+        <div class="row">
+          <input type="text" id="questIn" placeholder="Enter a new quest" maxlength="40" aria-label="Quest title" required />
+          <button id="questAdd" class="primary">+ ADD</button>
+        </div>
+        <div class="row options">
+          <label class="main"><input type="checkbox" id="questMain"> ★ Main quest</label>
+          <details id="dueOptions">
+            <summary>Due time</summary>
+            <input type="datetime-local" id="questDue" aria-label="Optional due time">
+          </details>
+        </div>
+      </form>
+      <div id="emptyQuests" hidden>
+        <svg viewBox="0 0 320 148" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <defs>
+            <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse">
+              <path d="M0 0H5" stroke-width="2"/>
+            </pattern>
+          </defs>
+          <g opacity=".65" stroke-width="1">
+            <circle cx="168" cy="78" r="58" fill="url(#hatch)"/>
+            <path d="M66 73H271M168 6V18M77 63h38m109-19h23m-17 5h36M83 32h40"/>
+            <circle cx="168" cy="78" r="64" stroke-dasharray="2 7"/>
+          </g>
+          <path d="M12 120l44-16 15 3 31-24 28 14 24-5 14 5 33-17 22 10 12-11 17 17 39 17 18 8" fill="var(--bg)"/>
+          <path d="M21 121l75-15 42 6 22-8 36 1 65-8 28 16 M41 125h93m-63 5h46m87-5h82m-78 5h33" opacity=".7"/>
+          <path d="M83 116V82l-3-8h6v16l5-2V78h5v12l-5 5h-5v20m-4-15-9-5V84h4v9l5 2M253 115V78m-9 2 18-5m-9 12-8-3m8 0 9-6M256 80q14 18 37 15"/>
+          <path d="M121 134l39-17-15-6 36-6-24 6 13 5-13 6 41 12" fill="currentColor" stroke="none"/>
+          <g stroke-width="2.6"><path d="M148 107l19-57 19 54m-32-15 24-15h-21l22 15h-25l28 14m-3-14-26 18m7-42h14m-7-16V29"/>
+          <circle cx="167" cy="29" r="4" fill="currentColor"/>
+          <path d="M156 19q-10 10 0 20m22-20q10 10 0 20M149 12q-17 17 0 34m36-34q17 17 0 34"/></g>
+        </svg>
+        <strong>NO ACTIVE QUESTS</strong>
+        <p>Add your first quest above.<br>Mark it ★ for 25 XP and 25 Caps.</p>
+      </div>
+      <ul id="questList"></ul>
+    </section>
+    <section data-tab="DATA" data-label="PERKS" hidden>
+      <h2>DAILY HABITS</h2>
+      <div class="row">
+        <input type="text" id="perkIn" placeholder="New daily habit" maxlength="30" />
+        <button id="perkAdd">ADD</button>
+      </div>
+      <ul id="perkList"></ul>
+    </section>
+    <section data-tab="DATA" data-label="CAL" hidden>
+      <h2>CALENDAR</h2>
+      <div class="row"><input type="text" id="evTitle" placeholder="Event title" maxlength="80" /></div>
+      <div class="row"><input type="datetime-local" id="evStart" /><input type="datetime-local" id="evEnd" /></div>
+      <div class="sub">Start (left) and optional end (right).</div>
+      <label class="main"><input type="checkbox" id="evAllDay" /> all day</label>
+      <div class="row">
+        <select id="evRepeat"><option value="">Does not repeat</option><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option><option value="YEARLY">Yearly</option></select>
+        <button id="evAdd">ADD EVENT</button>
+      </div>
+      <div class="msg" id="evMsg"></div>
+      <div class="sub" id="evCount"></div>
+      <ul id="evList"></ul>
+      <div class="sub">Google Calendar: this app cannot sync live (Google's calendar feeds block cross-origin requests and the API needs your own OAuth client). Export it instead: Google Calendar &gt; Settings &gt; Import &amp; export &gt; Export, or save your calendar's "Secret address in iCal format" link as a .ics file, then import it here. Import again whenever you want a refresh.</div>
+      <div class="row"><input type="file" id="icsFile" accept=".ics,text/calendar" /></div>
+      <div class="row"><textarea id="icsText" rows="4" placeholder="...or paste the .ics text here"></textarea></div>
+      <div class="row"><button id="icsImport">IMPORT CALENDAR FILE</button><button id="icsClear">CLEAR IMPORTED</button></div>
+      <div class="msg" id="icsMsg"></div>
+    </section>
+    <section data-tab="DATA" data-label="CLOCK" hidden>
+      <h2>FOCUS SESSION</h2>
+      <div class="sub">Finish a session for 15 XP and 15 Caps. Complete a quest and a habit today for 5 extra XP.</div>
+      <div id="focusClock"></div>
+      <h2>COUNTDOWN</h2>
+      <div id="timerClock"></div>
+      <h2>STOPWATCH</h2>
+      <output id="elapsed"></output>
+      <div class="row"><button id="swGo">START</button><button id="lap">LAP</button><button id="swReset">RESET</button></div>
+      <div id="lapTimes" class="sub"></div>
+    </section>
+    <section data-tab="MAP" data-label="MARKERS" hidden>
+      <h2>MAP MARKERS</h2>
+      <div class="row"><input type="text" id="wpName" placeholder="Name (optional)" maxlength="30" /></div>
+      <div class="row">
+        <input type="text" id="wpCoords" placeholder="lat,lng or Google Maps link" />
+        <button id="wpAdd">ADD</button>
+      </div>
+      <div class="row"><button id="wpHere">MARK CURRENT LOCATION</button></div>
+      <div class="msg" id="mapMsg"></div>
+      <ul id="wpList"></ul>
+    </section>
+    <section data-tab="RADIO" data-label="PLAYER" hidden>
+      <h2>RADIO · ROB-CO LINK</h2>
+      <label class="main"><input type="checkbox" id="radioChk" /> Connect to ROB-CO Link on this phone. Shares display visibility and media controls, receives track metadata.</label>
+      <div class="sub" id="radioState"></div>
+      <div class="sub" id="radioNow"></div>
+      <div class="row"><button id="rPrev">PREV</button><button id="rPlay">PLAY/PAUSE</button><button id="rNext">NEXT</button></div>
+      <div class="row"><button id="rBack">-10S</button><button id="rFwd">+10S</button><button id="rVd">VOL -</button><button id="rVu">VOL +</button></div>
+      <div class="row"><button id="rReconnect">RECONNECT</button></div>
+      <div class="msg" id="radioMsg"></div>
+      <div class="sub">Controls your current player through ROB-CO Link, included in the TorchBridge phone app. Pair it under INV → UTILS and start the bridge. Notification access is needed for active-player discovery.</div>
+    </section>
+    <section data-tab="SYSTEM" data-label="DISPLAY" hidden>
+      <h2>DISPLAY & STORAGE</h2>
+      <div id="system" class="sub"></div>
+
+      <div class="row"><button id="retrySave">SAVE NOW</button></div>
+      <div class="row"><button id="hideBtn">HIDE GLASSES DISPLAY</button></div>
+      <label class="main"><input type="checkbox" id="overlayChk" /> show running timers and due reminders in the corner while hidden</label>
+      <label class="main"><input type="checkbox" id="compassChk" /> compass strip (keeps GPS on while the display is visible)</label>
+      <div class="sub" id="battNote"></div>
+    </section>
+    <section data-tab="SYSTEM" data-label="VOICE" hidden>
+      <h2>VOICE CONTROL</h2>
+      <strong id="voiceMode"></strong>
+      <div class="sub">Choose VOICE on the G2 or tap LISTEN NOW. Wait for LISTENING before speaking one command.</div>
+      <button id="voiceTalk" class="primary">LISTEN NOW</button>
+      <p id="transcript" aria-live="polite"></p>
+      <div class="row"><input type="text" id="voiceCmd" placeholder='Type or dictate a command, e.g. "go to inventory"' /><button id="voiceRun">RUN</button></div>
+
+      <label><input type="checkbox" id="cloudOptIn"> Use cloud transcription</label>
+      <div id="offlineSetup" class="sub">Android 12+ · Enable offline voice in TorchBridge 2.1 and allow the phone mic. Pair under INV → UTILS. Requires an on-device US English speech pack. No key required.</div>
+      <div id="cloudSettings" hidden>
+      <div class="sub">Audio and your saved key go to the chosen provider. Switching providers clears the old key. Sample rate applies to phone audio only.</div>
+      <div class="row">
+        <select id="voiceProv"><option value="openai">OpenAI (whisper-1)</option><option value="groq">Groq (whisper-large-v3-turbo)</option></select>
+        <select id="voiceSrc"><option value="glasses">Glasses mic</option><option value="phone">Phone mic</option></select>
+      </div>
+      <div class="row"><input type="password" id="voiceKey" placeholder="Speech-to-text API key" autocomplete="off" /></div>
+      <div class="row"><input type="text" id="voiceRate" inputmode="numeric" placeholder="Phone mic sample rate (Hz)" /></div>
+      </div>
+      <button id="voiceSave">SAVE</button>
+      <div class="sub" id="voiceKeyState"></div>
+      <details><summary>Optional WebView speech</summary>
+        <p>The phone’s speech service may send audio online. Use only if you agree.</p>
+        <button id="voiceWeb">USE PHONE SERVICE</button>
+      </details>
+      <details><summary>Command reference</summary><p>“Open quests” · “How many quests do I have?” · “Show my status” · “Go to inventory” · “Complete laundry” · “Add quest patch the roof” · “Start a timer for ten minutes” · “Log water” · “Next song” · “Flashlight on”</p></details>
+      <button id="clearKey">REMOVE SAVED KEY</button>
+    </section>
+  </main>
+  <footer><span id="saveState"></span><button id="voiceShortcut" aria-label="Open voice control">◉ VOICE</button></footer>
+</body>
+</html>

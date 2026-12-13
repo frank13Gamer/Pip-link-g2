@@ -2,23 +2,15 @@
 
 The web app runs in the Even app. All loopback addresses refer to that phone. The manifest lists the endpoints, but a particular WebView may block cleartext HTTP, WebSockets, CORS preflight or private network access. Test inside the installed package. A successful desktop simulation proves only the client logic.
 
-## RADIO and Glance Companion
+## ROB-CO Link media bridge
 
-Turn on RADIO in SYSTEM or in the phone’s RADIO section. The client opens `ws://127.0.0.1:8080/` and retries after a failed connection while enabled. Turning it off closes the socket, stops retries and clears the last snapshot.
+RADIO is off by default. Pair the current 12-character ROB-CO Link code in **INV → UTILS**, enable its Android Notification access, and start its foreground service. Pip-Link connects to `ws://127.0.0.1:8082/` using WebSocket subprotocol `robco.<pairing-code>`. The service binds only to `127.0.0.1` and rejects missing or incorrect pairing codes. Stop the service to close the media socket.
 
-The current contract uses one UTF-8 text message per command.
+The companion selects an active playing Android media session first, otherwise the first active session. It registers callbacks for metadata and playback state, unregisters them when sessions disappear, and clears state when listener access disconnects. Android notification access is broad; the app uses it only to query active media sessions and does not forward unrelated notifications or artwork. Media access is owner-authorized in Android settings.
 
-| Direction | Message |
-| --- | --- |
-| To phone | `ui_visible` requests an updated snapshot. `ui_hidden` signals that the HUD is hidden. |
-| To phone | `play_pause`, `next`, `prev`, `vol_up`, `vol_down`, `seek_forward:10`, `seek_backward:10`. The suffix is seconds. |
-| To glasses | A JSON object with `title`, `artist`, `isPlaying`, `position` and `duration` in milliseconds. Optional fields include `volume`, `sourceApp`, `phoneBattery` and `companionVersion`. |
+Commands are UTF-8 JSON text: `{ "type": "ui_visible" }`, `{ "type": "ui_hidden" }`, `{ "type": "play_pause" }`, `{ "type": "next" }`, `{ "type": "prev" }`, `{ "type": "seek", "seconds": 10 }`, and `{ "type": "volume", "delta": -1 }`. Seek requests are bounded to ±300 seconds. A media action is dispatched only if supported by the active controller. Volume adjusts the music stream by one step.
 
-A connected socket does not confirm playback. Check the player and next snapshot. The socket is local and unauthenticated. Another app listening on that port could see commands or supply false metadata. Only use a trusted companion. Android notification access is broad and must be enabled for Glance separately.
-
-### Independent Android player design
-
-Keep Glance as the runtime dependency until a G2 test confirms bidirectional messages and reconnection after screen lock. A future native service can use a user-enabled [NotificationListenerService](https://developer.android.com/reference/android/service/notification/NotificationListenerService) with [MediaSessionManager.getActiveSessions](https://developer.android.com/reference/android/media/session/MediaSessionManager). Select a playing session, register a MediaController callback for metadata and playback, and gate each transport control on supported actions. Report no session or revoked access explicitly. Use MediaController volume methods only for adjustable sessions. Release callbacks on disconnect. Never forward unrelated notification content. Require a paired, versioned channel before exposing new controls.
+Snapshots identify the source as `app: "robco-link", version: 1` and include `title`, `artist`, `isPlaying`, `position` and `duration` (milliseconds), plus optional `volume` and `sourceApp`. Do not treat a successful WebSocket connection as confirmation that a player is active or a command succeeded; check later snapshots.
 
 ## Optional TorchBridge 2.1 (protocol v2)
 

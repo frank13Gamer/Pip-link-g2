@@ -22,10 +22,12 @@ import { version } from '../app.json'
 import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip } from './hudHeader'
 import { listenOffline } from './offlineSpeech'
 import { setupTerminal } from './terminal'
-import { drawIcon, drawScout, drawSky, type Icon, type Sky } from './icons'
+import { drawIcon, drawSky, type Icon, type Sky } from './icons'
+import { drawScout } from './scoutReference'
 import { BOOT_FRAMES } from './bootFrames'
 import { getTextWidth } from '@evenrealities/pretext'
 import { parseCommand, matches, toBytes, rms16, wav16, transcribe, VOICE_PRESETS, type VoiceCmd, type TabName } from './voice'
+import { mediaBridgeKeyAccepted, mediaHandshakeProtocols, mediaSnapshotUsable, mediaWireCommand } from './mediaBridge'
 
 /* ───────────────────────── types & constants ───────────────────────── */
 
@@ -343,9 +345,9 @@ async function helper(path: string, key = S.helperKey): Promise<HelperReply | nu
 }
 
 async function findPhone() {
-  if (!inEven || !S.helperKey) { voiceSay('PAIR TORCHBRIDGE ON PHONE'); return }
+  if (!inEven || !S.helperKey) { voiceSay('PAIR ROB-CO LINK ON PHONE'); return }
   const reply = await helper('/ring')
-  voiceSay(reply?.ring ? 'CHIME REQUESTED' : 'CHECK TORCHBRIDGE ON PHONE')
+  if (!reply?.ring) voiceSay('CHECK ROB-CO LINK ON PHONE')
 }
 
 function dropVideo(v?: HTMLVideoElement) { if (v) { v.srcObject = null; v.remove() } }
@@ -407,7 +409,7 @@ async function setTorch(on: boolean) {
       torch = { kind: 'webview', track: w.track, video: w.video }; torchMsg = ''
       return
     }
-    if (!S.helperKey) { torchMsg = `${w.reason}. PAIR TORCHBRIDGE.`; return }
+    if (!S.helperKey) { torchMsg = `${w.reason}. PAIR ROB-CO LINK.`; return }
     const h = await helper('/torch?on=1') // fall back to the TorchBridge helper app if it is running
     if (h?.on) { torch = { kind: 'helper' }; torchMsg = ''; return }
     torchMsg = h === null ? `${w.reason}. HELPER APP NOT RUNNING.` : `${w.reason}. HELPER COULD NOT SWITCH ON THE LED.`
@@ -854,16 +856,14 @@ const skyOf = (code: number): Sky =>
   code <= 1 ? 'clear' : code === 2 ? 'partly' : code === 3 ? 'cloud' : code === 45 || code === 48 ? 'fog'
   : wxIsSnow(code) ? 'snow' : code >= 95 ? 'storm' : wxIsWet(code) ? 'rain' : 'cloud'
 
-/* ───────────────────────── radio: Glance Companion media bridge ───────────────────────── */
-
-// Glance Companion (Android) runs a WebSocket server on the phone. It reads the active media session through a
-// notification listener, pushes JSON state, and runs plain-text commands through MediaController transport controls.
-const BRIDGE_URL = 'ws://127.0.0.1:8080/'
+// ROB-CO Link (Android) shares active media sessions through a local, paired WebSocket bridge.
+const BRIDGE_URL = 'ws://127.0.0.1:8082/'
 
 type Media = {
   title: string; artist: string; isPlaying: boolean
   position: number; duration: number // milliseconds
-  volume: number | null; sourceApp: string | null; version: string | null
+  volume: number | null; sourceApp: string | null
+  version: string | null
   at: number // when this snapshot arrived, so position can advance locally between pushes
 }
 let media: Media | null = null
@@ -872,6 +872,8 @@ let wsState: 'connecting' | 'open' | 'closed' = 'closed'
 let wsRetryAt = 0
 let sentVisible: boolean | null = null
 let lastCmd = ''
+let bridgeProblem = ''
+let helperVerified: boolean | null = null
 
 const CTRL: { label: string; cmd: string }[] = [
   { label: '◀10', cmd: 'seek_backward:10' },
@@ -886,55 +888,62 @@ let ctrlIdx = 2
 
 function enableRadio(enabled: boolean) {
   S.radio = enabled
+  bridgeProblem = ''
   const old = ws
-  clearCompanionBattery()
   ws = null; media = null; wsState = 'closed'; sentVisible = null
   old?.close()
   if (enabled) connectBridge()
   changed()
+  renderPhone()
 }
 
 function connectBridge() {
   if (!inEven || !S.radio) return
+  if (!S.helperKey) { wsState = 'closed'; return }
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
   wsRetryAt = Date.now() + 5000
   let sock: WebSocket
-  try { sock = new WebSocket(BRIDGE_URL) } catch { wsState = 'closed'; return }
-  ws = sock; wsState = 'connecting'
+  try { sock = new WebSocket(BRIDGE_URL, mediaHandshakeProtocols(S.helperKey)) } catch (e) { wsState = 'closed'; bridgeProblem = `WebSocket setup failed: ${(e as Error).message}`; return }
+  ws = sock; wsState = 'connecting'; bridgeProblem = 'Waiting for ROB-CO Link handshake'
   const deadline = window.setTimeout(() => {
-    if (ws === sock && wsState === 'connecting') sock.close()
+    if (ws === sock && wsState === 'connecting') {
+      bridgeProblem = 'Handshake timed out after 6 seconds'
+      sock.close()
+      renderPhone()
+    }
   }, 6000)
   sock.onopen = () => {
     if (ws !== sock) return
     clearTimeout(deadline)
-    wsState = 'open'; sentVisible = null; syncBridgeVisibility(); render(); renderPhone()
+    wsState = 'open'; bridgeProblem = ''; sentVisible = null; syncBridgeVisibility(); render(); renderPhone()
   }
   sock.onmessage = ev => {
     if (ws !== sock || typeof ev.data !== 'string') return
     try {
-      const m = JSON.parse(ev.data)
+      const m = JSON.parse(ev.data) as unknown
+      if (!mediaSnapshotUsable(m)) { bridgeProblem = 'ROB-CO Link sent invalid media data'; sock.close(); renderPhone(); return }
       media = {
-        title: String(m.title ?? ''), artist: String(m.artist ?? ''), isPlaying: !!m.isPlaying,
-        position: Number(m.position) || 0, duration: Number(m.duration) || 0,
-        volume: typeof m.volume === 'number' ? m.volume : null,
+        title: m.title,
+        artist: m.artist,
+        isPlaying: m.isPlaying,
+        position: m.position,
+        duration: m.duration,
+        volume: typeof m.volume === 'number' && Number.isFinite(m.volume) ? m.volume : null,
         sourceApp: typeof m.sourceApp === 'string' ? m.sourceApp : null,
-        version: typeof m.companionVersion === 'string' ? m.companionVersion : null,
-        at: Date.now(),
-      }
-      if (typeof m.phoneBattery === 'number') { // the bridge also reports the phone's battery: feeds the HP bar
-        phoneBattery = Math.max(0, Math.min(100, Math.round(m.phoneBattery)))
-        phoneBatteryNote = `Phone battery: ${phoneBattery}% (from Glance Companion)`
+        version: '1', at: Date.now(),
       }
       render(); renderPhone()
     } catch { /* ignore non-JSON frames */ }
   }
-  sock.onclose = () => {
+  sock.onclose = ev => {
     clearTimeout(deadline)
     if (ws !== sock) return
-    clearCompanionBattery()
+    if (wsState === 'connecting') bridgeProblem = ev.code === 1006
+      ? 'Handshake failed: check same phone, bridge running, code and local-network access'
+      : `Bridge closed during handshake (${ev.code})`
     ws = null; media = null; wsState = 'closed'; sentVisible = null; render(); renderPhone()
   }
-  sock.onerror = () => { /* onclose follows */ }
+  sock.onerror = () => { bridgeProblem = 'WebSocket failed; check ROB-CO Link is running on this phone'; renderPhone() }
 }
 
 /** Tells the companion whether the HUD is on screen: it only streams updates while visible. */
@@ -942,16 +951,25 @@ function syncBridgeVisibility() {
   if (!ws || ws.readyState !== WebSocket.OPEN) return
   const want = !hidden
   if (sentVisible === want) return
-  ws.send(want ? 'ui_visible' : 'ui_hidden'); sentVisible = want
+  const mapped = mediaWireCommand(want ? 'ui_visible' : 'ui_hidden')
+  if (mapped) { ws.send(JSON.stringify(mapped)); sentVisible = want }
 }
 
-function sendCmd(cmd: string): boolean {
+function sendBridgeMessage(message: string): boolean {
   if (!ws || ws.readyState !== WebSocket.OPEN) { lastCmd = 'NOT CONNECTED'; render(); return false }
-  ws.send(cmd); lastCmd = cmd
-  // the companion answers 'ui_visible' with a fresh snapshot, so the screen catches up right after the command lands
-  window.setTimeout(() => { if (ws?.readyState === WebSocket.OPEN && !hidden) ws.send('ui_visible') }, 500)
+  const mapped = mediaWireCommand(message)
+  if (!mapped) { lastCmd = 'UNSUPPORTED COMMAND'; render(); return false }
+  ws.send(JSON.stringify(mapped)); lastCmd = message
+  window.setTimeout(() => {
+    if (ws?.readyState === WebSocket.OPEN && !hidden) {
+      const refresh = mediaWireCommand('ui_visible')
+      if (refresh) ws.send(JSON.stringify(refresh))
+    }
+  }, 500)
   return true
 }
+
+function sendCmd(cmd: string): boolean { return sendBridgeMessage(cmd) }
 
 function mediaPosition(): number {
   if (!media) return 0
@@ -974,12 +992,7 @@ let deviceLink = ''
 let accessory: { battery?: number; charging?: boolean } | null = null
 let phoneBattery: number | undefined   // HP bar
 let phoneBatteryNote = 'Checking…'
-function clearCompanionBattery() {
-  if (phoneBatteryNote.includes('Glance Companion')) {
-    phoneBattery = undefined
-    phoneBatteryNote = 'Phone battery unavailable'
-  }
-}
+function clearCompanionBattery() {}
 
 /** The phone's battery is not part of the Even SDK, so this relies on the WebView's Battery Status API (Chromium/Android). */
 async function initPhoneBattery() {
@@ -1461,7 +1474,7 @@ function holoText(): string {
   if (holo === 'utils') {
     const flash = torchBusy ? 'FLASHLIGHT  …' : `FLASHLIGHT  ${torch ? '■ ON' : '□ OFF'}`
     const rows = plainRows(['◀ BACK', flash, 'FIND PHONE'], hcur.utils, 3)
-    const msg = hcur.utils === 2 ? [S.helperKey ? 'PRESS TO PLAY A CHIME' : 'PAIR TORCHBRIDGE ON PHONE'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
+    const msg = hcur.utils === 2 ? [S.helperKey ? 'PRESS TO PLAY A CHIME' : 'PAIR ROB-CO LINK ON PHONE'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
     return ['HOLOTAPE: UTILITIES', ...rows, ...msg].join('\n')
   }
   // notes
@@ -1498,10 +1511,10 @@ function mapText(): string {
 }
 
 function radioText(): string {
-  if (!S.radio) return 'RADIO OFF\nENABLE IN SYSTEM OR ON PHONE.\nREQUIRES GLANCE COMPANION.'
+  if (!S.radio) return 'RADIO OFF\nENABLE IN SYSTEM OR ON PHONE.\nREQUIRES ROB-CO LINK.'
   if (wsState !== 'open') {
     return [wsState === 'connecting' ? 'CONNECTING…' : 'OFFLINE', ' ',
-      'GLANCE COMPANION NOT FOUND.', 'OPEN IT ON THE PHONE, ALLOW', 'NOTIFICATION ACCESS, START THE BRIDGE.', ' '].join('\n')
+      'ROB-CO LINK NOT FOUND.', 'OPEN IT ON THE PHONE, ALLOW', 'NOTIFICATION ACCESS, START THE BRIDGE.', ' '].join('\n')
   }
   const idle = !media || !media.title || media.title === 'No Track'
   const state = idle ? 'IDLE' : media!.isPlaying ? '▶ ON AIR' : 'PAUSED'
@@ -2178,7 +2191,11 @@ function renderPhone() {
   $('voiceMsgPhone').textContent = voiceState !== 'idle' || Date.now() < voiceUntil ? voiceLog : ''
   $('voiceMode').textContent = S.voice.cloud ? 'ACTIVE · CLOUD / ' + S.voice.preset.toUpperCase() : 'ACTIVE · ANDROID OFFLINE'
   $('voiceKeyState').textContent = !inEven ? 'Open in Even for microphone access and transcription. Browser entries stay here.' : S.voice.key ? 'A speech-to-text key is saved on this phone.' : 'No speech-to-text key saved yet.'
-  $('pairState').textContent = !inEven ? 'Open in Even to pair TorchBridge.' : S.helperKey ? 'Pairing code saved' : 'No helper paired'
+  const pairState = $('pairState')
+  if (!inEven) pairState.textContent = 'Open in Even to pair ROB-CO Link.'
+  else if (!S.helperKey) pairState.textContent = 'No ROB-CO Link paired'
+  else if (wsState === 'open') pairState.textContent = 'ROB-CO Link connected'
+  else pairState.textContent = `${helperVerified === false ? 'Code saved; helper HTTP check failed' : 'Code saved'} · ${bridgeProblem || (S.radio ? 'bridge not connected' : 'RADIO disabled')}`
   $<HTMLButtonElement>('torchBtn').disabled = !inEven || torchBusy
   $<HTMLButtonElement>('unpair').disabled = !!torch || torchBusy || !S.helperKey
   $<HTMLButtonElement>('pair').disabled = !inEven || !!torch || torchBusy
@@ -2271,10 +2288,10 @@ function renderPhone() {
   for (const id of ['rPlay','rNext','rPrev','rBack','rFwd','rVd','rVu']) {
     $<HTMLButtonElement>(id).disabled = wsState !== 'open'
   }
-  $('radioState').textContent = !inEven ? 'Open in Even to use the phone media bridge.' : !S.radio ? 'Disabled. Enable to connect to Glance Companion.' : wsState === 'open'
-    ? `Connected to Glance Companion${media?.version ? ` v${media.version}` : ''}${media?.sourceApp ? ` · player: ${media.sourceApp}` : ''}`
-    : wsState === 'connecting' ? 'Connecting to Glance Companion…'
-    : 'Not connected. Open Glance Companion, allow notification access and start the bridge.'
+  $('radioState').textContent = !inEven ? 'Open in Even to use ROB-CO Link.' : !S.helperKey ? 'Pair ROB-CO Link in UTILITIES first.' : !S.radio ? 'Disabled. Enable to connect to ROB-CO Link.' : wsState === 'open'
+    ? `Connected to ROB-CO Link${media?.version ? ` v${media.version}` : ''}${media?.sourceApp ? ` · player: ${media.sourceApp}` : ''}`
+    : wsState === 'connecting' ? 'Connecting to ROB-CO Link…'
+    : 'Not connected. Open ROB-CO Link and start the bridge.'
   $('radioNow').textContent = wsState === 'open' && !idle
     ? `${media!.isPlaying ? 'Playing' : 'Paused'}: ${media!.title}${media!.artist && media!.artist !== 'Unknown Artist' ? ' - ' + media!.artist : ''} (${clockMs(mediaPosition())}${media!.duration ? ' / ' + clockMs(media!.duration) : ''})${media!.volume != null ? ` · volume ${media!.volume}%` : ''}`
     : wsState === 'open' ? 'Nothing playing.' : ''
@@ -2284,15 +2301,23 @@ $('findPhone').onclick = () => { void findPhone() }
 $('pair').onclick = async () => {
   const input = $<HTMLInputElement>('pairCode')
   const key = input.value.trim().toLowerCase()
-  if (!/^[a-f0-9]{12}$/.test(key)) { say('utilMsg', 'Enter the 12-character code shown in TorchBridge.'); return }
+  if (!mediaBridgeKeyAccepted(key)) { say('utilMsg', 'Enter the 12-character code shown in ROB-CO Link.'); return }
   const reply = await helper('/status', key)
-  if (reply?.version !== 2 || torch || torchBusy) {
-    say('utilMsg', 'Pairing failed. Check the code, stop the light and start TorchBridge v2.')
+  if (torch || torchBusy) {
+    say('utilMsg', 'Turn off the phone light before pairing.')
     return
   }
+  helperVerified = reply?.version === 2
+  if (!helperVerified) {
+    bridgeProblem = 'No valid HTTP status response; same phone and service required'
+    say('utilMsg', 'Pairing failed: no valid response from ROB-CO Link. Confirm the helper is running on this phone and retry.')
+    renderPhone()
+    return
+  }
+  bridgeProblem = ''
   input.value = ''
   S.helperKey = key
-  say('utilMsg', reply.torch ? 'Connected. LED available.' : 'Connected. No LED detected.')
+  say('utilMsg', reply?.torch ? 'Code verified; LED available.' : 'Code verified; no LED detected.')
   changed()
 }
 $('unpair').onclick = () => { S.helperKey = ''; say('utilMsg', 'Code removed.'); changed() }
@@ -2396,7 +2421,7 @@ $('wpAdd').onclick = () => {
 $('wpHere').onclick = async () => { say('mapMsg', (await markHere()) ? '' : 'No location fix. Check the location permission and try again outdoors.') }
 for (const [id, cmd] of [['rPrev', 'prev'], ['rPlay', 'play_pause'], ['rNext', 'next'], ['rBack', 'seek_backward:10'],
   ['rFwd', 'seek_forward:10'], ['rVd', 'vol_down'], ['rVu', 'vol_up']] as const) {
-  $(id).onclick = () => { if (!sendCmd(cmd)) say('radioMsg', 'Not connected to Glance Companion.'); else say('radioMsg', '') }
+  $(id).onclick = () => { if (!sendCmd(cmd)) say('radioMsg', 'ROB-CO LINK NOT CONNECTED.'); else say('radioMsg', '') }
 }
 $('rReconnect').onclick = () => enableRadio(true)
 $<HTMLInputElement>('radioChk').onchange = e => enableRadio((e.target as HTMLInputElement).checked)
@@ -2442,7 +2467,7 @@ async function startVoice() {
     ($<HTMLSelectElement>('voiceProv').value !== S.voice.preset || $<HTMLSelectElement>('voiceSrc').value !== S.voice.source))) { voiceSay('SAVE VOICE MODE FIRST'); return }
   if (!S.voice.cloud) {
     const key = S.helperKey
-    if (!key) { voiceSay('PAIR TORCHBRIDGE 2.1 IN INV / UTILS'); return }
+    if (!key) { voiceSay('PAIR ROB-CO LINK IN INV / UTILS'); return }
     setVoiceState('offline')
     voiceSay('OPENING PHONE MIC…')
     try {
@@ -2711,7 +2736,7 @@ window.setInterval(() => {
   if (finished) { save(); renderPhone() }
   refreshClocks()
   if (gpsError && locOn && !wantsGPS() && battTick % 10 === 0) void syncLocation()
-  if (S.radio && wsState === 'closed' && Date.now() >= wsRetryAt) connectBridge()
+  if (S.radio && S.helperKey && wsState === 'closed' && Date.now() >= wsRetryAt) connectBridge()
   syncBridgeVisibility()
   if (tab === T.INV && invSec === 1 && !hidden && wxState !== 'loading'
       && (!weather || Date.now() - weather.at > WX_STALE_MS) && Date.now() - wxTried > 60000) void fetchWeather()

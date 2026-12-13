@@ -3,7 +3,7 @@ type Response = { session?: string; error?: string; ready?: boolean; text?: stri
 /** The paired helper owns the mic. Only a final transcript crosses loopback. */
 export async function listenOffline(request: (path: string) => Promise<Response | null>, onReady: () => void) {
   const start = await request('/speech')
-  if (!start?.session) throw new Error(start?.error || 'Check TorchBridge 2.1 and pairing')
+  if (!start?.session) throw new Error(start?.error || 'Check ROB-CO Link and pairing')
   const end = Date.now() + 15000
   let ready = false
   while (Date.now() < end) {

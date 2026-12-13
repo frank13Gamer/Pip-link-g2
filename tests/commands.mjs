@@ -3,6 +3,44 @@ import test from 'node:test'
 import { getTextWidth } from '@evenrealities/pretext'
 import { matches, parseCommand } from '../src/voice.ts'
 import { TABS, TAB_WIDTH, CLOCK_WIDTH, CLOCK_X, tabStrip, clockStrip } from '../src/hudHeader.ts'
+import { mediaWireCommand } from '../src/mediaBridge.ts'
+import { mediaSnapshotAccepted, mediaSnapshotUsable, mediaBridgeKeyAccepted, mediaHandshakeProtocols, mediaHandshakeAccepted } from '../src/mediaBridge.ts'
+
+test('media commands map only supported player controls', () => {
+  assert.deepEqual(mediaWireCommand('play_pause'), { type: 'play_pause' })
+  assert.deepEqual(mediaWireCommand('seek_forward:10'), { type: 'seek', seconds: 10 })
+  assert.deepEqual(mediaWireCommand('seek_backward:10'), { type: 'seek', seconds: -10 })
+  assert.equal(mediaWireCommand('seek_forward:999999'), null)
+  assert.equal(mediaWireCommand('shell rm -rf /'), null)
+})
+
+test('media snapshots require the paired ROB-CO Link identity', () => {
+  assert.equal(mediaSnapshotAccepted({ app: 'robco-link', version: 1 }), true)
+  assert.equal(mediaSnapshotAccepted({ app: 'glance-companion', version: 1 }), false)
+  assert.equal(mediaSnapshotAccepted({ app: 'robco-link', version: 2 }), false)
+  assert.equal(mediaSnapshotAccepted(null), false)
+})
+
+test('usable media snapshots require correctly typed media state', () => {
+  const snapshot = { app: 'robco-link', version: 1, title: 'Song', artist: 'Artist', isPlaying: true, position: 1000, duration: 9000 }
+  assert.equal(mediaSnapshotUsable(snapshot), true)
+  assert.equal(mediaSnapshotUsable({ ...snapshot, isPlaying: 'yes' }), false)
+  assert.equal(mediaSnapshotUsable({ ...snapshot, duration: '9000' }), false)
+  assert.equal(mediaSnapshotUsable({ app: 'robco-link', version: 1, error: 'no session' }), false)
+})
+
+test('media bridge pairing accepts only 12 hexadecimal characters', () => {
+  assert.equal(mediaBridgeKeyAccepted('A1B2C3D4E5F6'), true)
+  assert.equal(mediaBridgeKeyAccepted('not-a-code'), false)
+  assert.equal(mediaBridgeKeyAccepted('a1b2c3d4e5f'), false)
+})
+
+test('media WebSocket handshake offers an acceptable protocol', () => {
+  assert.deepEqual(mediaHandshakeProtocols('a1b2c3d4e5f6'), ['robco.a1b2c3d4e5f6', 'robco.v1'])
+  assert.equal(mediaHandshakeAccepted('robco.a1b2c3d4e5f6', ['robco.a1b2c3d4e5f6', 'robco.v1']), true)
+  assert.equal(mediaHandshakeAccepted('robco.v1', ['robco.a1b2c3d4e5f6', 'robco.v1']), true)
+  assert.equal(mediaHandshakeAccepted('other.v1', ['robco.a1b2c3d4e5f6', 'robco.v1']), false)
+})
 
 test('commands normalize speech and preserve target scope', () => {
   for (const [phrase, tab] of [['Open STAT', 'STAT'], ['Hey Pip-Boy, open inventory!', 'INV'], ['open radio', 'RADIO']])
