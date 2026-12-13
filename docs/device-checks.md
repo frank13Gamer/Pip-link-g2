@@ -1,12 +1,12 @@
-# G2 test sheet · Pip-Link 0.10.2
+# G2 test sheet · Pip-Link 0.10.4
 
-**Status** — v0.10.2 G2 package built and awaiting physical checks. [Download the G2 package](../Pip-link-g2-v0.10.2.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
+**Status** — v0.10.4 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
 
 Record the Even app version, G2 firmware, phone model and OS, input device, package hash, and any failing steps. Never include keys, pairing codes, raw saves or precise coordinates in issue reports.
 
 ## 1 · Startup and controls
 
-- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.10.1. Repeat with a press during boot.
+- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.10.4. Repeat with a press during boot.
 - [ ] Try swipes, press, double press and long press from the temple and ring if available. While hidden, swipes and single presses should do nothing. Double press should restore the same tab.
 - [ ] Check long quest names, dates, media titles, menus and the overlay for clipping. Note delays or dropped inputs, especially during quick tab switches.
 - [ ] Cycle all six tabs. Confirm every label stays visible without scrolling, the selection moves and the right-hand date and clock fit.
@@ -25,7 +25,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 3 · Progression
 
-- [ ] Swipe from STAT to CONDITION. Confirm the scout appears beside all five lines with no overlap. Navigate away, hide and restore, then return. Check for leftover images or missing text.
+- [ ] Swipe from STAT to CONDITION. Compare the figure with [the original](https://github.com/frank13Gamer/Pip-link-g2/issues/13#issuecomment-7665807842). Check the face, both hands and feet on the phone and monochrome G2. Verify the figure stays square beside all five lines with no overlap, including offline after a cold start. Navigate away, hide and restore, then return. Check for leftover images or missing text.
 - [ ] Compare PROGRESS with the phone statistics before and after crossing a level threshold, undo and restart. Check level gain, unlocks, focus completions and saved markers.
 
 - [ ] Compare STAT → ACTIVE EFFECTS on the glasses and phone. Check the focus preview before and after both daily goals, then undo one. Compare projected rewards with an actual check-in on day three.
@@ -35,7 +35,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 4 · Optional Android integrations
 
-- [ ] Install the [3.0 debug test APK](../ROB-CO-Link-3.0-debug.apk), enable ROB-CO Link under Android Notification access, start the bridge, pair Pip-Link with its code, then enable RADIO. Confirm track metadata, playback controls, volume/seek behavior, reconnect after phone sleep, and clean handling with no active session. This replaces the old Glance Companion dependency.
+- [ ] Install the ROB-CO Link 3.0 debug test APK from the artifacts folder in the [owner’s upload](../Pip-link-github-upload.zip), enable ROB-CO Link under Android Notification access, start the bridge, pair Pip-Link with its code, then enable RADIO. Confirm track metadata, playback controls, volume/seek behavior, reconnect after phone sleep, and clean handling with no active session. This replaces the old Glance Companion dependency.
 - [ ] Follow the [TorchBridge instructions](../android-torchbridge/README.md). Test a wrong code, correct code and FORGET. Check the notification chime at normal volume and on silent. Test both the WebView torch and helper fallback where supported.
 - [ ] Verify manual off, two-minute shutoff and stopping the Android helper while its LED is on. Check behavior with the camera busy and with the helper absent.
 
@@ -47,12 +47,12 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ### Local build record
 
-Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. Eight Node tests passed, including level gain and undo. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. TorchBridge compiled against Android SDK 34 and its test signature verified. Hardware and live services remain unchecked.
+Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. Thirteen Node tests passed, including level gain and undo. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. The packaged portrait matches the original PNG in the browser build. The Android helper is unchanged. Hardware and live services remain unchecked.
 
 SHA-256
 
 ```text
-c4879ccce3f7e10d5dbae84fd0ad7700f1db67a296f1ed095b70ed934b6de761  pipboy-task-io.ehpk
+3bbd1f65d34027c10eebc3de3b5b586d691820b79fc8f2388be92502998700b6  pipboy-task-io.ehpk
 a68094a35a95443e46f63a489285839aa08b8d1325dab6d1dc9bf225b1508573  android-torchbridge/TorchBridge-v2.1-test.apk
 ```
 

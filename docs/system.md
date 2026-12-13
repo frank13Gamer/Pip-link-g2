@@ -1,4 +1,4 @@
-# SYSTEM field guide · 0.10.1
+# SYSTEM field guide · 0.10.4
 
 The G2 shows the installed app version above five rows. Swipe to select a row and press once to use it.
 
@@ -6,7 +6,7 @@ The G2 shows the installed app version above five rows. Swipe to select a row an
 | --- | --- | --- |
 | COMPASS | Course strip setting, phone GPS state and, with a fresh fix and compass enabled, a direction or MOVE | Toggle the strip. MAP still requests location while visible. |
 | OVERLAY | ON or OFF | Toggle the compact readout explained below. |
-| RADIO | OFF, CONNECTING, OPEN or CLOSED for the Glance socket | Toggle the connection. Enabled clients retry after disconnection. OPEN confirms a connection only. |
+| RADIO | OFF, CONNECTING, OPEN or CLOSED for the ROB-CO Link socket | Toggle the connection. Enabled clients retry after disconnection. OPEN confirms a connection only. |
 | VOICE | OFFLINE · PHONE or the saved cloud microphone and provider, with NO KEY if missing | Show the phone setup hint. Start listening from the G2 menu or phone. The mode label cannot confirm microphone or helper availability. |
 | STORAGE | READY before a write, SAVING during a write, SAVED on success, SAVE FAILED or LOAD FAILED | Save again. If loading failed, writes are blocked to protect the unreadable save. Restart before editing. |
 
@@ -24,4 +24,4 @@ Double press to hide the main HUD. With OVERLAY on, the top right can still show
 
 - **SYSTEM → DISPLAY** shows version, GPS and storage. SAVE NOW retries writes unless loading failed. HIDE or SHOW GLASSES DISPLAY changes HUD visibility. The two checkboxes mirror compass and overlay. Battery notes report phone availability and any supplied glasses or other-device percentages. The extra reading cannot identify an accessory model.
 - **SYSTEM → VOICE** offers typed input, listening, transcript and confirmation controls, Android setup, cloud opt-in, provider, microphone source, key management, phone sample rate and optional WebView speech. See [voice setup](../README.md#voice-commands).
-- **RADIO** on the phone houses its switch and reconnect control. See [Glance requirements](companion.md). Browser editing uses separate local storage and cannot verify the G2 or host services.
+- **RADIO** on the phone houses its switch and reconnect control. See [ROB-CO Link requirements](companion.md). Browser editing uses separate local storage and cannot verify the G2 or host services.

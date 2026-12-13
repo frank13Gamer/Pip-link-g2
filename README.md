@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.10.2 G2 test build](Pip-link-g2-v0.10.2.ehpk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.10.4 G2 test build](pipboy-task-io.ehpk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -40,9 +40,9 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 
 Swipe on the STAT home screen for condition, character perks, milestones, statistics, active effects and progress. Press to return home. These are fictional game effects. HP and RAD indicate battery charge. Nothing here measures health.
 
-![Daily objectives and streaks alongside a helmeted field scout](docs/images/condition.png)
+![Daily objectives and streaks alongside the owner-supplied figure with outstretched arms](docs/images/condition.png)
 
-*CONDITION in the 0.10.1 browser editor. The scout is decorative. The glasses use a separate monochrome layout.*
+*CONDITION in the 0.10.4 browser editor. The browser uses the [original attachment from issue #13](https://github.com/frank13Gamer/Pip-link-g2/issues/13#issuecomment-7665807842). The G2 uses the same full frame at 144 × 144 in monochrome. The illustration is decorative.*
 
 - **Active effects** — Check the focus payout if you were to finish now. The total includes Scholar and the daily boost while active. READY TODAY counts unchecked habits eligible for a streak bonus. Expand **REMAINING CHECK-INS TODAY** on the phone for individual rewards. Previews use the same calculation as payouts and grant no credit.
 - **Levels** — Every 100 XP grants a level and one perk point. Choose a permanent perk on the phone under **STAT → STATUS → CHARACTER PERKS**. Scout adds 5 quest XP and Saver adds 3 Caps per habit check-in from level 2. Scholar adds 5 focus XP from level 3. Each costs one point.
@@ -122,4 +122,3 @@ Use the [owner checklist](docs/device-checks.md) to validate the actual G2, live
 - **Location and weather** — MAP and the compass use phone location. Turn off the compass under **SYSTEM** to avoid keeping GPS active outside MAP while the display is visible. The apparel forecast sends coordinates rounded to about 1 km to Open-Meteo.
 - **Calendar** — Add events manually or import an `.ics` file on the phone. Imports are snapshots. Export and import again to refresh them.
 - **Android media** — RADIO defaults to off. Pair ROB-CO Link in **INV → UTILS** using its 12-character code, enable Notification access in Android settings, start ROB-CO Link, then enable RADIO. This Pip-Link build uses the ROB-CO Link protocol on `ws://127.0.0.1:8082`.
-- **Scout illustration** — The STAT / CONDITION phone panel uses a classic vault-suit Pip-Boy portrait, scanline phosphor shading, cheerful face, and arm-mounted terminal, replacing the space-suit scout.
