@@ -9,7 +9,7 @@ export async function listenOffline(request: (path: string) => Promise<Response 
   while (Date.now() < end) {
     await new Promise(resolve => setTimeout(resolve, 200))
     const result = await request('/speech/' + encodeURIComponent(start.session))
-    if (!result || result.error) throw new Error(result?.error || 'Lost TorchBridge connection')
+    if (!result || result.error) throw new Error(result?.error || 'Lost ROB-CO Link connection')
     if (result.text) return { text: result.text, uncertain: !!result.uncertain }
     if (result.ready && !ready) { ready = true; onReady() }
   }

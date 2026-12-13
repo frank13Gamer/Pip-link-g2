@@ -3,7 +3,7 @@ import test from 'node:test'
 import { getTextWidth } from '@evenrealities/pretext'
 import { matches, parseCommand } from '../src/voice.ts'
 import { TABS, TAB_WIDTH, CLOCK_WIDTH, CLOCK_X, tabStrip, clockStrip } from '../src/hudHeader.ts'
-import { mediaWireCommand } from '../src/mediaBridge.ts'
+import { mediaWireCommand, playbackPosition } from '../src/mediaBridge.ts'
 import { mediaSnapshotAccepted, mediaSnapshotUsable, mediaBridgeKeyAccepted, mediaHandshakeProtocols, mediaHandshakeAccepted } from '../src/mediaBridge.ts'
 
 test('media commands map only supported player controls', () => {
@@ -82,4 +82,13 @@ test('all six tabs stay in fixed order and fit beside every calendar month', () 
     const time = clockStrip(new Date(2026, month, 28, 23, 58))
     assert.ok(getTextWidth(time) < CLOCK_WIDTH - 16, time)
   }
+})
+
+test('media progress follows playback rate and respects pauses, live streams and boundaries', () => {
+  assert.equal(playbackPosition(1000, 60000, 1.5, 2000), 4000)
+  assert.equal(playbackPosition(1000, 60000, 0, 2000), 1000)
+  assert.equal(playbackPosition(1000, 0, 1, 2000), 3000)
+  assert.equal(playbackPosition(59000, 60000, 1, 2000), 60000)
+  assert.equal(playbackPosition(1000, 60000, -1, 2000), 0)
+  assert.equal(playbackPosition(1000, 60000, 1, -100), 1000)
 })

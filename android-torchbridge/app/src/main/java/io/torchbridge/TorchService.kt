@@ -39,6 +39,7 @@ class TorchService : Service() {
     private val autoOff = Runnable { if (ownsLight) setLight(false) }
     @Volatile private var stopping = false
     @Volatile private var server: ServerSocket? = null
+
     @Volatile private var torchOn = false
 
     private val torchCb = object : CameraManager.TorchCallback() {
@@ -61,24 +62,30 @@ class TorchService : Service() {
         } }.getOrNull()
         runCatching { cm.registerTorchCallback(torchCb, null) }
         startServer()
+        MediaBridgeServer.start(pairingCode())
+        MediaSessionListener.currentInstance()?.refreshIfConnected()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+
         if (intent?.action == ACTION_TOGGLE) setLight(!torchOn)
         if (intent?.action == ACTION_RING) ring()
         if (intent?.action == ACTION_SPEECH && Build.VERSION.SDK_INT >= 31) {
             speech.enabled = true
             try { goForeground() } catch (_: SecurityException) {
                 speech.stop()
-                android.widget.Toast.makeText(this, "Check microphone access and reopen TorchBridge", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, "Check microphone access and reopen ROB-CO Link", android.widget.Toast.LENGTH_LONG).show()
             }
         }
+
         return START_NOT_STICKY
     }
 
     @Synchronized override fun onDestroy() {
         stopping = true
         speech.stop()
+        MediaBridgeServer.stop()
+        MediaSessionListener.currentInstance()?.refreshIfConnected()
         main.removeCallbacksAndMessages(null)
         sound?.stop()
         if (ownsLight) setLight(false)
@@ -92,11 +99,11 @@ class TorchService : Service() {
     private fun goForeground() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "TorchBridge", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "ROB-CO Link", NotificationManager.IMPORTANCE_LOW))
         }
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-        val n = b.setContentTitle("TorchBridge is running")
-            .setContentText(if (speech.enabled) "Offline push-to-talk enabled" else "Utilities on 127.0.0.1:$PORT")
+        val n = b.setContentTitle("ROB-CO Link is running")
+            .setContentText(if (speech.enabled) "Media, utilities and offline push-to-talk" else "Media and utilities on ports 8082 and 8081")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setOngoing(true)
             .build()
@@ -150,7 +157,7 @@ class TorchService : Service() {
         }.getOrDefault(false)
     }
 
-    private fun json() = "{\"app\":\"torchbridge\",\"version\":2,\"torch\":${camId != null},\"on\":$torchOn}"
+    private fun json() = "{\"app\":\"robco-link\",\"version\":2,\"torch\":${camId != null},\"on\":$torchOn}"
 
     private fun handle(s: Socket) {
         s.use {
@@ -197,5 +204,6 @@ class TorchService : Service() {
         const val ACTION_SPEECH = "io.torchbridge.SPEECH"
         const val ACTION_RING = "io.torchbridge.RING"
         const val ACTION_TOGGLE = "io.torchbridge.TOGGLE"
+
     }
 }
