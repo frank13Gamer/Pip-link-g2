@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.12.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.2 Android APK](android-torchbridge/ROB-CO-Link-3.2-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.13.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.3 Android APK](android-torchbridge/ROB-CO-Link-3.3-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -53,6 +53,10 @@ Swipe on the STAT home screen for condition, character perks, milestones, statis
 
 Quest progress, settings, tracked markers, timers and focus countdowns use the Even app’s local save. Running countdowns catch up when the app reopens. The stopwatch and its laps are session-only. If SYSTEM shows a save failure, retry before closing. A load failure blocks writes to protect the previous save.
 
+## Spend Caps offline
+
+Tap the Caps balance or open **INV → BOS**. The Brotherhood of Steel Quartermaster has permanent supplies and collectibles. The Wasteland Exchange replaces six offers each Friday at local midnight. Inspect an item and confirm to buy. Use **PACK** for temporary SPECIAL bonuses and **LEDGER** to review rewards and spending. Purchases stay in the existing local save. Undoing a spent reward can leave a negative balance until you earn it back. [Prices, screenshot and save rules](docs/economy.md)
+
 ## RADIO on Android
 
 [Install ROB-CO Link](android-torchbridge/README.md) on the phone running Even. Tap **Enable media access**, grant Notification access, then tap **Start ROB-CO Link**. Pair the private code in **INV → UTILS** and turn on RADIO. Play a song or podcast to see the title, artist and elapsed time. Try play/pause, previous, next, ten-second seeks and volume. Controls depend on the active player.
@@ -61,11 +65,15 @@ This companion replaces Glance Companion and includes the former TorchBridge uti
 
 ## Field tools and device status
 
-The owner [reported working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [working RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [0.12.0 hardware checks](docs/device-checks.md) are still pending.
+The owner [reported working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [working RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [0.13.0 hardware checks](docs/device-checks.md) are still pending.
 
 On the phone, select **MAP**, choose walking or driving, type a place or use **SPEAK DESTINATION** with offline voice. “Walk to Central Park” also prepares a route. Verify the destination before tapping **OPEN GOOGLE MAPS**. That action shares the destination with Google. Favorites and recent destinations each hold eight entries in the save. Set up routes before driving.
 
-The local plot shows saved markers from above or in perspective. Google Maps opens separately for road maps and navigation. With [ROB-CO Link](android-torchbridge/README.md) navigation sharing enabled, MAP can show turn and distance text when Google supplies it. Even may suspend updates in the background. Missing GPS speed displays as dashes. For stationary direction, **MAG** follows the paired phone. See [compass sources](docs/system.md) for the G2 sensor limits.
+With ROB-CO Link 3.3 paired, tap the Android notification to open Maps outside the Even WebView. **SHOW MAP ON G2** needs a fresh GPS fix. The north-up plot shows your position and markers out to 320 m, with farther markers on the rim. Press for the marker list. Reopen MAP to return to the plot.
+
+**PREVIEW ROUTE** optionally draws a Google Maps route line on the phone and glasses with a [Routes API key](android-torchbridge/README.md#google-maps). It sends precise GPS and destination to Google and can incur charges. The preview shows the original trip distance and duration. It does not reroute or render 3D streets.
+
+The local phone plot shows saved markers from above or in perspective. Google Maps opens separately for road maps and navigation. With [ROB-CO Link](android-torchbridge/README.md) navigation sharing enabled, MAP can show turn and distance text when Google supplies it. Even may suspend updates in the background. Missing GPS speed displays as dashes. For stationary direction, **MAG** follows the paired phone. See [compass sources](docs/system.md) for the G2 sensor limits.
 
 Use the Utilities holotape with the paired Android helper for the alarm finder or remote camera. Loud finder is opt-in. Unlock the phone and open the camera preview before shooting. “Start video” records silently and “Stop video” ends capture.
 
@@ -75,7 +83,7 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 
 ### Offline push-to-talk
 
-1. Install the [ROB-CO Link 3.2 test APK](android-torchbridge/ROB-CO-Link-3.2-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
+1. Install the [ROB-CO Link 3.3 test APK](android-torchbridge/ROB-CO-Link-3.3-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
 2. [Pair the helper](android-torchbridge/README.md) in **INV → UTILS**. In ROB-CO Link tap **Enable offline voice** and allow microphone access. Leave **Use cloud transcription** unchecked. Tap **SAVE** after changing modes.
 3. In Even tap **LISTEN NOW** or open the G2 menu and choose **VOICE**. Wait for **LISTENING** and speak one command into the **phone**. The glasses can start the request. The helper listens once and returns the transcript locally. There is no wake word or automatic cloud fallback.
 

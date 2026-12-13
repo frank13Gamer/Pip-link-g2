@@ -1,0 +1,204 @@
+// All prices and effects come from the installed catalog, never from a save.
+type Effect = 'STR' | 'INT' | 'collect'
+type Category = 'Medical Supplies' | 'Field Equipment' | 'Special Orders' | 'Exchange'
+function supply(id: string, name: string, category: Category, price: number, effect: Effect, rarity = 'Common') {
+  const stackable = effect !== 'collect'
+  const description = stackable ? '+2 ' + effect + ' for 30 min · game only' : 'Collection only · no device effect'
+  return { id, name, category, price, effect, rarity, stackable, description }
+}
+export const shop = [
+  supply('stim', 'Stimpak', 'Medical Supplies', 20, 'collect'),
+  supply('rad', 'RadAway', 'Medical Supplies', 20, 'collect'),
+  supply('buff', 'Buffout', 'Medical Supplies', 15, 'STR'),
+  supply('mint', 'Mentats', 'Medical Supplies', 15, 'INT'),
+  supply('kit', 'Repair Kit', 'Field Equipment', 35, 'collect'),
+  supply('seal', 'Knight Insignia', 'Special Orders', 75, 'collect', 'Rare'),
+]
+export const pool = [
+  supply('ration', 'Trail Ration', 'Exchange', 10, 'STR'),
+  supply('journal', 'Field Journal', 'Exchange', 10, 'INT'),
+  supply('plate', 'Steel Nameplate', 'Exchange', 25, 'collect', 'Rare'),
+  supply('relay', 'Relay Badge', 'Exchange', 30, 'collect', 'Rare'),
+  supply('chart', 'Star Chart', 'Exchange', 35, 'collect', 'Rare'),
+  supply('patch', 'Sentry Patch', 'Exchange', 25, 'collect', 'Rare'),
+  supply('brew', 'Scribe Brew', 'Exchange', 10, 'INT'),
+  supply('bar', 'Caravan Bar', 'Exchange', 10, 'STR'),
+  supply('token', 'Vault Token', 'Exchange', 30, 'collect', 'Rare'),
+  supply('pin', 'Signal Pin', 'Exchange', 25, 'collect', 'Rare'),
+  supply('coin', 'Paladin Coin', 'Exchange', 45, 'collect', 'Rare'),
+  supply('sigil', 'Ranger Sigil', 'Exchange', 30, 'collect', 'Rare'),
+  supply('flag', 'Outpost Flag', 'Exchange', 40, 'collect', 'Rare'),
+]
+export const item = (id: string) => [...shop, ...pool].find((i) => i.id === id)
+type Entry = {
+  id: string
+  time: number
+  day: string
+  kind: 'reward' | 'undo' | 'purchase'
+  amount: number
+  source: string
+  balance: number
+}
+type Stock = { week: string; ids: string[]; sold: string[] }
+type Owned = { id: string; quantity: number; source: Category }
+type Boost = { id: string; start: number; end: number }
+export type Economy = {
+  ledger: Entry[]
+  earned: number
+  spent: number
+  serial: number
+  owned: Owned[]
+  effects: Boost[]
+  stock: Stock
+}
+export type Wallet = { caps: number; economy?: Economy }
+
+function local(d: Date) {
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-')
+}
+function rotation(now: Date): Stock {
+  // Use calendar dates, not elapsed hours (a week may include a DST transition).
+  const friday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 2) % 7))
+  const week = local(friday)
+  const index = Math.floor(Date.parse(week) / 604800000)
+  const ids = Array.from(
+    { length: 6 },
+    (_, i) => pool[(((index * 6 + i) % pool.length) + pool.length) % pool.length].id,
+  )
+  return { week, ids, sold: [] }
+}
+export function nextFriday(e: Economy) {
+  const [y, m, d] = e.stock.week.split('-').map(Number)
+  return new Date(y, m - 1, d + 7)
+}
+const integer = (n: number) => Number.isSafeInteger(n) && n >= 0
+export function migrate(w: Wallet, now = new Date()) {
+  if (!Number.isSafeInteger(w.caps)) throw Error('Invalid Caps')
+  if (w.economy === undefined)
+    w.economy = { ledger: [], earned: w.caps, spent: 0, serial: 0, owned: [], effects: [], stock: rotation(now) }
+  const e = w.economy
+  if (
+    !e ||
+    !integer(e.serial) ||
+    !integer(e.spent) ||
+    !Number.isSafeInteger(e.earned) ||
+    !Array.isArray(e.ledger) ||
+    e.ledger.length > 100 ||
+    e.ledger.some(
+      (t) =>
+        !t ||
+        typeof t.id !== 'string' ||
+        !Number.isSafeInteger(t.amount) ||
+        typeof t.source !== 'string' ||
+        !Number.isSafeInteger(t.balance),
+    ) ||
+    !Array.isArray(e.owned) ||
+    e.owned.some((o) => !o || typeof o.id !== 'string' || !integer(o.quantity)) ||
+    !Array.isArray(e.effects) ||
+    e.effects.some((b) => !b || !integer(b.start) || !integer(b.end)) ||
+    !e.stock ||
+    !/^\d{4}-\d\d-\d\d$/.test(e.stock.week) ||
+    !Array.isArray(e.stock.sold) ||
+    !Array.isArray(e.stock.ids) ||
+    e.stock.ids.length !== 6 ||
+    new Set(e.stock.ids).size !== 6 ||
+    e.stock.ids.some((id) => item(id)?.category !== 'Exchange')
+  )
+    throw Error('Invalid economy')
+  return e
+}
+export function refresh(e: Economy, now = new Date()) {
+  const stock = rotation(now)
+  const changed = stock.week > e.stock.week
+  if (changed) e.stock = stock // never roll back stock on westbound travel
+  const count = e.effects.length
+  e.effects = e.effects.filter((b) => b.end > now.getTime())
+  return changed || count !== e.effects.length
+}
+export function bonus(e: Economy, stat: string, at = Date.now()) {
+  return (stat === 'STR' || stat === 'INT') &&
+    e.effects.some((b) => b.start <= at && b.end > at && item(b.id)?.effect === stat)
+    ? 2
+    : 0
+}
+export function post(
+  w: Wallet,
+  kind: Entry['kind'],
+  amount: number,
+  source: string,
+  id: string,
+  time = Date.now(),
+) {
+  const e = migrate(w)
+  if (
+    !['reward', 'undo', 'purchase'].includes(kind) ||
+    !id ||
+    !integer(amount) ||
+    !amount ||
+    e.ledger.some((t) => t.id === id)
+  )
+    return false
+  if (kind === 'purchase' && w.caps < amount) return false
+  const balance = w.caps + (kind === 'reward' ? amount : -amount)
+  if (!Number.isSafeInteger(balance)) return false
+  w.caps = balance
+  if (kind === 'purchase') e.spent += amount
+  else e.earned += kind === 'reward' ? amount : -amount
+  e.ledger.unshift({ kind, amount, source, id, time, day: local(new Date(time)), balance })
+  e.ledger.length = Math.min(100, e.ledger.length)
+  return true
+}
+export function available(w: Wallet, id: string, use: boolean, now = Date.now()) {
+  const e = migrate(w),
+    i = item(id),
+    n = e.owned.find((o) => o.id === id)?.quantity ?? 0
+  if (!i) return 'UNKNOWN ITEM'
+  if (use)
+    return !n ? 'NONE OWNED' : !i.stackable ? 'COLLECTION ONLY' : bonus(e, i.effect, now) ? 'ALREADY ACTIVE' : ''
+  if (i.category === 'Exchange' && (!e.stock.ids.includes(id) || e.stock.sold.includes(id))) return 'SOLD OUT'
+  if (n >= (i.stackable ? 9 : 1)) return 'LIMIT REACHED'
+  return w.caps < i.price ? 'INSUFFICIENT CAPS' : ''
+}
+// Prepare a complete snapshot. The caller publishes it only after the storage write succeeds.
+export function prepare(w: Wallet, id: string, use: boolean, serial: number, week: string, now = Date.now()) {
+  const draft = { caps: w.caps, economy: JSON.parse(JSON.stringify(migrate(w))) as Economy }
+  const e = draft.economy,
+    i = item(id)
+  refresh(e, new Date(now))
+  if (!i || serial !== e.serial || week !== e.stock.week || available(draft, id, use, now)) return
+  const o = e.owned.find((o) => o.id === id)
+  e.serial++
+  if (use) {
+    if (!o || !i.stackable) return
+    e.effects.push({ id, start: now, end: now + 1800000 })
+    o.quantity--
+  } else {
+    if (!post(draft, 'purchase', i.price, id, 'buy:' + e.serial, now)) return
+    if (o) o.quantity++
+    else e.owned.push({ id, quantity: 1, source: i.category })
+    if (i.category === 'Exchange') e.stock.sold.push(id)
+  }
+  return draft
+}
+
+// While the one storage write is in flight, a timer can finish or a quest can
+// change. Keep those credits after the purchase and rebase their balances.
+export function publish(
+  w: Wallet,
+  draft: NonNullable<ReturnType<typeof prepare>>,
+  before: string | undefined,
+  prior: number,
+) {
+  const live = w.economy!
+  const boundary = live.ledger.findIndex((t) => t.id === before)
+  const changes = live.ledger.slice(0, boundary < 0 ? live.ledger.length : boundary)
+  const cost = prior - draft.caps
+  draft.economy.ledger = [
+    ...changes.map((t) => ({ ...t, balance: t.balance - cost })),
+    ...draft.economy.ledger,
+  ].slice(0, 100)
+  draft.economy.earned = live.earned
+  w.caps -= cost
+  w.economy = draft.economy
+  return cost
+}

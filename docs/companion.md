@@ -24,6 +24,8 @@ The [Android helper](../android-torchbridge/README.md) binds to `http://127.0.0.
 | POST /torch?on=1 or POST /torch?on=0 | Same status after requesting an explicit LED state. |
 | POST /ring | `{"ring":true}` when alarm playback was requested. The optional loud mode temporarily requests maximum alarm volume and DND suspension where permitted. |
 | POST /heading | Optional `heading` in magnetic degrees from the phone rotation vector. Sampling stops after four seconds without requests. |
+| POST /navigate | A paired request with URL-encoded JSON in `X-Pip-Route` supplies destination and mode. A user-tapped Android notification opens a fixed Google Maps directions URL. |
+| POST /preview | Adds precise lat/lng to the same header. With a session key, the companion requests Google Routes over HTTPS. Returns a preview polyline, distance, duration and warnings or a status message. No automatic route polling. |
 | POST /map | Same as /heading plus optional `directions` from ongoing Google Maps navigation with explicit sharing enabled. |
 | POST /camera/open, /camera/photo, /camera/video, /camera/stop | Returns a status `message`. The visible Android camera owns capture. Media stays on the phone. |
 | POST /speech | Start one on-device recognition request. Returns a session UUID in `session` or an error. |

@@ -1,6 +1,6 @@
-# ROB-CO Link 3.2 for Android
+# ROB-CO Link 3.3 for Android
 
-[Download the test APK](ROB-CO-Link-3.2-test.apk) · [Checksums and device checks](../docs/device-checks.md)
+[Download the test APK](ROB-CO-Link-3.3-test.apk) · [Checksums and device checks](../docs/device-checks.md)
 
 ROB-CO Link brings the active Android player to Pip-Link’s RADIO tab. It also provides the phone finder, rear flashlight and optional offline speech. One service runs on the same phone as Even. Glance Companion is no longer required.
 
@@ -25,3 +25,11 @@ ROB-CO Link brings the active Android player to Pip-Link’s RADIO tab. It also 
 ## Build from source
 
 Open this folder in Android Studio with JDK 17, Gradle 8.7 and Android SDK 34. Build the debug APK with `gradle :app:assembleDebug`. Locally signed builds require a matching certificate to update an existing installation. The historical folder and package names preserve compatibility. See the [protocol notes](../docs/companion.md) for pairing and privacy details.
+
+## Google Maps
+
+Start the bridge, pair with Even and allow notifications. Choose a destination in Pip-Link MAP, tap OPEN GOOGLE MAPS and tap the Android notification. Android opens the Maps URL in its registered app or browser. This handoff needs no API key.
+
+For an optional route preview, enable Google Routes API in a billing-enabled Google Cloud project. Restrict a dedicated key to Routes API and set a quota. Enter it in ROB-CO Link and tap **Use key for this session**. The key stays in process memory. **Clear Maps key**, stopping the bridge or process exit clears it. Never put a key in GitHub, screenshots or an issue.
+
+Tap **PREVIEW ROUTE** with a GPS fix to send the precise origin and destination to Google over HTTPS. Charges may apply. The key stays out of the Even save. The route preview stays in memory. Turn text requires separate notification sharing and active Google Maps navigation. Check warnings and local walking conditions. Set up directions before moving.

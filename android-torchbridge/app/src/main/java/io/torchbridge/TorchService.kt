@@ -84,9 +84,12 @@ class TorchService : Service() {
     @Synchronized override fun onDestroy() {
         stopping = true
         speech.stop()
+        RouteDesk.key = ""
+        getSystemService(NotificationManager::class.java).cancel(32)
         MediaBridgeServer.stop()
         MediaSessionListener.currentInstance()?.refreshIfConnected()
         main.removeCallbacksAndMessages(null)
+        workers.shutdownNow()
         finder.stop()
         compass.stop()
         if (ownsLight) setLight(false)
@@ -116,6 +119,9 @@ class TorchService : Service() {
         else startForeground(1, n)
     }
 
+    private val workers = java.util.concurrent.ThreadPoolExecutor(2, 3, 30, java.util.concurrent.TimeUnit.SECONDS,
+        java.util.concurrent.ArrayBlockingQueue<Runnable>(6))
+
     private fun startServer() {
         Thread {
             try {
@@ -124,7 +130,7 @@ class TorchService : Service() {
                 ss.use {
                     while (!stopping) {
                         val client = ss.accept()
-                        runCatching { handle(client) }
+                        runCatching { workers.execute { runCatching { handle(client) } } }.onFailure { client.close() }
                     }
                 }
             } catch (_: Exception) { if (!stopping) stopSelf() }
@@ -173,17 +179,21 @@ class TorchService : Service() {
             val request = reader.readLine()?.split(" ") ?: return
             val method = request.first()
             val target = request.getOrNull(1) ?: return
+            var route = ""
             var code = ""
             var count = 0
             while (true) {
                 val line = reader.readLine() ?: return
                 if (line.isEmpty()) break
                 if (++count > 64) return
+                if (line.substringBefore(':').equals("X-Pip-Route", true)) route = line.substringAfter(':').trim().take(4096)
                 if (line.substringBefore(':').equals("X-Pip-Key", true)) code = line.substringAfter(':').trim()
             }
             val body = when {
                 method == "OPTIONS" -> ""
                 stopping || code != pairingCode() -> null
+                method == "POST" && (target == "/navigate" || target == "/preview") ->
+                    RouteDesk.request(this, target == "/preview", route)
                 method == "GET" && target == "/status" -> json()
                 method == "POST" && target == "/speech" -> speech.start()
                 method == "GET" && target.startsWith("/speech/") -> speech.poll(target.removePrefix("/speech/"))
@@ -199,7 +209,7 @@ class TorchService : Service() {
                 "Content-Type: application/json\r\n" +
                 "Access-Control-Allow-Origin: *\r\n" +
                 "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
-                "Access-Control-Allow-Headers: X-Pip-Key\r\n" +
+                "Access-Control-Allow-Headers: X-Pip-Key, X-Pip-Route\r\n" +
                 "Access-Control-Allow-Private-Network: true\r\n" +
                 "Content-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
             s.getOutputStream().apply { write(head.toByteArray()); write(payload); flush() }

@@ -140,6 +140,43 @@ def run(browser, url):
     expect(page.locator("#voiceMsgPhone")).to_contain_text("INCOMPLETE")
     expect(page.locator("#transcript")).to_contain_text("Complete quest")
 
+    page.click("#caps")
+    expect(page.locator("#balance")).to_contain_text("120 CAPS")
+    def inspect(name):
+        page.locator("#supplies li").filter(has_text=name).get_by_text("INFO").click()
+
+    inspect("Buffout")
+    # Exhaust actual Chromium origin storage, then retry after freeing it.
+    page.evaluate("""() => {
+      for(let n=2**20;n>=1;n>>=1) {
+        try {while(true) localStorage.setItem('fill'+localStorage.length,'a'.repeat(n))}
+        catch(e) {if(e.name!=='QuotaExceededError') throw e}
+      }
+    }""")
+    select("#supplies", "CONFIRM BUY")
+    expect(page.locator("#receipt")).to_contain_text("SAVE FAILED")
+    expect(page.locator("#caps")).to_have_text("120 CAPS")
+    page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('fill')).forEach(k=>localStorage.removeItem(k))")
+    inspect("Buffout")
+    page.get_by_role("button",name="CONFIRM BUY").evaluate("b=>{b.click();b.click()}")
+    expect(page.locator("#caps")).to_have_text("105 CAPS")
+    page.reload()
+    page.click("#caps")
+    select("#shelves","LEDGER")
+    expect(page.locator("#supplies")).to_contain_text("Buffout −15 → 105")
+    select("#shelves","PACK")
+    inspect("Buffout")
+    select("#supplies","CONFIRM USE")
+    expect(page.locator("#boosts")).to_contain_text("+2 STR")
+    select("#shelves","EXCHANGE")
+    expect(page.locator("#supplies li")).to_have_count(6)
+    page.reload()
+    page.click("#caps")
+    expect(page.locator("#boosts")).to_contain_text("+2 STR")
+    select("#shelves","PACK")
+    expect(page.locator("#supplies")).to_contain_text("Pack empty")
+    select("#shelves","QUARTERMASTER")
+
     for width in [320, 390, 960]:
         page.set_viewport_size({"width": width, "height": 800})
         for tab in page.locator("#tabs button").all():
@@ -148,6 +185,21 @@ def run(browser, url):
                 section.click()
                 assert page.evaluate("document.documentElement.scrollWidth") <= width, section.inner_text()
             assert page.evaluate("document.documentElement.scrollWidth") <= width, tab.inner_text()
+    # Verify migrations and that unreadable saves stay byte-for-byte intact.
+    page.evaluate("""() => {
+      const data=JSON.parse(localStorage.getItem('piplink.browser.v1'))
+      delete data.economy
+      localStorage.setItem('piplink.browser.v1',JSON.stringify(data))
+    }""")
+    page.reload()
+    expect(page.locator("#caps")).to_have_text("105 CAPS")
+    select("#tabs","STAT")
+    expect(page.locator("#catalog")).to_contain_text("ACTIVE")
+    page.evaluate("localStorage.setItem('piplink.browser.v1','{bad')")
+    page.reload()
+    page.fill("#questIn","Must not overwrite")
+    page.click("#questAdd")
+    assert page.evaluate("localStorage.getItem('piplink.browser.v1')") == "{bad"
     assert not errors, errors
     print("Browser storage, tasks, lists, command entry, progression and layouts passed")
 

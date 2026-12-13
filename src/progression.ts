@@ -1,8 +1,9 @@
+import { post, type Wallet } from './economy.ts'
 // The save keeps cumulative counts plus seven local calendar days of net activity.
 // Keep the original payout on reversible actions so new bonuses never inflate refunds.
 export type Metrics = ReturnType<typeof emptyMetrics>
 export type Activity = Exclude<keyof Metrics, 'xp' | 'caps'>
-export type Credit = { day: string; xp: number; caps: number }
+export type Credit = { event?: string; day: string; xp: number; caps: number }
 export type Progress = {
   total: Metrics
   days: Record<string, Metrics>
@@ -22,7 +23,7 @@ export function newProgress(): Progress {
   return { total: emptyMetrics(), days: {}, perks: [], bestStreak: 0 }
 }
 export function dayKey(d = new Date()) {
-  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
 }
 function weekStart() {
   const d = new Date()
@@ -31,7 +32,8 @@ function weekStart() {
 }
 export function recent(p: Progress) {
   const sum = emptyMetrics()
-  const from = weekStart(), today = dayKey()
+  const from = weekStart(),
+    today = dayKey()
   for (const [day, row] of Object.entries(p.days)) {
     if (day < from || day > today) continue
     for (const k of Object.keys(sum) as (keyof Metrics)[]) sum[k] += row[k]
@@ -39,7 +41,7 @@ export function recent(p: Progress) {
   return sum
 }
 
-type Player = { xp: number; caps: number; progress: Progress }
+type Player = Wallet & { xp: number; caps: number; progress: Progress }
 export const levelOf = (s: Player) => 1 + Math.floor(s.xp / 100)
 // Net levels attributable to the retained seven-day credits, including undo.
 export function recentLevels(s: Player, week: Metrics) {
@@ -47,13 +49,13 @@ export function recentLevels(s: Player, week: Metrics) {
 }
 export const points = (s: Player) => Math.max(0, levelOf(s) - 1 - s.progress.perks.length)
 
-export function perkStatus(s: Player, perk: typeof catalog[number]) {
+export function perkStatus(s: Player, perk: (typeof catalog)[number]) {
   const slot = s.progress.perks.indexOf(perk.id)
   if (slot >= 0) return slot < levelOf(s) - 1 && levelOf(s) >= perk.level ? 'ACTIVE' : 'PAUSED'
   return levelOf(s) < perk.level ? 'LOCKED' : points(s) ? 'UNLOCK' : 'NO POINTS'
 }
 
-export function unlock(s: Player, perk: typeof catalog[number]) {
+export function unlock(s: Player, perk: (typeof catalog)[number]) {
   if (perkStatus(s, perk) !== 'UNLOCK') return
   s.progress.perks.push(perk.id)
   earn(s, 'unlocks')
@@ -64,23 +66,31 @@ export function dailyActive(p: Progress) {
   return !!today && today.habits > 0 && today.quests > 0
 }
 
+// getRandomValues is also available in the HTTP development editor.
+const eventId = () => crypto.getRandomValues(new Uint32Array(4)).join('-')
 function record(s: Player, kind: Activity, credit: Credit, sign: 1 | -1) {
+  if (credit.caps) {
+    credit.event ??= eventId()
+    if (
+      !post(s, sign === 1 ? 'reward' : 'undo', credit.caps, kind, (sign === 1 ? 'earn:' : 'undo:') + credit.event)
+    )
+      return
+  }
   const p = s.progress
   const from = weekStart()
   for (const day in p.days) if (day < from) delete p.days[day]
   const rows = [p.total]
-  if (credit.day >= from) rows.push(p.days[credit.day] ??= emptyMetrics())
+  if (credit.day >= from) rows.push((p.days[credit.day] ??= emptyMetrics()))
   for (const row of rows) {
     row[kind] += sign
     row.xp += credit.xp * sign
     row.caps += credit.caps * sign
   }
   s.xp = Math.max(0, s.xp + sign * credit.xp)
-  s.caps = Math.max(0, s.caps + sign * credit.caps)
 }
 
 export function payout(s: Player, kind: Activity, base = 0, streak = 0): Credit {
-  const active = (id: string) => catalog.some(p => p.id === id && perkStatus(s, p) === 'ACTIVE')
+  const active = (id: string) => catalog.some((p) => p.id === id && perkStatus(s, p) === 'ACTIVE')
   const credit = { day: dayKey(), xp: base, caps: base }
   if (kind === 'quests' && active('scout')) credit.xp += 5
   if (kind === 'focus') {
@@ -94,8 +104,9 @@ export function payout(s: Player, kind: Activity, base = 0, streak = 0): Credit 
   return credit
 }
 
-export function earn(s: Player, kind: Activity, base = 0, streak = 0): Credit {
+export function earn(s: Player, kind: Activity, base = 0, streak = 0, event?: string): Credit {
   const credit = payout(s, kind, base, streak)
+  if (event) credit.event = event
   if (kind === 'habits') s.progress.bestStreak = Math.max(s.progress.bestStreak, streak)
   record(s, kind, credit, 1)
   return credit
@@ -105,14 +116,16 @@ export function undo(s: Player, kind: Activity, credit: Credit | undefined, lega
   else {
     // Completions from older saves predate the activity counters.
     s.xp = Math.max(0, s.xp - legacy)
-    s.caps = Math.max(0, s.caps - legacy)
+    if (legacy) post(s, 'undo', legacy, kind, 'legacy:' + eventId())
   }
 }
 
 export function milestones(p: Progress): [string, number, number][] {
   return [
-    ['Quest runner', p.total.quests, 5], ['Step by step', p.total.tasks, 10],
-    ['Explorer', p.total.markers, 3], ['On a roll', p.bestStreak, 3],
+    ['Quest runner', p.total.quests, 5],
+    ['Step by step', p.total.tasks, 10],
+    ['Explorer', p.total.markers, 3],
+    ['On a roll', p.bestStreak, 3],
     ['Deep focus', p.total.focus, 1],
   ]
 }

@@ -19,7 +19,7 @@
       <div><h1>PIP-BOY</h1><span class="model">TASK.IO <span id="build"></span></span></div>
       <div class="link"><span id="deviceState">CHECKING LINK</span><time id="clock"></time></div>
     </div>
-    <div id="stats"><span id="level"></span><span>XP</span><meter aria-label="Level progress" id="xp" min="0" max="100"></meter><span id="xpText"></span><span id="caps"></span></div>
+    <div id="stats"><span id="level"></span><span>XP</span><meter aria-label="Level progress" id="xp" min="0" max="100"></meter><span id="xpText"></span><button id="caps" title="Open BOS Quartermaster"></button></div>
     <nav id="tabs" aria-label="Pip-Boy sections"></nav>
     <nav id="sections" aria-label="Current section"></nav>
   </header>
@@ -71,6 +71,12 @@
       <div class="msg" id="gearMsg"></div>
       <div class="sub" id="gearTotals"></div>
       <ul id="gearList"></ul>
+    </section>
+    <section data-tab="INV" data-label="BOS" hidden>
+      <h2>BROTHERHOOD OF STEEL · QUARTERMASTER</h2>
+      <p id="balance"></p><div class="row" id="shelves"></div>
+      <div id="merchant" class="sub"></div><div id="boosts" class="sub"></div>
+      <div id="receipt" role="status"></div><ul id="supplies"></ul>
     </section>
     <section data-tab="INV" data-label="APPAREL" hidden>
       <h2>LOCAL FORECAST</h2>
@@ -207,6 +213,9 @@
       <div class="row"><button id="speakPlace">SPEAK DESTINATION</button><button id="favorite">★ SAVE</button>
         <a id="directions" target="_blank" rel="noopener noreferrer" hidden>OPEN GOOGLE MAPS ↗</a></div>
       <div class="sub">Google Maps receives your destination when opened. For G2 turn text, allow navigation sharing in ROB-CO Link. Set up before moving.</div>
+      <div class="row"><button id="routePreview">PREVIEW ROUTE</button><button id="clearRoute">CLEAR PREVIEW</button></div>
+      <div class="sub">Preview sends precise GPS and destination to Google via ROB-CO Link. Routes API charges may apply. Walking routes may lack sidewalks or paths. Follow posted signs.</div>
+      <div role="status" id="routeStatus"></div>
       <details><summary>FAVORITES &amp; RECENT</summary><ul id="favorites"></ul><h2>RECENT</h2><ul id="recentPlaces"></ul><button id="clearRecent">CLEAR RECENT</button></details>
       <div class="row"><button id="mapHud">SHOW MAP ON G2</button><select id="projection" aria-label="Marker projection"><option value="3d">PERSPECTIVE</option><option value="2d">TOP DOWN</option></select></div>
       <canvas id="terrain" width="600" height="300" hidden aria-label="Saved markers relative to current location"></canvas>
