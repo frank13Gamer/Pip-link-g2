@@ -23,7 +23,7 @@ import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip } from './h
 import { listenOffline } from './offlineSpeech'
 import { setupTerminal } from './terminal'
 import { drawIcon, drawSky, type Icon, type Sky } from './icons'
-import { drawScout } from './scoutReference'
+import { drawCondition } from './scoutReference'
 import { BOOT_FRAMES } from './bootFrames'
 import { getTextWidth } from '@evenrealities/pretext'
 import { parseCommand, matches, toBytes, rms16, wav16, transcribe, VOICE_PRESETS, type VoiceCmd, type TabName } from './voice'
@@ -1602,7 +1602,7 @@ const C = { hdr: 1, clk: 2, body: 3, foot: 4, ovl: 5, cmp: 6 } as const
 const IMG = { wx: 7, cloth: 8, boot: 9, scout: 10 } as const
 // Reserve the right column for the active image only.
 const IMG_BOX = { wx: { x: 478, y: 40, w: 94, h: 66, name: 'wximg' }, cloth: { x: 478, y: 108, w: 94, h: 108, name: 'clothimg' },
-  scout: { x: 430, y: 54, w: 120, h: 144, name: 'scout' },
+  scout: { x: 418, y: 54, w: 144, h: 144, name: 'scout' },
   boot: { x: 8, y: 40, w: 164, h: 144, name: 'bootimg' } } as const
 const NAME = { 1: 'hdr', 2: 'clk', 3: 'body', 4: 'foot', 5: 'ovl', 6: 'cmp' } as const
 type CId = 1 | 2 | 3 | 4 | 5 | 6
@@ -1729,7 +1729,13 @@ function sendImage(id: number, name: string, bytes: Uint8Array): Promise<boolean
 async function syncImages() {
   if (laidOut === 'scout') {
     const box = IMG_BOX.scout
-    await sendImage(IMG.scout, box.name, await pngBytes(box.w, box.h, drawScout))
+    try {
+      const portrait = $<HTMLImageElement>('scout')
+      await portrait.decode()
+      if (wantLayout() !== 'scout') return
+      const bytes = await pngBytes(box.w, box.h, c => drawCondition(c, portrait))
+      if (wantLayout() === 'scout') await sendImage(IMG.scout, box.name, bytes)
+    } catch (error) { console.error('CONDITION portrait unavailable', error) }
     return
   }
   const want = desiredImages()
@@ -2148,12 +2154,6 @@ function refreshClocks() {
   $('swGo').textContent = swState === 'run' ? 'PAUSE' : swState === 'pause' ? 'RESUME' : 'START'
   $<HTMLButtonElement>('lap').disabled = swState === 'idle'
   $('lapTimes').textContent = swLaps.map((t, i) => `LAP ${i + 1}  ${hms(t)}`).join(' · ')
-}
-
-const scout = $<HTMLCanvasElement>('scout').getContext('2d')
-if (scout) {
-  scout.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--lit').trim()
-  drawScout(scout)
 }
 
 function renderCharacter() {

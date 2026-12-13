@@ -53,14 +53,15 @@ def run(browser, url):
     expect(page.locator("#condition")).to_contain_text("FOCUS +5")
     expect(page.locator("#metrics")).to_contain_text("LEVEL / GAIN  1 / +0")
     expect(page.locator(".conditionPanel")).not_to_contain_text("GAME STATUS")
-    assert page.locator("#scout").evaluate("""canvas => {
-        const ctx = canvas.getContext("2d")
-        return [10, 55, 100].every(y => ctx.getImageData(0, y, 120, 30).data.some(v => v))
-    }""")
+    portrait = page.locator("#scout")
+    portrait.evaluate("img => img.decode()")
+    assert portrait.evaluate("img => [img.naturalWidth, img.naturalHeight]") == [2048, 2048]
+    assert (DIST / "condition.png").read_bytes() == (DIST.parent / "public/condition.png").read_bytes()
     for width in [320, 390, 960]:
         page.set_viewport_size({"width": width, "height": 800})
         text = page.locator("#condition").bounding_box()
         image = page.locator("#scout").bounding_box()
+        assert image["width"] == image["height"] > 0
         assert text["x"] + text["width"] <= image["x"]
         assert image["x"] + image["width"] <= width
     expect(page.locator("#effects")).to_contain_text("FOCUS NOW  20 XP / 15 CAPS")
