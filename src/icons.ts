@@ -6,7 +6,7 @@ type Ctx = CanvasRenderingContext2D
 
 export type Icon = 'tee' | 'longsleeve' | 'jacket' | 'coat' | 'shorts' | 'pants' | 'cap' | 'beanie'
   | 'gloves' | 'umbrella' | 'boots' | 'windbreaker' | 'sun' | 'bolt'
-export type Sky = 'clear' | 'partly' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm'
+export type Sky = 'night' | 'clear' | 'partly' | 'cloud' | 'fog' | 'rain' | 'snow' | 'storm'
 
 type Pt = [number, number]
 function path(c: Ctx, x: number, y: number, w: number, h: number, pts: Pt[], close = true) {
@@ -80,6 +80,17 @@ function cloud(c: Ctx, x: number, y: number, w: number, h: number) {
 export function drawSky(c: Ctx, sky: Sky, x: number, y: number, w: number, h: number) {
   const cloudBox = (cy: number, ch: number) => cloud(c, x + w * .06, cy, w * .88, ch)
   switch (sky) {
+    case 'night': {
+      const radius = Math.min(w,h)*.4
+      const cx = x+w/2, cy = y+h/2
+      c.beginPath()
+      c.arc(cx,cy,radius,-Math.PI/2,Math.PI/2,true)
+      c.bezierCurveTo(cx+radius*.25,cy+radius,cx+radius*.5,cy+radius*.75,cx+radius*.75,cy+radius*.5)
+      c.bezierCurveTo(cx,cy+radius*.55,cx-radius*.35,cy-radius*.4,cx,cy-radius)
+      c.stroke()
+      dot(c,cx+radius*.65,cy-radius*.55,Math.max(1.5,radius*.1))
+      break
+    }
     case 'clear': {
       const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) * .2
       ring(c, cx, cy, r)
@@ -149,5 +160,50 @@ export function drawScout(c: Ctx) {
   // Reinforced knees and boots.
   line('M45 88L38 119L48 122L60 97L72 122L82 119L75 88 M39 119L30 126V131H48V122 M81 119L90 126V131H72V122')
   line('M42 103L53 106 M41 109L51 112 M78 103L67 106 M79 109L69 112', 2)
+  c.restore()
+}
+
+export type FieldHour = { hour: string; temp: number; pop: number | null; sky: Sky }
+export type FieldPanel = {
+  temp: number; sky: Sky; hours: FieldHour[]; icons: Icon[]
+  days: { lo: number; hi: number; label: string }[]
+}
+
+// Shared 288 × 114 monochrome panels for the phone and the right half of APPAREL.
+export function drawFieldPanel(c: Ctx, page: number, data: FieldPanel) {
+  c.save()
+  c.fillStyle = '#000'
+  c.fillRect(0,0,288,114)
+  c.strokeStyle = c.fillStyle = '#fff'
+  c.lineWidth = 3
+  c.lineCap = c.lineJoin = 'round'
+  if (page === 0) {
+    c.font = 'bold 54px monospace'
+    c.fillText(Math.round(data.temp) + '°', 3, 58, 151)
+    drawSky(c, data.sky, 166, 4, 110, 70)
+    const today = data.days[0]
+    c.font = 'bold 19px monospace'
+    if (today) c.fillText('LOW ' + Math.round(today.lo) + '°   HIGH ' + Math.round(today.hi) + '°F', 4, 105)
+    c.fillRect(4,79,274,2)
+  } else if (page === 1) {
+    c.font = 'bold 16px monospace'
+    c.lineWidth = 1.7
+    c.textAlign = 'center'
+    data.hours.forEach(({hour, sky, temp, pop}, i) => {
+      const x = i * 48 + 24
+      c.fillText(hour, x, 17)
+      drawSky(c, sky, x-17, 23, 34, 29)
+      c.fillText(Math.round(temp) + '°', x, 76)
+      c.fillText(pop == null ? '--' : pop + '%', x, 103)
+    })
+  } else {
+    const columns = data.icons.length > 4 ? 3 : 2
+    const width = 288 / columns
+    const height = 114 / Math.ceil(data.icons.length / columns)
+    data.icons.forEach((icon, i) => {
+      const size = Math.min(width, height) - 10
+      drawIcon(c, icon, (i % columns + .5)*width - size/2, (Math.floor(i/columns)+.5)*height - size/2, size, size)
+    })
+  }
   c.restore()
 }

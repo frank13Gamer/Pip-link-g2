@@ -13,3 +13,7 @@ export function clockStrip(d: Date) {
   const month = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][d.getMonth()]
   return `${two(d.getDate())} ${month}  ${two(d.getHours())}:${two(d.getMinutes())}`
 }
+
+export function calendarDirection(action: string) {
+  return action === 'up' ? -1 : action === 'down' ? 1 : 0
+}

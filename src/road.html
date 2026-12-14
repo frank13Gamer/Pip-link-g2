@@ -33,6 +33,8 @@
         map = new g.Map(document.getElementById('road'), {
           center: event.data.center,
           zoom: 17,
+          zoomControl: true,
+          mapTypeId: g.MapTypeId.ROADMAP,
           renderingType: g.RenderingType.VECTOR,
           streetViewControl: false,
           mapTypeControl: false,
@@ -78,6 +80,10 @@
           revision++
           line.setPath([])
           finish.setVisible(false)
+          return
+        }
+        if (data.zoom === 12 || data.zoom === 17) {
+          map.setZoom(data.zoom)
           return
         }
         if (data.recenter) {

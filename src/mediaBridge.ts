@@ -60,3 +60,24 @@ export function playbackPosition(position: number, duration: number, speed: numb
   const now = Math.max(0, position + speed * Math.max(0, elapsed))
   return duration > 0 ? Math.min(duration, now) : now
 }
+
+const players = new Map([
+  ['com.google.android.youtube', 'YouTube'],
+  ['com.google.android.apps.youtube.music', 'YouTube Music'],
+  ['com.spotify.music', 'Spotify'],
+  ['com.spotify.lite', 'Spotify Lite'],
+  ['com.apple.android.music', 'Apple Music'],
+  ['com.amazon.mp3', 'Amazon Music'],
+  ['org.videolan.vlc', 'VLC'],
+  ['com.aspiro.tidal', 'TIDAL'],
+])
+const browsers = new Set([
+  'com.android.chrome','com.chrome.beta','com.chrome.dev','com.chrome.canary','org.chromium.chrome',
+  'org.mozilla.firefox','org.mozilla.firefox_beta','org.mozilla.fenix','com.microsoft.emmx',
+  'com.sec.android.app.sbrowser','com.brave.browser','com.opera.browser','com.duckduckgo.mobile.android',
+  'com.vivaldi.browser','com.android.browser',
+])
+export function playerName(id: string, label?: string) {
+  if (browsers.has(id)) return 'RADIO BROADCAST'
+  return players.get(id) || label?.replace(/[\s\u0000-\u001f]+/g,' ').trim().slice(0,64) || 'MEDIA PLAYER'
+}

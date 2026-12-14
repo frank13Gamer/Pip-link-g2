@@ -6,13 +6,17 @@ Set up before moving. Check the destination, route warnings and local conditions
 
 Open MAP on G2, swipe to NAVIGATOR or MAP MARKERS and press. Press in Navigator to return to the menu. Choose MAP MENU above MARK HERE in the marker list to return. Switching pages keeps the route. The phone has independent Navigator and Markers tabs. Tap the star on a recent destination to save it.
 
+FAVORITES and RECENT on G2 follow the phone order. Select a destination to replace the current route without sending a request. Verify the destination, press to return to MAP and select START / RECALCULATE. STOP NAVIGATION also unloads the phone map. These actions are available by voice, including “Use favorite home”, “Preview route” and “Recalculate route”.
+
+With the optional Google road map loaded, use STREETS for local roads or HIGHWAYS for a wider area. These adjust zoom, without changing the route. Road coverage and labels depend on the provider. Google street imagery stays in the phone renderer. G2 continues to show just the route schematic pending a permitted road renderer and attribution checks.
+
 <img src="images/navigator-browser.png" alt="Green Navigator page in the browser editor with car, walking and voice controls" width="320">
 
 *Browser editor at 390 px. Device actions are disabled. The screen shows no live location or route.*
 
 ## Choose a source
 
-- **No key** — Save markers, check speed or use OPEN GOOGLE MAPS. With ROB-CO Link 3.6, tap the Android notification. Try the browser link if needed. Optional navigation notification sharing supplies fallback text when no in-app route is running.
+- **No key** — Save markers, check speed or use OPEN GOOGLE MAPS. With ROB-CO Link 3.7, tap the Android notification. Try the browser link if needed. Optional navigation notification sharing supplies fallback text when no in-app route is running.
 - **Android schematic** — Enter a session key in [ROB-CO Link](../android-torchbridge/README.md#google-maps). Use a dedicated billing project with Routes API enabled and restrict the key to that API. Clear the key in the helper afterwards.
 - **Phone roads** — Enable Maps JavaScript API and Routes API with billing. Use a separate browser key restricted to these APIs and the approved website referrer. In MAP open PHONE ROAD MAP · OPTIONAL, enter it and tap LOAD MAP. The sandbox may omit the referrer. If restrictions fail, leave them in place and use another source. The phone needs a compatible WebView, allowed Google origins and WebGL for vector tilt. Check actual tilt in the status line. Raster rendering may stay flat.
 

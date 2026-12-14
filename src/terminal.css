@@ -12,7 +12,7 @@
   background: #020b06;
 }
 * { box-sizing: border-box }
-[hidden], .msg:empty, #storageWarning:empty { display:none }
+.row[hidden], [hidden], .msg:empty, #storageWarning:empty { display:none }
 body {
   margin: auto; max-width: 760px; padding: 0 clamp(14px, 4vw, 32px);
   min-height: 100vh; min-height: 100dvh; display:flex; flex-direction:column;
@@ -166,3 +166,7 @@ input[type=number] { width:76px; flex:0 1 76px }
 #terrain {filter:sepia(1) hue-rotate(65deg) saturate(3)}
 .travel svg {display:block; margin:0 auto 3px}
 #projection {min-width:140px}
+#forecastPanels {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px}
+#forecastPanels figure {margin:10px 0;padding:10px;border:1px solid var(--rule);color:var(--ink);font-size:.86rem}
+#forecastPanels figcaption {color:var(--lit);font-weight:bold}
+#forecastPanels canvas {display:block;width:100%;max-width:360px;margin:10px auto;filter:sepia(1) hue-rotate(65deg) saturate(3);mix-blend-mode:screen}

@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.16.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.6 Android APK](android-torchbridge/ROB-CO-Link-3.6-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.17.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.7 Android APK](android-torchbridge/ROB-CO-Link-3.7-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -69,23 +69,33 @@ In the Even phone app, **SYSTEM → OVERSEER** opens [settings and item grants](
 
 Tap the Caps balance or open **INV → BOS**. The Brotherhood of Steel Quartermaster has permanent supplies and collectibles. The Wasteland Exchange replaces six offers each Friday at local midnight. Inspect an item and confirm to buy. Use **PACK** for temporary SPECIAL bonuses and **LEDGER** to review rewards and spending. Purchases stay in the existing local save. Undoing a spent reward can leave a negative balance until you earn it back. [Prices, screenshot and save rules](docs/economy.md)
 
+## APPAREL and calendar
+
+Swipe through **INV → APPAREL** for local conditions, the next six hours alongside four daily forecasts, and a suggested outfit. Temperature is in °F. The arrows on the first page show local sunrise and sunset. Check the phone for the complete clothing advice.
+
+![Three monochrome panels showing a night forecast and clothing](docs/images/apparel-panels.png)
+
+*Browser rendering of the three images sent separately to G2, using a [live Open-Meteo forecast](https://open-meteo.com/) for Lisbon on December 14, 2026. The G2 text and physical display are not pictured.*
+
+In **DATA → CAL → CHANGE DATE**, swipe up for earlier dates or down for later dates. Press to move from day to week to month, then press again to finish.
+
 ## RADIO on Android
 
-[Install ROB-CO Link](android-torchbridge/README.md) on the phone running Even. Tap **Enable media access**, grant Notification access, then tap **Start ROB-CO Link**. Pair the private code in **INV → UTILS** and turn on RADIO. Play a song or podcast to see the title, artist and elapsed time. Try play/pause, previous, next, ten-second seeks and volume. Controls depend on the active player.
+[Install ROB-CO Link](android-torchbridge/README.md) on the phone running Even. Tap **Enable media access**, grant Notification access, then tap **Start ROB-CO Link**. Pair the private code in **INV → UTILS** and turn on RADIO. Play a song or podcast to see the title, artist and elapsed time. Try play/pause, previous, next, ten-second seeks and volume. Controls depend on the active player. ON AIR and PAUSED show the player name. Recognized browsers display RADIO BROADCAST. Android identifies the session owner, so a site inside a different app can still show that app’s name.
 
 This companion replaces Glance Companion and includes the former TorchBridge utilities. The phone finder, flashlight and offline speech work independently of media access.
 
 ## Field tools and device status
 
-The owner [reported working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [working RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [0.16.0 hardware checks](docs/device-checks.md) are still pending.
+The owner [reported working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [working RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [0.17.0 hardware checks](docs/device-checks.md) are still pending.
 
 On the phone, select **MAP → NAVIGATOR**, choose **WALK** or **CAR**, type a place or use **SPEAK** with offline voice. “Walk to Central Park” also prepares a route. Verify the destination before tapping **OPEN GOOGLE MAPS**. That action shares the destination with Google. Favorites and recent destinations each hold eight entries in the save. Set up routes before driving.
 
-With ROB-CO Link 3.6 paired, tap the Android notification to open Maps. **SHOW MAP ON G2** displays a schematic with a fresh fix. On G2, open **MAP**, swipe to **NAVIGATOR** or **MAP MARKERS**, then press to select. Press inside Navigator or select **MAP MENU** in Markers to switch without clearing your route.
+With ROB-CO Link 3.7 paired, tap the Android notification to open Maps. **SHOW MAP ON G2** displays a schematic with a fresh fix. On G2, open **MAP**, swipe to **NAVIGATOR** or **MAP MARKERS**, then press to select. Press inside Navigator or select **MAP MENU** in Markers to switch without clearing your route.
 
 [Experimental guidance](docs/navigation.md) adds step-based turns, distance and ETA, plus optional Google road maps on the phone. Try **PREVIEW** and **START / RECALCULATE**. G2 shows route geometry in 2D or tilted perspective. Google requests share location and can incur charges. Hardware checks are pending. See [compass sources](docs/system.md) for heading limits.
 
-Use the Utilities holotape with the paired Android helper for the alarm finder or remote camera. Loud finder is opt-in. For the new camera flow, install and start ROB-CO Link 3.6, pair in **INV → UTILS** and turn off the flashlight. Keep Even open on the unlocked phone.
+Use the Utilities holotape with the paired Android helper for the alarm finder or remote camera. Loud finder is opt-in. For the new camera flow, install and start ROB-CO Link 3.7, pair in **INV → UTILS** and turn off the flashlight. Keep Even open on the unlocked phone.
 
 1. Select **EVEN VIEWFINDER → OPEN CAMERA**, allow camera access and wait for a live picture. The phone may require a tap for the first permission request.
 2. On G2 open **INV → HOLO → UTILITIES → OPEN CAMERA**. Use **FLIP CAMERA** to switch between front and rear before recording. Select **TAKE PHOTO** or **START VIDEO**, then **STOP VIDEO**. The same controls are on the phone. Video is silent and limited to 90 seconds or about 30 MB.
@@ -99,13 +109,19 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 
 ### Offline push-to-talk
 
-1. Install the [ROB-CO Link 3.6 test APK](android-torchbridge/ROB-CO-Link-3.6-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
+1. Install the [ROB-CO Link 3.7 test APK](android-torchbridge/ROB-CO-Link-3.7-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
 2. [Pair the helper](android-torchbridge/README.md) in **INV → UTILS**. In ROB-CO Link tap **Enable offline voice** and allow microphone access. Leave **Use cloud transcription** unchecked. Tap **SAVE** after changing modes.
 3. In Even tap **LISTEN NOW** or open the G2 menu and choose **VOICE**. Wait for **LISTENING** and speak one command into the **phone**. The glasses can start the request. The helper listens once and returns the transcript locally. There is no wake word or automatic cloud fallback.
 
 | Try saying | Expected result |
 | --- | --- |
 | “Open STAT”, “Open inventory”, “Open quests”, “Open radio” | Navigate to the requested screen. |
+| “Open holo clock”, “Open notes”, “Open list”, “Open map navigator” | Open a section. The HOLO menu now calls the shopping list LIST. |
+| “Add gear camping mat”, “Mark gear camping mat”, “Unpack gear camping mat” | Add a zero-ounce packing entry and change its packed state. The WEAPONS tab name also works as an alias for gear. |
+| “Add aid stretch”, “Mark aid stretch” | Create a daily counter with target one. Voice stops at the target. |
+| “Add compass marker called camp” | Save the current location if GPS is available. |
+| “Open favorites”, “Use favorite home”, “Start navigation”, “Show 3D map”, “Stop navigation” | Choose a saved place and control guidance. New route requests can share precise location with Google and incur charges. |
+| “Close app” | Request exit from Even. Finish saving and close the viewfinder and flashlight first. |
 | “Add quest pack lunch” | Add Pack lunch to DATA. |
 | “Complete quest pack lunch” | Mark the matching quest complete. |
 | “Start a timer for five minutes” | Start a countdown. |
