@@ -1,22 +1,29 @@
 import { outfits } from './wardrobe.ts'
+import { applyCondition, ceiling, initialCondition, outings, rules, validateCondition, type Condition } from './condition.ts'
 // All prices and effects come from the installed catalog, never from a save.
-type Effect = 'STR' | 'INT' | 'collect'
+const boosts = { STR:['STR'], INT:['INT'], buff:['STR','END'], mint:['INT','CHA'] } as const
+type Effect = keyof typeof boosts | 'collect' | 'heal' | 'clean'
+export function stats(effect: Effect) {
+  return Object.hasOwn(boosts,effect) ? boosts[effect as keyof typeof boosts] as readonly string[] : []
+}
 type Category = 'Overseer' | 'Apparel' | 'Medical Supplies' | 'Field Equipment' | 'Special Orders' | 'Exchange'
 function supply(id: string, name: string, category: Category, price: number, effect: Effect, rarity = 'Common') {
   const stackable = effect !== 'collect'
   const description =
     category === 'Apparel'
       ? 'Wear on STAT · cosmetic'
+      : effect === 'heal' ? 'Restore ' + rules.healing + ' game HP'
+      : effect === 'clean' ? 'Remove ' + rules.treatment + ' game RAD'
       : stackable
-        ? '+2 ' + effect + ' for 30 min · game only'
+        ? '+' + rules.modifier + ' ' + stats(effect).join('/') + ' for ' + rules.duration/60000 + ' min · game only'
         : 'Collection only · no device effect'
   return { id, name, category, price, effect, rarity, stackable, description }
 }
 export const shop = [
-  supply('stim', 'Stimpak', 'Medical Supplies', 20, 'collect'),
-  supply('rad', 'RadAway', 'Medical Supplies', 20, 'collect'),
-  supply('buff', 'Buffout', 'Medical Supplies', 15, 'STR'),
-  supply('mint', 'Mentats', 'Medical Supplies', 15, 'INT'),
+  supply('stim', 'Stimpak', 'Medical Supplies', 50, 'heal'),
+  supply('rad', 'RadAway', 'Medical Supplies', 50, 'clean'),
+  supply('buff', 'Buffout', 'Medical Supplies', 100, 'buff'),
+  supply('mint', 'Mentats', 'Medical Supplies', 100, 'mint'),
   supply('kit', 'Repair Kit', 'Field Equipment', 35, 'collect'),
   supply('seal', 'Knight Insignia', 'Special Orders', 75, 'collect', 'Rare'),
   ...outfits.map((i) => supply(i.id, i.name, 'Apparel', 25, 'collect', 'Rare')),
@@ -50,6 +57,7 @@ type Stock = { week: string; ids: string[]; sold: string[] }
 type Owned = { id: string; quantity: number; source: Category }
 type Boost = { id: string; start: number; end: number }
 export type Economy = {
+  condition: Condition
   ledger: Entry[]
   earned: number
   spent: number
@@ -82,7 +90,7 @@ const integer = (n: number) => Number.isSafeInteger(n) && n >= 0
 export function migrate(w: Wallet, now = new Date()) {
   if (!Number.isSafeInteger(w.caps)) throw Error('Invalid Caps')
   if (w.economy === undefined)
-    w.economy = { ledger: [], earned: w.caps, spent: 0, serial: 0, owned: [], effects: [], stock: rotation(now) }
+    w.economy = { condition: initialCondition(), ledger: [], earned: w.caps, spent: 0, serial: 0, owned: [], effects: [], stock: rotation(now) }
   const e = w.economy
   if (
     !e ||
@@ -102,7 +110,7 @@ export function migrate(w: Wallet, now = new Date()) {
     !Array.isArray(e.owned) ||
     e.owned.some((o) => !o || typeof o.id !== 'string' || !integer(o.quantity)) ||
     !Array.isArray(e.effects) ||
-    e.effects.some((b) => !b || !integer(b.start) || !integer(b.end)) ||
+    e.effects.some((b) => !b || typeof b.id !== 'string' || !integer(b.start) || !integer(b.end) || b.end <= b.start) ||
     !e.stock ||
     !/^\d{4}-\d\d-\d\d$/.test(e.stock.week) ||
     !Array.isArray(e.stock.sold) ||
@@ -112,6 +120,8 @@ export function migrate(w: Wallet, now = new Date()) {
     e.stock.ids.some((id) => item(id)?.category !== 'Exchange')
   )
     throw Error('Invalid economy')
+  if (e.condition === undefined) e.condition = initialCondition()
+  validateCondition(e.condition,e.serial)
   return e
 }
 export function refresh(e: Economy, now = new Date()) {
@@ -123,10 +133,16 @@ export function refresh(e: Economy, now = new Date()) {
   return changed || count !== e.effects.length
 }
 export function bonus(e: Economy, stat: string, at = Date.now()) {
-  return (stat === 'STR' || stat === 'INT') &&
-    e.effects.some((b) => b.start <= at && b.end > at && item(b.id)?.effect === stat)
-    ? 2
-    : 0
+  return e.effects.some(b => b.start <= at && b.end > at &&
+    stats(item(b.id)?.effect ?? 'collect').includes(stat)) ? rules.modifier : 0
+}
+export function expedition(w: Wallet, id: string, serial: number, now = Date.now()) {
+  const event = outings.find(x => x.id === id)
+  const live = migrate(w)
+  if (!event || live.serial !== serial || (!live.condition.hp && event.damage > 0)) return
+  const economy = JSON.parse(JSON.stringify(live)) as Economy
+  if (!applyCondition(economy.condition, ++economy.serial, now, event.name, -event.damage, event.radiation)) return
+  return { caps:w.caps, economy }
 }
 export function post(
   w: Wallet,
@@ -160,8 +176,14 @@ export function available(w: Wallet, id: string, use: boolean, now = Date.now())
     i = item(id),
     n = e.owned.find((o) => o.id === id)?.quantity ?? 0
   if (!i) return 'UNKNOWN ITEM'
-  if (use)
-    return !n ? 'NONE OWNED' : !i.stackable ? 'COLLECTION ONLY' : bonus(e, i.effect, now) ? 'ALREADY ACTIVE' : ''
+  if (use) {
+    if (!n) return 'NONE OWNED'
+    if (!i.stackable) return 'COLLECTION ONLY'
+    if (i.effect === 'heal' && e.condition.hp >= ceiling(e.condition)) return 'HP AT MAXIMUM'
+    if (i.effect === 'clean' && !e.condition.rad) return 'NO RAD'
+    if (e.effects.some(b => b.id === id && b.end >= now + rules.duration)) return 'ALREADY ACTIVE'
+    return ''
+  }
   if (i.category === 'Exchange' && (!e.stock.ids.includes(id) || e.stock.sold.includes(id))) return 'SOLD OUT'
   if (n >= (i.stackable ? 9 : 1)) return 'LIMIT REACHED'
   return w.caps < i.price ? 'INSUFFICIENT CAPS' : ''
@@ -177,7 +199,14 @@ export function prepare(w: Wallet, id: string, use: boolean, serial: number, wee
   e.serial++
   if (use) {
     if (!o || !i.stackable) return
-    e.effects.push({ id, start: now, end: now + 1800000 })
+    if (i.effect === 'heal' || i.effect === 'clean') {
+      if (!applyCondition(e.condition,e.serial,now,i.name,i.effect === 'heal' ? rules.healing : 0,
+        i.effect === 'clean' ? -rules.treatment : 0)) return
+    } else {
+      if (!stats(i.effect).length) return
+      e.effects = e.effects.filter(b => b.id !== id)
+      e.effects.push({ id, start:now, end:now + rules.duration })
+    }
     o.quantity--
   } else {
     if (!post(draft, 'purchase', i.price, id, 'buy:' + e.serial, now)) return

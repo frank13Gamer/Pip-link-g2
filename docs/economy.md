@@ -4,22 +4,34 @@ Open **INV → BOS** or tap the Caps balance. On G2, use **INV → HOLO → BOS 
 
 ![The Quartermaster and a Buffout detail with insufficient funds](images/quartermaster.png)
 
-*Chromium editor at 410 pixels wide, version 0.13.0. This is a browser capture.*
+*Chromium editor at 410 pixels wide, version 0.18.0. This is a browser capture.*
 
 ## What Caps buy
 
-A side quest earns 10 Caps, a main quest 25, a focus session 15 and a daily OBJECTIVE 5 before Saver. A 15-Cap consumable costs one focus session or three regular check-ins. A 75-Cap special order costs three main quests. Prices are initial playtest values. Caps have no cash value.
+A side quest earns 10 Caps, a main quest 25, a focus session 15 and a daily OBJECTIVE 5 before Saver. A 50-Cap Stimpak costs two main quests or ten regular check-ins. A 75-Cap special order costs three main quests. Prices are initial playtest values. Caps have no cash value.
 
 | Shelf | Items | Use |
 | --- | --- | --- |
-| Medical Supplies | Buffout and Mentats, 15 each | +2 Strength or Intelligence respectively for 30 minutes |
-| Medical Supplies | Stimpak and RadAway, 20 each | Collection only |
+| Medical Supplies | Buffout and Mentats, 100 each | Buffout gives +2 STR and END. Mentats gives +2 INT and CHA. Both last 30 minutes. |
+| Medical Supplies | Stimpak and RadAway, 50 each | Restore up to 35 HP or remove up to 50 RAD, respectively |
 | Field Equipment | Repair Kit, 35 | Collection only |
 | Apparel | Four outfits, 25 each | Equip from STAT. No bonuses or device effects. |
 | Special Orders | Knight Insignia, 75 | Collection only |
 | Wasteland Exchange | Six weekly offers, 10–45 | Inspect each listing before buying |
 
-Use **PACK → INFO → CONFIRM USE** for a consumable. The limit is nine per type or one per collectible. Using one removes one unit only after a successful save. The same stat cannot be boosted twice at once. Timers keep running while closed. The editor preserves base SPECIAL values. These are fictional overlays. They never change physical battery readings, health, XP payouts, perk points or CHARACTER PERKS.
+Use **PACK → INFO → CONFIRM USE** for a consumable. The limit is nine per type or one per collectible. Using one removes one unit only after a successful save. Reusing a boost refreshes its timer. Overlapping bonuses to one stat count only once. Timers keep running while closed. The editor preserves base SPECIAL values. These are fictional overlays. They never change physical battery readings, health, XP payouts, perk points or CHARACTER PERKS.
+
+## Character condition
+
+Older saves start at 100 HP and 0 RAD with existing inventory and progression intact. STAT separates the character from DEVICE STATUS. A missing battery reading appears as `--`. Neither battery, elapsed time, missed objectives nor real travel can cause damage.
+
+Open **DATA → FIELD** on the phone. Each row previews the result. Choose REVIEW and then CONFIRM or CANCEL. Scouting costs 10 HP. Exploring ruins costs 20 HP and adds 30 RAD, capped at 100. Safe rest restores up to 25 HP for free. These outings award no Caps or XP. FIELD keeps the last 100 condition changes.
+
+At 60 RAD or more, maximum HP falls by 25 to 75. Reducing RAD below 60 restores the ceiling without healing. At zero HP, use safe rest or a Stimpak to resume outings. All other features remain available. PACK keeps your item if healing or treatment would do nothing. The [playtest rules](../src/condition.ts) can be tuned in source.
+
+![FIELD previews and a saved expedition in the Chromium editor](images/field.png)
+
+*Chromium editor at 410 px after confirming Explore the ruins. Both screenshots on this page are browser captures.*
 
 ## Friday at the Exchange
 

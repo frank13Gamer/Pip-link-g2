@@ -120,7 +120,7 @@ test('navigation preserves destination text and bounds local history', async () 
 
 test('STAT leaves the center clear and objectives stay distinct from perks', async () => {
   const { statPair } = await import('../src/statPanel.ts')
-  for (const [left,right] of [['[ STATUS ]','LVL 123'],['RAD  100%','CAPS  123456'],['▶ SPECIAL','▼ CONDITION'],['QUESTS  123','DAILY  123/123']]) {
+  for (const [left,right] of [['[ CHARACTER ]','LVL 123'],['HP   100/100','XP  99/100'],['RAD  100/100','CAPS  123456'],['▶ SPECIAL','▼ CONDITION'],['QUESTS  123','DAILY  123/123']]) {
     const line = statPair(left,right)
     assert.ok(getTextWidth(left) < 204)
     assert.ok(getTextWidth(line.slice(0,-right.length)) >= 360)
@@ -178,4 +178,22 @@ test('MAP voice handles saved places, markers, nested pages and exit confidence'
     assert.equal(speechGuard(cmd,false),'')
   }
   assert.equal(parseCommand('close app tomorrow'),null)
+})
+
+test('image work coalesces bursts into one latest pass without overlap', async () => {
+  const { latestFrame } = await import('../src/frameQueue.ts')
+  const seen = []
+  let page = 0, depth = 0
+  const errors = []
+  const request = latestFrame(async () => {
+    assert.equal(++depth,1)
+    seen.push(page)
+    await Promise.resolve()
+    depth--
+  }, error => errors.push(error))
+  const first = request()
+  for (let n=1;n<=100;n++) { page=n; void request() }
+  await first
+  assert.deepEqual(errors,[])
+  assert.deepEqual(seen,[0,100])
 })

@@ -59,7 +59,7 @@ def run(browser, url):
     assert (DIST / "condition.png").read_bytes() == (DIST.parent / "public/condition.png").read_bytes()
     for width in [320, 390, 960]:
         page.set_viewport_size({"width": width, "height": 800})
-        text = page.locator("#statPhone").bounding_box()
+        text = page.locator("#statHP").bounding_box()
         image = page.locator("#scout").bounding_box()
         assert image["width"] == image["height"] > 0
         assert text["x"] + text["width"] <= image["x"]
@@ -177,26 +177,46 @@ def run(browser, url):
     def inspect(name):
         page.locator("#supplies li").filter(has_text=name).get_by_text("INFO").click()
 
+    select("#tabs","DATA")
+    select("#sections","FIELD")
+    expect(page.locator("#fieldStatus")).to_contain_text("HP 100/100")
+    page.locator("#trips li").filter(has_text="Explore the ruins").get_by_text("REVIEW").click()
+    select("#trips","CONFIRM")
+    expect(page.locator("#fieldStatus")).to_contain_text("HP 80/100 · RAD 30/100")
+    page.reload()
+    select("#tabs","STAT")
+    expect(page.locator("#statHP")).to_have_text("80/100")
+    expect(page.locator("#statRAD")).to_have_text("30/100")
+    expect(page.locator("#statG2")).to_have_text("--")
+    page.click("#caps")
     inspect("Buffout")
     # Exhaust actual Chromium origin storage, then retry after freeing it.
-    page.evaluate("""() => {
-      for(let n=2**20;n>=1;n>>=1) {
-        try {while(true) localStorage.setItem('fill'+localStorage.length,'a'.repeat(n))}
-        catch(e) {if(e.name!=='QuotaExceededError') throw e}
-      }
-    }""")
+    def fill_storage():
+        page.evaluate("""() => {
+          for(let n=2**20;n>=1;n>>=1) {
+            try {while(true) localStorage.setItem('fill'+localStorage.length,'a'.repeat(n))}
+            catch(e) {if(e.name!=='QuotaExceededError') throw e}
+          }
+        }""")
+    fill_storage()
     select("#supplies", "CONFIRM BUY")
     expect(page.locator("#receipt")).to_contain_text("SAVE FAILED")
     expect(page.locator("#caps")).to_have_text("120 CAPS")
     page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('fill')).forEach(k=>localStorage.removeItem(k))")
     inspect("Buffout")
     page.get_by_role("button",name="CONFIRM BUY").evaluate("b=>{b.click();b.click()}")
-    expect(page.locator("#caps")).to_have_text("105 CAPS")
+    expect(page.locator("#caps")).to_have_text("20 CAPS")
     page.reload()
     page.click("#caps")
     select("#shelves","LEDGER")
-    expect(page.locator("#supplies")).to_contain_text("Buffout −15 → 105")
+    expect(page.locator("#supplies")).to_contain_text("Buffout −100 → 20")
     select("#shelves","PACK")
+    inspect("Buffout")
+    fill_storage()
+    select("#supplies","CONFIRM USE")
+    expect(page.locator("#receipt")).to_contain_text("SAVE FAILED")
+    expect(page.locator("#boosts")).not_to_contain_text("+2 STR")
+    page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('fill')).forEach(k=>localStorage.removeItem(k))")
     inspect("Buffout")
     select("#supplies","CONFIRM USE")
     expect(page.locator("#boosts")).to_contain_text("+2 STR")
@@ -225,11 +245,19 @@ def run(browser, url):
         expect(page.locator(f"[data-camera={action}]")).to_have_count(1)
     page.click("#caps")
     select("#shelves","QUARTERMASTER")
+    for title in ["Survey ridge", "Visit tower", "Return home", "Write report"]:
+        select("#tabs","DATA")
+        select("#sections","QUESTS")
+        page.fill("#questIn",title)
+        page.check("#questMain")
+        page.click("#questAdd")
+        command("Complete " + title)
+    page.click("#caps")
     outfits = ["Dustline Ranger","Reactor Mechanic","Radio Scout","Mojave Courier"]
     for suit in outfits:
         inspect(suit)
         select("#supplies","CONFIRM BUY")
-    expect(page.locator("#caps")).to_have_text("5 CAPS")
+    expect(page.locator("#caps")).to_have_text("20 CAPS")
     select("#tabs","STAT")
     select("#sections","STATUS")
     frames=set()
@@ -249,7 +277,7 @@ def run(browser, url):
       localStorage.setItem('piplink.browser.v1',JSON.stringify(data))
     }""")
     page.reload()
-    expect(page.locator("#caps")).to_have_text("5 CAPS")
+    expect(page.locator("#caps")).to_have_text("20 CAPS")
     select("#tabs","STAT")
     expect(page.locator("#catalog")).to_contain_text("ACTIVE")
     page.evaluate("localStorage.setItem('piplink.browser.v1','{bad')")

@@ -52,7 +52,7 @@ test('quest, objective, focus, duplicate delivery, purchase and original undo', 
   assert.equal(trade(w, 'buff'), undefined)
 })
 test('bounded stacks, use once, effect expiry across restart, unknown items inert', () => {
-  const w = player(500)
+  const w = player(1000)
   const e = migrate(w)
   const now = Date.now()
   assert.equal(trade(w, 'buff', true), undefined)
@@ -64,7 +64,7 @@ test('bounded stacks, use once, effect expiry across restart, unknown items iner
   const copy = JSON.parse(JSON.stringify(w))
   const bag = migrate(copy)
   assert.equal(bag.owned[0].quantity, 8)
-  assert.equal(trade(copy, 'buff', true), undefined)
+  assert.equal(trade(copy, 'buff', true, now), undefined)
   assert.equal(bonus(bag, 'STR', now), 2)
   assert.equal(bonus(bag, 'HP', now), 0)
   assert.equal(bonus(bag, 'RAD', now), 0)
@@ -122,18 +122,18 @@ test('decode published polyline algorithm example and reject incomplete paths', 
 
 test('a focus payout during a purchase survives the serialized write', async () => {
   const { publish } = await import('../src/economy.ts')
-  const w = player(20)
+  const w = player(105)
   migrate(w)
   const draft = trade(w, 'mint')
   earn(w, 'focus', 15)
-  publish(w, draft, undefined, 20)
+  publish(w, draft, undefined, 105)
   assert.equal(w.caps, 20)
   assert.deepEqual(
     w.economy.ledger.map((t) => t.balance),
     [20, 5],
   )
-  assert.equal(w.economy.earned, 35)
-  assert.equal(w.economy.spent, 15)
+  assert.equal(w.economy.earned, 120)
+  assert.equal(w.economy.spent, 100)
 })
 
 test('Overseer grants known stock without charging, rerolling or changing rewards', async () => {
@@ -159,4 +159,93 @@ test('Overseer grants known stock without charging, rerolling or changing reward
   assert.equal(equipped(w, 'dust'), 'dust')
   assert.equal(equipped(w, 'buff'), '')
   assert.equal(points(w), 0)
+})
+
+import { expedition, grant } from '../src/economy.ts'
+import { ceiling, rules } from '../src/condition.ts'
+
+test('legacy wallet keeps stock, purchases, credits and stats when condition is added', () => {
+  const w = player(250)
+  migrate(w)
+  Object.assign(w,trade(w,'stim'))
+  delete w.economy.condition
+  const snapshot = structuredClone(w)
+  const condition = migrate(w).condition
+  assert.equal(condition.hp,100)
+  assert.equal(condition.rad,0)
+  const upgraded = structuredClone(w)
+  delete upgraded.economy.condition
+  assert.deepEqual(upgraded,snapshot)
+  for (const invalid of [null, {version:2}, {...condition,hp:101}, {...condition,rad:-1}, {...condition,history:[{}]}])
+    assert.throws(()=>migrate({...w,economy:{...w.economy,condition:invalid}}))
+})
+
+test('expeditions apply once, radiation limits HP, zero HP allows recovery without purchases', () => {
+  const w=player()
+  migrate(w)
+  const visit = id => Object.assign(w,expedition(w,id,w.economy.serial))
+  assert.equal(expedition(w,'unknown',0),undefined)
+  assert.equal(expedition(w,'rest',0),undefined)
+  visit('ruins')
+  assert.equal(expedition(w,'ruins',0),undefined)
+  visit('ruins')
+  assert.equal(ceiling(w.economy.condition),75)
+  visit('rest')
+  assert.equal(w.economy.condition.hp,75)
+  for(let i=0;i<4;i++) visit('ruins')
+  assert.equal(w.economy.condition.rad,100)
+  assert.equal(w.economy.condition.hp,0)
+  assert.equal(expedition(w,'trail',w.economy.serial),undefined)
+  visit('rest')
+  assert.equal(w.economy.condition.hp,25)
+  assert.equal(w.caps,0)
+  const saved=structuredClone(w.economy.condition)
+  refresh(w.economy,new Date(Date.now()+10*86400000))
+  earn(w,'habits',5)
+  assert.deepEqual(w.economy.condition,saved)
+})
+
+test('treatment, history and inventory are one staged change, no-op doses retained', () => {
+  const w=player(100)
+  migrate(w)
+  for (const id of ['stim','rad']) {
+    Object.assign(w,trade(w,id))
+    assert.equal(trade(w,id,true),undefined)
+  }
+  Object.assign(w,expedition(w,'ruins',w.economy.serial))
+  Object.assign(w,expedition(w,'ruins',w.economy.serial))
+  const before=structuredClone(w)
+  const heal=trade(w,'stim',true)
+  assert.deepEqual(w,before)
+  Object.assign(w,heal)
+  assert.equal(w.economy.condition.hp,75)
+  assert.equal(w.economy.condition.history[0].deltaHP,15)
+  assert.equal(trade(w,'stim',true),undefined)
+  Object.assign(w,trade(w,'rad',true))
+  assert.equal(ceiling(w.economy.condition),100)
+  assert.equal(w.economy.condition.rad,10)
+  Object.assign(w,grant(w,'rad',1))
+  Object.assign(w,trade(w,'rad',true))
+  assert.equal(w.economy.condition.rad,0)
+  Object.assign(w,expedition(w,'ruins',w.economy.serial))
+  Object.assign(w,grant(w,'stim',1))
+  Object.assign(w,trade(w,'stim',true))
+  assert.equal(w.economy.condition.hp,90)
+  assert.equal(w.economy.condition.history[0].deltaHP,35)
+})
+
+test('chem refresh replaces expiry and never stacks or edits base SPECIAL', () => {
+  const now = Date.now()
+  const w={...player(300),special:[5,5,5,5,5,5,5]}
+  migrate(w)
+  for (const id of ['buff','mint','buff']) Object.assign(w, trade(w,id))
+  for (const id of ['buff','mint']) Object.assign(w, trade(w,id,true,now))
+  Object.assign(w,trade(w,'buff',true,now+60000))
+  const e=migrate(JSON.parse(JSON.stringify(w)))
+  assert.equal(e.effects.length,2)
+  for (const stat of ['STR','END','INT','CHA']) assert.equal(bonus(e,stat,now+60001),2)
+  assert.equal(bonus(e,'INT',now+rules.duration),0)
+  assert.equal(bonus(e,'END',now+rules.duration),2)
+  assert.equal(bonus(e,'STR',now+rules.duration+60000),0)
+  assert.deepEqual(w.special,[5,5,5,5,5,5,5])
 })
