@@ -120,7 +120,7 @@ test('navigation preserves destination text and bounds local history', async () 
 
 test('STAT leaves the center clear and objectives stay distinct from perks', async () => {
   const { statPair } = await import('../src/statPanel.ts')
-  for (const [left,right] of [['[ CHARACTER ]','LVL 123'],['HP   100/100','XP  99/100'],['RAD  100/100','CAPS  123456'],['▶ SPECIAL','▼ CONDITION'],['QUESTS  123','DAILY  123/123']]) {
+  for (const [left,right] of [['CHARACTER STATUS','LVL 123'],['DEVICES STATUS','LVL 123'],['PHONE 100%','XP  99/100'],['HP   100/100','XP  99/100'],['RAD  100/100','CAPS  123456'],['▶ TOGGLE','▼ CONDITION'],['QUESTS  123','DAILY  123/123']]) {
     const line = statPair(left,right)
     assert.ok(getTextWidth(left) < 204)
     assert.ok(getTextWidth(line.slice(0,-right.length)) >= 360)
@@ -131,10 +131,7 @@ test('STAT leaves the center clear and objectives stay distinct from perks', asy
   assert.equal(parseCommand('delete perk scout'), null)
 })
 
-test('recorder selects only supported formats, phone grants stay outside voice',async()=>{
-  const {recordingType}=await import('../src/camera.ts')
-  assert.equal(recordingType(()=>false),undefined)
-  assert.equal(recordingType(type=>type.startsWith('video/webm')),'video/webm;codecs=vp8')
+test('phone grants stay outside voice',()=>{
   assert.equal(parseCommand('open overseer'),null)
 })
 
@@ -196,4 +193,27 @@ test('image work coalesces bursts into one latest pass without overlap', async (
   await first
   assert.deepEqual(errors,[])
   assert.deepEqual(seen,[0,100])
+})
+
+test('legacy speech credentials stay with their original provider and removal survives reload',async()=>{
+  const {migrateKeys}=await import('../src/console.ts')
+  const keys=migrateKeys(undefined,'groq','old')
+  assert.deepEqual(keys,{groq:'old'})
+  keys.maps='roads'
+  keys.openai='other'
+  assert.deepEqual(migrateKeys(keys,'openai',''),keys)
+  delete keys.groq
+  assert.deepEqual(migrateKeys(keys,'groq',''),{openai:'other',maps:'roads'})
+})
+
+test('STAT cycles read-only views and G2 menus keep utilities and navigation distinct',async()=>{
+  const {toggleStatus,sections,tapes,mapMenu,navMenu}=await import('../src/console.ts')
+  assert.equal(toggleStatus('STATUS'),'CHARACTER STATUS')
+  assert.equal(toggleStatus('CHARACTER STATUS'),'DEVICES STATUS')
+  assert.equal(toggleStatus('DEVICES STATUS'),'CHARACTER STATUS')
+  assert.equal(sections.at(-1),'UTILITIES')
+  assert.ok(!tapes.includes('UTILITIES'))
+  assert.deepEqual(mapMenu,['NAVIGATOR','MAP MARKERS'])
+  for(const item of ['FAVORITES','RECENT','START / RECALCULATE','STOP NAVIGATION','G2 MAP'])
+    assert.ok(navMenu.includes(item))
 })

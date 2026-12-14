@@ -12,7 +12,7 @@ export class RoadMap {
     private frame: HTMLIFrameElement,
     private status: (msg: string) => void,
   ) {}
-  connect(key: string, center: Point) {
+  connect(key: string, center: Point, onReady?: () => void) {
     this.close()
     const { port1, port2 } = new MessageChannel()
     this.port = port1
@@ -32,10 +32,11 @@ export class RoadMap {
         this.close()
         this.status(data.error)
       }
-      if (data.ready) {
+      if (data.ready && !this.ready) {
         this.ready = true
         clearTimeout(this.timer)
         this.status('Google Maps loaded')
+        onReady?.()
       }
       if (data.quality)
         this.status(

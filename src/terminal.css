@@ -129,7 +129,6 @@ input[type=number] { width:76px; flex:0 1 76px }
 #voiceMode { display:block; margin-bottom:10px }
 
 #speed { display:block; font:bold 2rem monospace; color:var(--lit); letter-spacing:.12em }
-#terrain { width:100%; background:#04110b; border:1px solid var(--rule) }
 #turn { overflow-wrap:anywhere }
 #travelMode { flex:0 0 96px }
 #directions[hidden] { display:none }
@@ -139,13 +138,10 @@ input[type=number] { width:76px; flex:0 1 76px }
 .portrait {position:relative}
 #scout {display:block}
 #suit {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#wardrobe,#settingsLinks,#overseer .row,#viewfinder .row {flex-wrap:wrap}
+#wardrobe,#settingsLinks,#overseer .row,#cameraControls {flex-wrap:wrap}
 #wardrobe [aria-pressed=true] {background:var(--lit);color:var(--bg)}
 #overseer input {width:6rem}
 #overseer label {flex-wrap:wrap}
-#viewfinder {width:min(96vw,600px);background:var(--bg);border:1px solid var(--lit);color:var(--lit)}
-#viewfinder video {width:100%;max-height:52vh;background:black}
-#viewfinder::backdrop {background:#010804ed}
 #road { width:100%;height:clamp(290px,50vh,480px);border:1px solid var(--rule) }
 #credit {font:400 14px sans-serif;color:white;white-space:nowrap}
 #turn {font-weight:bold;font-size:1.05rem;color:var(--lit)}
@@ -163,7 +159,6 @@ input[type=number] { width:76px; flex:0 1 76px }
 #favorites:empty::before,#recentPlaces:empty::before {color:var(--soft);font-size:.85rem}
 #favorites:empty::before {content:"Enter a destination and tap ★ SAVE."}
 #recentPlaces:empty::before {content:"Your last eight destinations appear here."}
-#terrain {filter:sepia(1) hue-rotate(65deg) saturate(3)}
 .travel svg {display:block; margin:0 auto 3px}
 #projection {min-width:140px}
 #forecastPanels {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px}

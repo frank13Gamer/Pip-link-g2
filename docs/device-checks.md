@@ -1,23 +1,23 @@
-# G2 test sheet · Pip-Link 0.18.0
+# G2 test sheet · Pip-Link 0.19.0
 
-**Status** — v0.18.0 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
+**Status** — v0.19.0 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
 
 Record the Even app version, G2 firmware, phone model and OS, input device, package hash, and any failing steps. Never include keys, pairing codes, raw saves or precise coordinates in issue reports.
 
 ## 1 · Startup and controls
 
-- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.18.0. Repeat with a press during boot.
+- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.19.0. Repeat with a press during boot.
 - [ ] Try swipes, press, double press and long press from the temple and ring if available. While hidden, swipes and single presses should do nothing. Double press should restore the same tab.
 - [ ] Check long quest names, dates, media titles, menus and the overlay for clipping. Note delays or dropped inputs, especially during quick tab switches.
 - [ ] Cycle all six tabs. Confirm every label stays visible without scrolling, the selection moves and the right-hand date and clock fit.
 - [ ] Follow the [SYSTEM guide](system.md). Hide with a running timer and a due quest, toggle overlay and retry. Outdoors check GPS FIX, MOVE and changing course while walking and turning. Pause for 30 seconds and compare GPS and heading freshness.
-- [ ] Install the [ROB-CO Link 3.7 test APK](../android-torchbridge/ROB-CO-Link-3.7-test.apk) and US English speech pack on Android 12+. Pair and enable offline voice. Disable mobile data and Wi-Fi, keep Bluetooth on and leave cloud off. Test LISTEN NOW and the G2 VOICE menu using the phone mic. Try the [command list](../README.md#offline-push-to-talk), verify phone and HUD results and restart to check persistence.
+- [ ] Install the [ROB-CO Link 3.8 test APK](../android-torchbridge/ROB-CO-Link-3.8-test.apk) and US English speech pack on Android 12+. Pair and enable offline voice. Disable mobile data and Wi-Fi, keep Bluetooth on and leave cloud off. Test LISTEN NOW and the G2 VOICE menu using the phone mic. Try the [command list](../README.md#offline-push-to-talk), verify phone and HUD results and restart to check persistence.
 - [ ] Try duplicate names, a bulk delete and deleting a nonempty list. Verify an explanation and no data loss. Check immediate execution for a unique target and toggle overlay by voice. Test silence, denied mic permission and a stopped helper. Check that the microphone releases, manual entry still works and cloud stays off.
-- [ ] Only if opting in with a live provider, check both microphones and key clearing when switching providers. Remove the key and verify offline mode after restart.
+- [ ] Only if opting in with a live provider, check both microphones and key isolation when switching providers. Remove the key and explicitly disable cloud mode before testing offline after restart.
 
 ## 2 · Core workflows and restart
 
-- [ ] In STAT change a S.P.E.C.I.A.L. score. In INV check gear, a shopping item and a note. Verify each change on the phone.
+- [ ] On the phone change a S.P.E.C.I.A.L. score and verify it on G2. In INV check gear, a shopping item and a note. Verify each change on the phone.
 - [ ] In DATA add a quest and two tasks, check one off on the glasses, then finish it on the phone. Check the final reward, completion and undo. Browse a calendar event, import an ICS file and verify its date.
 - [ ] Toggle compass and overlay in SYSTEM and confirm both phone controls follow. Try MAP with location denied, grant access, move outdoors and save a marker. Confirm distance and heading after moving. Verify GPS stops when the HUD is hidden.
 - [ ] Start a timer, wait for SAVED, restart the app and verify the timer, marker tracking and quest progress. Test a paused countdown too. Try empty lists.
@@ -35,7 +35,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 4 · Optional Android integrations
 
-- [ ] Install [ROB-CO Link 3.7](../android-torchbridge/ROB-CO-Link-3.7-test.apk). If upgrading from the 2.1 test build, verify the code survives and the launcher shows the new name. Stop any separately installed 3.0 bridge.
+- [ ] Install [ROB-CO Link 3.8](../android-torchbridge/ROB-CO-Link-3.8-test.apk). If upgrading from the 2.1 test build, verify the code survives and the launcher shows the new name. Stop any separately installed 3.0 bridge.
 - [ ] Start without Notification access. Verify utilities work independently. Grant media access, start music, pair in INV → UTILS and enable RADIO. Compare title, artist, progress and duration across Android, Even and G2.
 - [ ] Test pause/resume, next/previous, ±10 seconds, a faster podcast and both volume buttons. Try an unsupported control and verify RADIO stays connected. Switch players, stop playback, lock and wake the phone.
 - [ ] Revoke media access and verify old metadata clears. Try FORGET and verify RADIO disconnects. Pair again and stop the bridge to check shutdown.
@@ -44,6 +44,13 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 - [ ] As a passenger or pedestrian, try both route modes, spoken places, favorites, recents and speed. Compare HUD turns with live Google Maps notifications with sharing off and on. Check for stale directions after stopping navigation.
 - [ ] Test camera denial, then unlock and open the preview. Use the ring and voice for photo, start and stop. Verify saved files, orientation, silent playback and stopping on exit. Test both the WebView torch and helper fallback where supported.
 - [ ] Verify manual off, two-minute shutoff and stopping the Android helper while its LED is on. Check behavior with the camera busy and with the helper absent.
+
+## 0.19.0 field checks
+
+- [ ] For [STAT](https://github.com/frank13Gamer/Pip-link-g2/issues/32#issuecomment-7685501160), verify STATUS shows batteries, then tap for CHARACTER STATUS and DEVICES STATUS. Check that scores can only be edited on the phone.
+- [ ] In SYSTEM → KEYS verify migration of a saved speech key, per-provider SAVE and REMOVE across restarts and no keys displayed. Check Android handoff without a key.
+- [ ] For [Navigator](https://github.com/frank13Gamer/Pip-link-g2/issues/18#issuecomment-7684994183), test a restricted Maps JavaScript and Routes key if opting into billing. Check the phone road map, G2 favorites, recents, start, recalculate and stop. Compare the numbered schematic to turns only and restart to confirm the preference. Check that STOP retains the key and REMOVE clears it.
+- [ ] Full G2 street imagery remains pending a supported rendering path and attribution check. Record readability of the route schematic and Google Maps credit.
 
 ## 0.18.0 field checks
 
@@ -69,17 +76,14 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 - [ ] Compare [Navigator feedback](https://github.com/frank13Gamer/Pip-link-g2/issues/18#issuecomment-7681802930) with G2 and phone. Switch between Navigator and Markers during guidance. Check the first and last saved markers, return to guidance and confirm the next two turns, clock, trip details and attribution fit alongside the wider schematic. Check GPS loss hides the route.
 - [ ] In MAP try an address with spaces and a saved coordinate. Tap the Android notification, confirm the destination and verify turn text with sharing enabled. Check denied notifications too.
 - [ ] Recheck [heard but unclear](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7680385191) with a routine command and verify the actual change. Check duplicate names and low-confidence destructive requests remain blocked.
-- [ ] Follow the [MAP guide](navigation.md). Test installed Maps and browser fallback, marker view, favorites, recents and voice. If opting into billable routes, test both sources, walking and passenger-operated driving. Switch 2D and tilted views without losing progress. Compare steps, distance, speed, ETA and position on both displays.
+- [ ] Follow the [MAP guide](navigation.md). Test installed Maps and browser fallback, marker view, favorites, recents and voice. If opting into billable routes, test walking and passenger-operated driving. Switch 2D and tilted views without losing progress. Compare steps, distance, speed, ETA and position on both displays.
 - [ ] Check GPS loss and recovery, missing heading, recalculation, arrival, background and resume, network loss, quota and billing errors, STOP and key removal. Confirm attribution and warnings. Measure phone CPU, memory, battery, image transfer time, visible delay and display stability.
 
 
 ## 6 · Camera and wardrobe retest
 
-- [ ] Install both builds over the previous versions. Pair ROB-CO Link 3.7. With Even foreground and the phone unlocked, open INV → UTILS → EVEN VIEWFINDER. Test permission denial and grant. Verify an actual live preview.
-- [ ] Check [camera feedback](https://github.com/frank13Gamer/Pip-link-g2/issues/16#issuecomment-7681661168). Verify OPEN CAMERA leads to its own page. Flip front to rear and back in Even and native mode, test an unavailable lens and confirm flipping during recording is blocked. Verify BACK releases the Even preview. Close the native preview on Android.
-- [ ] From the ring, take a JPEG and start and stop a silent clip. Wait for the save result. Open both files and check orientation, duration and playback. Close the viewfinder and verify camera release. Check the unsaved download option with the helper stopped.
-- [ ] If Even disallows capture, try NATIVE mode with the ROB-CO Link preview visible. Record which app was in front and whether ring input arrived.
-- [ ] In SYSTEM → OVERSEER check display toggles, clock limits and settings shortcuts. Verify the menu is absent on G2. Grant a weekly item and an outfit. Compare Caps, ledger and Exchange before and after. Restart and verify ownership.
+- [ ] Install both builds over the previous versions. Pair ROB-CO Link 3.8. Check [native camera](https://github.com/frank13Gamer/Pip-link-g2/issues/16#issuecomment-7685137616) under INV → UTILITIES after HOLO. Confirm no mode selector or permission probe. Test denial, notification, grant and live Android preview.
+- [ ] Keep the native camera visible. Try ring input, flip lenses, take a photo and record a silent clip. Verify the files, orientation and playback. Confirm BACK returns to utilities and close the camera on Android. Report any suspended input.
 - [ ] Wear each outfit on STAT. Check monochrome contrast and image refresh without switching tabs. Restore Standard and verify no leftover lines or battery changes.
 
 ## 7 · Release gate
@@ -90,13 +94,13 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ### Local build record
 
-Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. All 38 Node tests passed, including image queue handling, condition migration, recovery, speech confidence safeguards, route geometry, Friday rollover, DST, timezones and delayed rewards. Chromium checks included storage exhaustion during purchase and consumption, double confirmation, migration, corrupt-save protection and buying, equipping and restoring outfits. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. The packaged portrait matches the optimized PNG in the browser build. Previous checks for unchanged components follow. ROB-CO Link compiled against Android SDK 34. APK signatures v1, v2 and v3 verified. The signing certificate matches the 3.6 test APK. A real Lisbon Open-Meteo response was used to check browser rendering of all three panels. Hardware, live speech, media sessions and Google Maps remain unchecked.
+Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. All 41 Node tests passed, including key migration, menu placement, status toggling, turn marker spacing, image queue handling, condition migration, recovery, speech confidence safeguards, route geometry, Friday rollover, DST, timezones and delayed rewards. Chromium checks included storage exhaustion during purchase and consumption, double confirmation, migration, corrupt-save protection and buying, equipping and restoring outfits. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. The packaged portrait matches the optimized PNG in the browser build. ROB-CO Link compiled against Android SDK 34. APK signatures v1, v2 and v3 verified. The signing certificate matches the 3.7 test APK. Previously a real Lisbon Open-Meteo response was used to check browser rendering of all three panels. Hardware, live speech, media sessions and Google Maps remain unchecked.
 
 SHA-256
 
 ```text
-a708d4a251a878ced0b2248595ab6ad390ae3252cb2f232f11694b12a8c4d92c  pipboy-task-io.ehpk
-b2206265a8ebfd5aae25d71952df8b86ac64f2605df7d5b775bfa838104f1320  android-torchbridge/ROB-CO-Link-3.7-test.apk
+e044a4b3ad8f9ae4a1b88d0bd0751394220436a87dfbbb53b361159fb42bbe5f  pipboy-task-io.ehpk
+d22111fd4884093b366a770f1f1e3a683750050611c64d95503ea53820ec7839  android-torchbridge/ROB-CO-Link-3.8-test.apk
 ```
 
 ### Future versions

@@ -84,7 +84,6 @@ class TorchService : Service() {
     @Synchronized override fun onDestroy() {
         stopping = true
         speech.stop()
-        RouteDesk.key = ""
         getSystemService(NotificationManager::class.java).cancel(32)
         MediaBridgeServer.stop()
         MediaSessionListener.currentInstance()?.refreshIfConnected()
@@ -213,8 +212,8 @@ class TorchService : Service() {
                     s.soTimeout = 10000
                     storeCapture(reader, size, mime)
                 }
-                method == "POST" && (target == "/navigate" || target == "/preview") ->
-                    RouteDesk.request(this, target == "/preview", route)
+                method == "POST" && target == "/navigate" ->
+                    RouteDesk.request(this, route)
                 method == "GET" && target == "/status" -> json()
                 method == "POST" && target == "/speech" -> speech.start()
                 method == "GET" && target.startsWith("/speech/") -> speech.poll(target.removePrefix("/speech/"))
