@@ -110,6 +110,18 @@ export function project(origin: Point, p: Point, view: View, heading: number | n
   return { x: across * scale, y: -forward * scale * (view === '3d' ? 0.72 : 1) }
 }
 
+// Number the next two instructions only when they fit between the markers.
+export function turnPins(points: (readonly number[])[], end: readonly number[], width: number, halfHeight: number) {
+  const pins: {x: number; y: number; number: number}[] = []
+  for (const [i, [x,y]] of points.slice(0,2).entries()) {
+    if (Math.abs(x) > width / 2 - 11 || Math.abs(y) > halfHeight - 11) continue
+    if (Math.hypot(x,y) < 23 || Math.hypot(x-end[0],y-end[1]) < 18) continue
+    if (pins.some(p => Math.hypot(p.x-x,p.y-y) < 22)) continue
+    pins.push({x,y,number:i+1})
+  }
+  return pins
+}
+
 // Route strip only. Never take pixels from the map or add a third-party basemap.
 export function schematic(
   c: CanvasRenderingContext2D,
@@ -118,7 +130,7 @@ export function schematic(
   view: View,
   heading: number | null,
   range: number,
-  progress?: number,
+  match?: ReturnType<typeof locate>,
 ) {
   const { width: w, height: h } = c.canvas
   const scale = (h - 22) / 2
@@ -135,7 +147,7 @@ export function schematic(
   c.strokeStyle = '#fff'
   c.beginPath()
   for (const s of segments) {
-    if (progress != null && s.from + s.length < progress) continue
+    if (match && s.from + s.length < match.progress) continue
     const [x, y] = point(s.a)
     const [u, v] = point(s.b)
     if (Math.min(x, u) > w / 2 || Math.max(x, u) < -w / 2 || Math.min(y, v) > scale || Math.max(y, v) < -scale)
@@ -147,6 +159,22 @@ export function schematic(
   const [x, y] = point(segments[segments.length - 1].b)
   c.fillStyle = '#fff'
   c.fillRect(x - 5, y - 5, 10, 10)
+  if (match && !match.arrived) {
+    const turns = route.plan.steps.slice(match.index + 1, match.index + 3)
+    const points = turns.map(step => step.path.length ? point(step.path[0]) : [Infinity,Infinity])
+    c.save()
+    c.textAlign = 'center'
+    c.font = 'bold 14px sans-serif'
+    for (const pin of turnPins(points,[x,y],w,scale)) {
+      c.fillStyle = '#fff'
+      c.beginPath()
+      c.arc(pin.x,pin.y,10,0,Math.PI*2)
+      c.fill()
+      c.fillStyle = '#000'
+      c.fillText(String(pin.number),pin.x,pin.y+5)
+    }
+    c.restore()
+  }
   c.strokeStyle = '#000'
   c.lineWidth = 2
   c.beginPath()
@@ -167,4 +195,5 @@ export function schematic(
   c.fillStyle = '#fff'
   c.font = 'normal 14px sans-serif'
   c.fillText('Google Maps', 6, h - 5)
+  c.fillText('ROUTE SCHEMATIC', 128, h - 5)
 }

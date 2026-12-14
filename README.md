@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.18.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.7 Android APK](android-torchbridge/ROB-CO-Link-3.7-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.19.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.8 Android APK](android-torchbridge/ROB-CO-Link-3.8-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -29,8 +29,8 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 
 | Tab | What you can do |
 | --- | --- |
-| **STAT** | Check XP, caps, open quests and daily habits. HP and RAD track your fictional character. DEVICE STATUS shows available battery readings. Press to edit S.P.E.C.I.A.L. scores or swipe for character pages. |
-| **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and log daily counters. Open holotapes for shopping lists, notes and utilities. |
+| **STAT** | Check XP, caps, open quests and daily habits. STATUS starts with phone and G2 batteries. Tap to alternate between CHARACTER STATUS (HP/RAD) and DEVICES STATUS. Swipe to review S.P.E.C.I.A.L. and edit scores on the phone. |
+| **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and log daily counters. Open HOLO for lists, notes, clocks and shopping. UTILITIES has its own section. |
 | **DATA** | Manage quests, track daily streaks under OBJECTIVES, and browse the calendar. Select **NEXT SECTION** to cycle through them. |
 | **MAP** | Track markers, check GPS speed and prepare a walking or driving route. |
 | **RADIO** | Control playback, tracks and volume in the active Android media player through ROB-CO Link, included in the optional phone helper. Enable RADIO in SYSTEM after pairing. |
@@ -91,17 +91,17 @@ The owner [reported working voice input](https://github.com/frank13Gamer/Pip-lin
 
 On the phone, select **MAP → NAVIGATOR**, choose **WALK** or **CAR**, type a place or use **SPEAK** with offline voice. “Walk to Central Park” also prepares a route. Verify the destination before tapping **OPEN GOOGLE MAPS**. That action shares the destination with Google. Favorites and recent destinations each hold eight entries in the save. Set up routes before driving.
 
-With ROB-CO Link 3.7 paired, tap the Android notification to open Maps. **SHOW MAP ON G2** displays a schematic with a fresh fix. On G2, open **MAP**, swipe to **NAVIGATOR** or **MAP MARKERS**, then press to select. Press inside Navigator or select **MAP MENU** in Markers to switch without clearing your route.
+With ROB-CO Link 3.8 paired, tap the Android notification to open Maps. On G2, choose **MAP → NAVIGATOR** for favorites, recents, start, stop and the G2 map switch. Select **VIEW GUIDANCE** to follow the route and press to return. Choose **BACK TO MAP** to reach MAP MARKERS.
 
 [Experimental guidance](docs/navigation.md) adds step-based turns, distance and ETA, plus optional Google road maps on the phone. Try **PREVIEW** and **START / RECALCULATE**. G2 shows route geometry in 2D or tilted perspective. Google requests share location and can incur charges. Hardware checks are pending. See [compass sources](docs/system.md) for heading limits.
 
-Use the Utilities holotape with the paired Android helper for the alarm finder or remote camera. Loud finder is opt-in. For the new camera flow, install and start ROB-CO Link 3.7, pair in **INV → UTILS** and turn off the flashlight. Keep Even open on the unlocked phone.
+Save a restricted Google Maps browser key in **SYSTEM → KEYS** for the phone road map. STOP unloads the map and keeps your key. REMOVE deletes the selected key. G2 offers route geometry with numbered turns or text alone. Full street imagery remains phone-only.
 
-1. Select **EVEN VIEWFINDER → OPEN CAMERA**, allow camera access and wait for a live picture. The phone may require a tap for the first permission request.
-2. On G2 open **INV → HOLO → UTILITIES → OPEN CAMERA**. Use **FLIP CAMERA** to switch between front and rear before recording. Select **TAKE PHOTO** or **START VIDEO**, then **STOP VIDEO**. The same controls are on the phone. Video is silent and limited to 90 seconds or about 30 MB.
-3. Wait for the save result and check Android Gallery. On Android 6–9 check app files. If saving fails, close the preview and try **DOWNLOAD UNSAVED CAPTURE** in UTILS before another capture or reload. WebView download support varies.
+For the flashlight, finder and native camera, pair ROB-CO Link 3.8 in **INV → UTILS**. Loud finder is opt-in. Turn off the flashlight before capture.
 
-Choose **BACK** on the G2 camera page or **CLOSE** inside the Even preview to release the camera. Leaving Even also releases it. If Even blocks camera access or recording, try [NATIVE mode](android-torchbridge/README.md#camera-options). Android may suspend ring input when another app is in front.
+1. Open **INV → UTILITIES → OPEN CAMERA** on G2. Unlock Android and open the ROB-CO Link camera from the notification or the helper. Grant camera permission and keep the preview visible.
+2. Choose **FLIP CAMERA** before recording. Use **TAKE PHOTO** or **START VIDEO** and **STOP VIDEO**. Check the files on Android. Video is silent.
+3. BACK leaves the G2 controls. Close the native preview on Android. Android may suspend ring input while the helper is in front.
 
 ## Voice commands
 
@@ -109,7 +109,7 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 
 ### Offline push-to-talk
 
-1. Install the [ROB-CO Link 3.7 test APK](android-torchbridge/ROB-CO-Link-3.7-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
+1. Install the [ROB-CO Link 3.8 test APK](android-torchbridge/ROB-CO-Link-3.8-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
 2. [Pair the helper](android-torchbridge/README.md) in **INV → UTILS**. In ROB-CO Link tap **Enable offline voice** and allow microphone access. Leave **Use cloud transcription** unchecked. Tap **SAVE** after changing modes.
 3. In Even tap **LISTEN NOW** or open the G2 menu and choose **VOICE**. Wait for **LISTENING** and speak one command into the **phone**. The glasses can start the request. The helper listens once and returns the transcript locally. There is no wake word or automatic cloud fallback.
 
@@ -137,7 +137,7 @@ If recognition fails, check permission, language pack, pairing and the running h
 
 ### Optional online services
 
-To use the glasses microphone or cloud phone audio, enable **Use cloud transcription**, choose OpenAI or Groq and a microphone, enter your own key and tap **SAVE**. Existing keys alone do not enable cloud mode. Even bridge storage holds the key with your app data. The selected provider receives the key and recorded WAV audio and may charge for transcription. Pip-Link does not save raw audio. Switching providers clears the previous key. Use **REMOVE SAVED KEY** to forget it. For microphone errors check Even permissions and the G2 connection. Check the phone sample rate if phone audio sounds incorrect.
+To use the glasses microphone or cloud phone audio, enable **Use cloud transcription**, choose OpenAI or Groq and a microphone, tap **SAVE** and add that provider’s key in **SYSTEM → KEYS**. Existing keys alone do not enable cloud mode. Even bridge storage holds the key with your app data. The selected provider receives the key and recorded WAV audio and may charge for transcription. Pip-Link does not save raw audio. Switching providers retains each provider’s key separately. Use **REMOVE** beside a key to forget it. Pip-Link does not encrypt keys in the Even save. For microphone errors check Even permissions and the G2 connection. Check the phone sample rate if phone audio sounds incorrect.
 
 **Optional WebView speech** and keyboard dictation use the phone’s own services and may transmit audio online. Use typed input if you need offline entry on an unsupported device.
 

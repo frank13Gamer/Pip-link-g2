@@ -24,13 +24,13 @@ import { version } from '../app.json'
 import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip, calendarDirection } from './hudHeader'
 import { listenOffline } from './offlineSpeech'
 import { RoadMap } from './road'
-import { bridgePlan,geometry,locate,schematic,smooth,validFix,type Plan,type Route,type RawStep,type View } from './guidance'
+import { geometry,locate,schematic,smooth,validFix,type Route,type View } from './guidance'
 import { directionsUrl, remember, mph, turnArrow, type Mode as TravelMode } from './navigation'
 import { setupTerminal } from './terminal'
 import { latestFrame } from './frameQueue'
 import { drawFieldPanel, type FieldHour, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
-import {cameraPanel} from './camera'
+import {sections as INV_SECTIONS,tapes,mapMenu,navMenu,toggleStatus,migrateKeys,type Keys,type Service,type Status} from './console'
 import {dress,outfits} from './wardrobe'
 import {pool,grant,equipped} from './economy'
 import { drawCondition } from './scoutReference'
@@ -58,6 +58,8 @@ type AidItem = { id: number; name: string; target: number; count: number; day: s
 type Save = {
   economy?: Economy
   view?:View
+  turnsOnly?: boolean
+  keys?: Keys
   outfit?:string
   progress: Progress
   recentPlaces?: string[]; favorites?: string[]
@@ -134,6 +136,9 @@ async function load(): Promise<Save> {
   return seed()
 }
 const S: Save = await load()
+S.keys = inEven ? migrateKeys(S.keys, S.voice.preset, S.voice.key) : {}
+S.voice.key = ''
+const speechKey = () => S.keys?.[S.voice.preset] || ''
 const newWallet=needsCondition || !S.economy
 migrate(S)
 async function persist(state: Save) {
@@ -142,7 +147,7 @@ async function persist(state: Save) {
   } else
     localStorage.setItem(
       browserKey,
-      JSON.stringify({ ...state, voice: { ...state.voice, key: '' }, helperKey: '', radio: false }),
+      JSON.stringify({ ...state, keys: {}, voice: { ...state.voice, key: '' }, helperKey: '', radio: false }),
     )
 }
 
@@ -354,12 +359,12 @@ let torch: Torch | null = null
 let torchMsg = ''
 let torchBusy = false
 
-type HelperReply = { steps?:RawStep[]; warnings?:string[]; heading?: number; directions?: string; message?: string; app?: string; session?: string; error?: string; ready?: boolean; text?: string; uncertain?: boolean; version?: number; torch?: boolean; on?: boolean; ring?: boolean }
+type HelperReply = { heading?: number; directions?: string; message?: string; app?: string; session?: string; error?: string; ready?: boolean; text?: string; uncertain?: boolean; version?: number; torch?: boolean; on?: boolean; ring?: boolean }
 let torchTimeout: number | undefined
 async function helper(path: string, key = S.helperKey, route=""): Promise<HelperReply | null> {
   if (!key) return null
   const controller = new AbortController()
-  const timeout = window.setTimeout(() => controller.abort(), path==="/preview"?13000:3000)
+  const timeout = window.setTimeout(() => controller.abort(), 3000)
   try {
     const r = await fetch(`${TORCH_HELPER}${path}`, {
       method: path === '/status' || path.startsWith('/speech/') ? 'GET' : 'POST',
@@ -380,7 +385,7 @@ async function findPhone() {
 function dropVideo(v?: HTMLVideoElement) { if (v) { v.srcObject = null; v.remove() } }
 
 async function webviewTorch(): Promise<{ ok: true; track: MediaStreamTrack; video: HTMLVideoElement } | { ok: false; reason: string }> {
-  if (!navigator.mediaDevices?.getUserMedia) return { ok: false, reason: 'NO CAMERA API IN THIS WEBVIEW' }
+  if (!navigator.mediaDevices?.getUserMedia) return { ok: false, reason: 'PHONE CAMERA UNAVAILABLE' }
   let reason = 'FLASHLIGHT FAILED'
   // rear camera first; some phones only honour the torch on a camera that is also streaming into a video element
   for (const video of [{ facingMode: { exact: 'environment' } }, { facingMode: { ideal: 'environment' } }]) {
@@ -399,7 +404,7 @@ async function webviewTorch(): Promise<{ ok: true; track: MediaStreamTrack; vide
       const set = track.getSettings() as { torch?: boolean }
       const cap = (track.getCapabilities?.() ?? {}) as { torch?: boolean }
       if (set.torch === true || (set.torch === undefined && cap.torch === true)) return { ok: true, track, video: el }
-      reason = 'THIS WEBVIEW HAS NO TORCH CONTROL'
+      reason = 'PHONE TORCH UNAVAILABLE'
     } catch (e) {
       const n = (e as { name?: string }).name
       reason = n === 'NotAllowedError' ? 'CAMERA PERMISSION DENIED' : n === 'NotReadableError' ? 'CAMERA IS BUSY IN ANOTHER APP'
@@ -414,7 +419,6 @@ async function webviewTorch(): Promise<{ ok: true; track: MediaStreamTrack; vide
 
 async function setTorch(on: boolean) {
   if (!inEven) { voiceSay('OPEN IN EVEN FOR FLASHLIGHT'); return }
-  if(on&&camera.visible())return voiceSay('CLOSE CAMERA FIRST')
   if (torchBusy || (on && torch)) return
   torchBusy = true; render(); renderPhone()
   try {
@@ -446,32 +450,6 @@ async function setTorch(on: boolean) {
     if (on && torch) torchTimeout = window.setTimeout(() => void setTorch(false), 120000)
     torchBusy = false; render(); renderPhone()
   }
-}
-
-/** Phone-side check: asks for camera access, reports torch support in this WebView, and looks for the helper app. No light is switched on. */
-async function requestUtilityAccess(): Promise<string> {
-  const out: string[] = []
-  if (!navigator.mediaDevices?.getUserMedia) out.push('WebView: no camera API.')
-  else {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } } })
-      const cap = (stream.getVideoTracks()[0]?.getCapabilities?.() ?? {}) as { torch?: boolean }
-      stream.getTracks().forEach(t => t.stop())
-      out.push(cap.torch ? 'WebView: camera allowed and torch control available.' : 'WebView: camera allowed, but this WebView does not report torch control.')
-    } catch (e) {
-      const n = (e as { name?: string }).name
-      out.push(n === 'NotAllowedError' ? 'WebView: camera denied.' : n === 'NotReadableError' ? 'WebView: camera busy in another app.' : 'WebView: no usable camera.')
-    }
-  }
-  const h = await helper('/status')
-  out.push(!S.helperKey ? 'Helper not paired.' : h ? `Helper app: running, LED ${h.torch === false ? 'not available' : 'available'}.` : 'Helper app: not running.')
-  return out.join(' ')
-}
-async function utilPermState(): Promise<string> {
-  try {
-    const r = await navigator.permissions?.query({ name: 'camera' as PermissionName })
-    return r ? `Camera permission: ${r.state}` : 'Camera permission: unknown'
-  } catch { return 'Camera permission: unknown (this WebView does not report it)' }
 }
 
 /* ───────────────────────── calendar ───────────────────────── */
@@ -1103,9 +1081,8 @@ async function initPhoneBattery() {
 
 let tab = 0
 const cursor = TABS.map(() => 0) // per-tab selection (DATA uses dcur instead)
-let statView: 'home' | 'special' = 'home'
-let spCursor = 0
-let editing = false
+let statusTitle: Status = 'STATUS'
+
 // boot sequence: plays once at launch while input is ignored
 let booting = true
 let bootStep = 0
@@ -1130,8 +1107,6 @@ let calCur = 0
 let calView: 'main' | 'agenda' = 'main'
 let agCur = 0
 
-// INV tab: four sections, plus a holotape sub-menu
-const INV_SECTIONS = ['WEAPONS', 'APPAREL', 'AID', 'HOLO'] as const
 let invSec = 0
 const icur = [0, 0, 0, 0]
 let apPage = 0 // APPAREL page: 0 now, 1 forecast, 2 what to wear
@@ -1250,7 +1225,7 @@ function systemOptions() {
     `COMPASS ${S.compass ? 'ON' : 'OFF'} GPS ${gpsStatus()}${magnetic() != null ? ' · MAG' : S.compass && gpsStatus() === 'FIX' ? currentCourse() == null ? ' · MOVE' : ' · ' + compass(currentCourse()!) : ''}`,
     `OVERLAY ${S.overlay ? 'ON' : 'OFF'}`,
     `RADIO ${S.radio ? wsState.toUpperCase() : 'OFF'}`,
-    !S.voice.cloud ? 'VOICE OFFLINE · PHONE' : `VOICE ${S.voice.source.toUpperCase()}  ${S.voice.key ? S.voice.preset.toUpperCase() : 'NO KEY'}`,
+    !S.voice.cloud ? 'VOICE OFFLINE · PHONE' : `VOICE ${S.voice.source.toUpperCase()}  ${speechKey() ? S.voice.preset.toUpperCase() : 'NO KEY'}`,
     `STORAGE ${storage}`,
   ]
 }
@@ -1276,42 +1251,26 @@ function characterPages() {
     ['PROGRESS   TOTAL / LAST 7 DAYS', `LEVEL / GAIN  ${level()} / +${recentLevels(S, week)}`,
       `UNLOCKS  ${p.total.unlocks} / ${week.unlocks}`, `FOCUS  ${p.total.focus} / ${week.focus}`,
       `MARKERS  ${p.total.markers} / ${week.markers}`],
-    ['DEVICE STATUS', 'PHONE  ' + (phoneBattery == null ? '--' : phoneBattery + '%'),
-      'G2  ' + (glassesBattery == null ? '--' : glassesBattery + '%'),
-      'LINK  ' + deviceLink.toUpperCase()],
+    ['S.P.E.C.I.A.L.   EDIT ON PHONE',
+      ...[0,2,4,6].map(i => SPECIAL.slice(i,i+2).map((name,j) =>
+        name + ' ' + (S.special[i+j] + bonus(wallet(),name))).join('     '))],
   ]
 }
 let characterPage = 0
 function statText(): string {
   if (characterPage) return characterPages()[characterPage - 1].join('\n')
-  if (statView === 'special') {
-    const total = S.special.reduce((a, b, i) => a + b + (editing?0:bonus(wallet(),SPECIAL[i])), 0)
-    const head = `S.P.E.C.I.A.L.   TOTAL ${total}`
-    const { start, end } = listWindow(8, spCursor)
-    const rows: string[] = []
-    for (let i = start; i < end; i++) {
-      const cur = i === spCursor ? '▶' : ' '
-      if (i === 7) rows.push(`${cur} ◀ BACK`)
-      else {
-        const extra = editing ? 0 : bonus(wallet(),SPECIAL[i])
-        const v = S.special[i] + extra
-        rows.push(`${cur} ${SPECIAL[i]}  ${bar(v, 10, 10)}  ${editing && i === spCursor ? `◀ ${v} ▶` : extra ? S.special[i] + " +" + extra : v}`)
-      }
-    }
-    return [head, ...rows].join('\n')
-  }
   const openQ = activeQuests().length
   const pd = S.perks.filter(perkDoneToday).length
   const dueN = S.quests.filter(isDue).length
   const carry = gearTotals().packedOz
   const game = S.economy!.condition
   return [
-    statPair('[ CHARACTER ]', `LVL  ${level()}`),
-    statPair(`HP   ${game.hp}/${ceiling(game)}`, `XP  ${S.xp % 100}/100`),
-    statPair(`RAD  ${game.rad}/${rules.rad}`, `CAPS  ${S.caps}`),
+    statPair(statusTitle, `LVL  ${level()}`),
+    statPair(statusTitle !== 'CHARACTER STATUS' ? 'PHONE ' + (phoneBattery == null ? '--' : phoneBattery + '%') : `HP   ${game.hp}/${ceiling(game)}`, `XP  ${S.xp % 100}/100`),
+    statPair(statusTitle !== 'CHARACTER STATUS' ? 'G2 ' + (glassesBattery == null ? '--' : glassesBattery + '%') : `RAD  ${game.rad}/${rules.rad}`, `CAPS  ${S.caps}`),
     statPair(`QUESTS  ${openQ}`, `DAILY  ${pd}/${S.perks.length}`),
     statPair(dueN ? `! ${dueN} DUE` : 'CARRY', fmtWt(carry)),
-    statPair('▶ SPECIAL', '▼ CONDITION'),
+    statPair('▶ TOGGLE', '▼ CONDITION'),
   ].join('\n')
 }
 
@@ -1489,7 +1448,7 @@ function plainRows(labels: string[], c: number, rows: number): string[] {
   return labels.slice(start, end).map((l, i) => `${start + i === c ? '▶' : ' '} ${l}`)
 }
 
-const invStrip = () => INV_SECTIONS.map((x, i) => (i === invSec ? `[${x}]` : x)).join(' ')
+const invStrip = () => INV_SECTIONS.map(x => x === 'UTILITIES' ? 'UTIL' : x).map((x, i) => (i === invSec ? `[${x}]` : x)).join(' ')
 const nextInvLabel = () => `NEXT SECTION: ${INV_SECTIONS[(invSec + 1) % INV_SECTIONS.length]}`
 
 function invText(): string {
@@ -1549,7 +1508,7 @@ function holoText(): string {
   if(holo==='shop') return shopText()
   const strip = invStrip()
   if (holo === 'menu') {
-    return [strip, 'HOLOTAPES IN YOUR PACK', ...plainRows([nextInvLabel(), 'LIST', 'CLOCK', 'NOTES', 'UTILITIES', 'BOS QUARTERMASTER'], icur[3], 4)].join('\n')
+    return [strip, 'HOLOTAPES IN YOUR PACK', ...plainRows([nextInvLabel(), ...tapes], icur[3], 4)].join('\n')
   }
   if (holo === 'lists') {
     const labels = ['◀ BACK', ...S.lists.map(l => fit('', l.name, `  ${listLeft(l)}/${l.items.length} LEFT`, BODY_PX - CUR_W))]
@@ -1573,9 +1532,9 @@ function holoText(): string {
   }
   if (holo === 'utils') {
     const flash = torchBusy ? 'FLASHLIGHT  …' : `FLASHLIGHT  ${torch ? '■ ON' : '□ OFF'}`
-    const rows = plainRows(['◀ BACK', flash, 'FIND PHONE', 'OPEN CAMERA'], hcur.utils, 4)
+    const rows = plainRows([nextInvLabel(), flash, 'FIND PHONE', 'OPEN CAMERA'], hcur.utils, 4)
     const msg = hcur.utils >= 3 ? ['KEEP VIEWFINDER OPEN'] : hcur.utils === 2 ? [S.helperKey ? 'PRESS TO SOUND ALARM' : 'PAIR ROB-CO LINK ON PHONE'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
-    return ['HOLOTAPE: UTILITIES', ...rows, ...msg].join('\n')
+    return [invStrip(), ...rows, ...msg].join('\n')
   }
   // notes
   const notes = notesSorted()
@@ -1586,8 +1545,8 @@ function holoText(): string {
   return [head, ...expandList(labels, c, ROWS)].join('\n')
 }
 
-const mapMenu = ['NAVIGATOR','MAP MARKERS','FAVORITES','RECENT','START / RECALCULATE','STOP NAVIGATION']
-let mapPage: 'menu' | 'navigator' | 'markers' | 'favorites' | 'recentPlaces' = 'menu'
+let navChoice = 0
+let mapPage: 'controls' | 'menu' | 'navigator' | 'markers' | 'favorites' | 'recentPlaces' = 'menu'
 let placeCursor = 0
 function choosePlace(place: string) {
   openPhone('MAP','NAVIGATOR')
@@ -1610,7 +1569,7 @@ let previousProgress: number | undefined
 let weakFix = false
 const tilted = () => S.view === '3d'
 const fresh = () => !!fix && !weakFix && Date.now() - fixTime <= 15000
-const hasPlot = () => fresh() && mapPage === 'navigator' && !!route && !stopped
+const hasPlot = () => !S.turnsOnly && fresh() && mapPage === 'navigator' && !!route && !stopped
 const direction = () => (fresh() ? currentCourse() : null)
 const radius = () => (travelMode === 'walking' ? 140 : 420)
 const origin = (pos: AppLocation) => ({ lat: pos.latitude, lng: pos.longitude })
@@ -1652,7 +1611,7 @@ function guide() {
   ]
 }
 function routeStrip(c: CanvasRenderingContext2D, pos: AppLocation) {
-  schematic(c, route!, origin(pos), tilted() ? '3d' : '2d', direction(), radius(), progress?.progress)
+  schematic(c, route!, origin(pos), tilted() ? '3d' : '2d', direction(), radius(), progress)
 }
 function clearRoute() {
   ++routeVersion
@@ -1690,23 +1649,22 @@ async function requestRoute(destination: string, travel: TravelMode, previewOnly
     return
   }
   if (!$('road').hidden && !road.ready) return say('routeStatus','Wait for the map to load.')
-  if (!road.ready && !S.helperKey) return say('routeStatus', 'Load a phone map or pair ROB-CO Link 3.7.')
+  if (!road.ready) {
+    if (!S.keys?.maps) return say('routeStatus','Save a Maps key in SYSTEM → KEYS or open Google Maps.')
+    clearRoute()
+    const version = routeVersion
+    road.connect(S.keys.maps, origin(fix), () => {
+      if (version === routeVersion && !stopped && tab === T.MAP && !document.hidden)
+        void requestRoute(destination,travel,previewOnly)
+    })
+    return
+  }
   clearRoute()
   const ticket = routeVersion
   const start = origin(fix)
   say('routeStatus', 'Requesting Google Maps route…')
   try {
-    let plan: Plan
-    if (road.ready) plan = await road.calculate(start, destination, travel)
-    else {
-      const result = await helper(
-        '/preview',
-        S.helperKey,
-        encodeURIComponent(JSON.stringify({ destination, mode: travel, ...start })),
-      )
-      if (!result?.steps?.length) throw Error(result?.message ?? 'No steps · check network and ROB-CO Link 3.7.')
-      plan = bridgePlan(result.steps, result.warnings)
-    }
+    const plan = await road.calculate(start, destination, travel)
     if (ticket !== routeVersion) return
     route = geometry(plan)
     navigating = !previewOnly
@@ -1730,19 +1688,26 @@ function mapText(): string {
   const lastHeading = direction()
   const hdg = lastHeading != null ? compass(lastHeading) : '--'
   const spd = mph(fresh() ? fix?.speed : undefined) + ' MPH'
+  if (mapPage === 'controls') return ['NAVIGATOR', ...plainRows(navMenu.map(item =>
+    item === 'G2 MAP' ? 'G2 MAP · ' + (S.turnsOnly ? 'OFF' : 'ON') : item), navChoice, 5)].join('\n')
   if (mapPage === 'menu') return ['MAP  //  FIELD TERMINAL', ...plainRows(mapMenu, mapChoice, 5)].join('\n')
   if (mapPage === 'favorites' || mapPage === 'recentPlaces') {
     const places = S[mapPage] ?? []
     placeCursor = Math.min(placeCursor,places.length)
     return [mapPage === 'favorites' ? '★ FAVORITES' : 'RECENT DESTINATIONS',
-      ...plainRows(['◀ MAP MENU', ...places], placeCursor, 4),
+      ...plainRows(['◀ NAVIGATOR', ...places], placeCursor, 4),
       places.length ? 'PRESS TO SET DESTINATION' : 'NO PLACES SAVED'].join('\n')
   }
   if (mapPage === 'navigator') {
+    if (route && navigating && S.turnsOnly) {
+      const [cue,remaining] = guide()
+      return [spd + '   Google Maps', ...wrapPx(cue,BODY_PX,2), fitPx(remaining || '', BODY_PX),
+        fitPx(progress?.then ? 'Then ' + progress.then : '',BODY_PX), 'PRESS FOR NAVIGATOR'].join('\n')
+    }
     const turn = fieldFresh() && directions
     const status = stopped ? 'STOPPED' : !fresh() ? (weakFix ? 'GPS WEAK' : 'WAITING FOR GPS') : 'NAVIGATOR'
     return [status + '   ' + spd, ...wrapPx(turn || activePlace || routeInput.value || 'Set destination on phone', BODY_PX, 3),
-      turn || route ? 'Google Maps' : ' ', 'PRESS FOR MAP MENU'].join('\n')
+      turn || route ? 'Google Maps' : ' ', 'PRESS FOR NAVIGATOR'].join('\n')
   }
   const tracked = S.waypoints.find((w) => w.id === S.trackedId)
   let trackLine = 'TRACK: NONE  (PRESS A MARKER)'
@@ -1835,8 +1800,7 @@ let quietLimit: number | undefined
 
 const footerText = () => {
   if (voiceMsg && Date.now() < voiceUntil) return fitPx(voiceMsg, 560)
-  const base = editing ? '▲▼ CHANGE   ● DONE'
-    : tab === T.DATA && dataSec === 2 && calEdit ? `▲▼ DATE ±${stepLabel()}  ● NEXT STEP`
+  const base = tab === T.DATA && dataSec === 2 && calEdit ? `▲▼ DATE ±${stepLabel()}  ● NEXT STEP`
     : tab === T.RADIO ? '▲▼ CONTROL  ● SEND  ◇◇ TAB  HOLD: HIDE'
     : '▲▼ MOVE  ● SELECT  ◇◇ TAB  HOLD: HIDE'
   return fitPx(DEBUG && lastInput ? `${base}  ${lastInput}` : base, 568)
@@ -1910,7 +1874,7 @@ type Layout = 'map' | 'scout' | 'boot' | 'hud' | 'wx' | 'hidden'
 const wantLayout = (): Layout =>
   hidden ? 'hidden' : booting && bootPic ? 'boot'
   : !booting && tab===T.MAP && hasPlot() ? 'map'
-  : !booting && tab === T.STAT && statView === 'home' && characterPage === 0 ? 'scout'
+  : !booting && tab === T.STAT && characterPage === 0 ? 'scout'
   : tab === T.INV && invSec === 1 && weather && wxState !== 'nolocation' ? 'wx' : 'hud'
 function navContent(): Record<number, string> {
   const p = navigating ? progress : undefined
@@ -1921,7 +1885,7 @@ function navContent(): Record<number, string> {
   return {
     [C.hdr]: fitPx((p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating ? 'OFF ROUTE' : 'PREVIEW') + (tilted() ? '     3D' : '     2D'), 560),
     [C.body]: wrapPx(cue, 560, 2).join('\n'),
-    [C.cmp]: fitPx(then ? 'Then  ' + then : 'PRESS FOR MAP MENU', 560),
+    [C.cmp]: fitPx(then ? 'Then  ' + then : 'PRESS FOR NAVIGATOR', 560),
     [C.clk]: [mph(fix?.speed) + ' MPH', fmtDist(p?.remaining ?? route!.length) + (duration == null ? '' : ' · ' + duration + ' MIN'),
       duration == null ? 'ETA --' : 'ETA ' + time(Date.now() + p!.seconds * 1000)].map(x=>fitPx(x,272)).join('\n'),
     [C.foot]: time(Date.now()) + '  GPS',
@@ -2145,7 +2109,7 @@ function setTab(i: number) {
   tab = ((i % TABS.length) + TABS.length) % TABS.length
   mapPage = 'menu'; directions = ''
   if(tab===T.MAP){stopped=false;updateMatch()}
-  characterPage = 0; statView = 'home'; editing = false; qOpen = null; holo = 'menu'; calEdit = false; calView = 'main'
+  characterPage = 0; statusTitle = 'STATUS'; qOpen = null; holo = invSec === 4 ? 'utils' : 'menu'; calEdit = false; calView = 'main'
 }
 function switchTab(delta: number) { setTab(tab + delta) }
 
@@ -2158,7 +2122,7 @@ function handle(act: Act) {
     if (act === 'next') hidden = false
     return
   }
-  if (act === 'hide') { hidden = true; editing = false; return }
+  if (act === 'hide') { hidden = true; return }
   if (act === 'next') return switchTab(1)
 
   if (tab === T.SYSTEM) {
@@ -2174,20 +2138,9 @@ function handle(act: Act) {
     return
   }
   if (tab === T.STAT) {
-    if (statView === 'home') {
-      if (act !== 'select') { characterPage = nav(act, characterPage, characterPages().length + 1); return }
-      if (characterPage) { characterPage = 0; return }
-      statView = 'special'; spCursor = 0; editing = false
-      return
-    }
-    if (editing) {
-      if (act === 'up') setSpecial(spCursor, S.special[spCursor] + 1)
-      if (act === 'down') setSpecial(spCursor, S.special[spCursor] - 1)
-      if (act === 'select') editing = false
-      return
-    }
-    spCursor = nav(act, spCursor, 8)
-    if (act === 'select') { if (spCursor === 7) statView = 'home'; else editing = true }
+    if (act !== 'select') characterPage = nav(act, characterPage, characterPages().length + 1)
+    else if (characterPage) characterPage = 0
+    else statusTitle = toggleStatus(statusTitle)
     return
   }
 
@@ -2224,9 +2177,8 @@ function handle(act: Act) {
   if (tab === T.MAP && mapPage === 'menu') {
     mapChoice = nav(act, mapChoice, mapMenu.length)
     if (act === 'select') {
-      if (mapChoice === 4) { voiceSay(navigate(navigating ? 'recalculate' : 'start')); return }
-      if (mapChoice === 5) { voiceSay(navigate('stop')); mapChoice = 0; return }
-      mapPage = (['navigator','markers','favorites','recentPlaces'] as const)[mapChoice]
+      mapPage = mapChoice ? 'markers' : 'controls'
+      navChoice = 0
       placeCursor = 0
       cursor[T.MAP] = 0
       stopped = false
@@ -2234,17 +2186,31 @@ function handle(act: Act) {
     }
     return
   }
+  if (tab === T.MAP && mapPage === 'controls') {
+    navChoice = nav(act, navChoice, navMenu.length)
+    if (act !== 'select') return
+    switch (navMenu[navChoice]) {
+      case 'VIEW GUIDANCE': mapPage = 'navigator'; break
+      case 'FAVORITES': mapPage = 'favorites'; placeCursor = 0; break
+      case 'RECENT': mapPage = 'recentPlaces'; placeCursor = 0; break
+      case 'START / RECALCULATE': voiceSay(navigate(navigating ? 'recalculate' : 'start')); break
+      case 'STOP NAVIGATION': voiceSay(navigate('stop')); break
+      case 'G2 MAP': togglePlot(); break
+      case 'BACK TO MAP': mapPage = 'menu'; break
+    }
+    return
+  }
   if (tab === T.MAP && (mapPage === 'favorites' || mapPage === 'recentPlaces')) {
     const places = S[mapPage] ?? []
     placeCursor = nav(act, placeCursor, places.length + 1)
     if (act === 'select') {
-      if (!placeCursor || !places[placeCursor-1]) mapPage = 'menu'
+      if (!placeCursor || !places[placeCursor-1]) mapPage = 'controls'
       else choosePlace(places[placeCursor-1])
     }
     return
   }
   if (tab === T.MAP && mapPage === 'navigator') {
-    if (act === 'select') { mapPage = 'menu'; mapChoice = 0 }
+    if (act === 'select') { mapPage = 'controls'; navChoice = 0 }
     else {
       projection.value = act === 'up' ? '2d' : '3d'
       projection.dispatchEvent(new Event('change'))
@@ -2285,7 +2251,7 @@ function handleCal(act: Act) {
   else { calView = 'agenda'; agCur = 0 }
 }
 
-const nextInv = () => { invSec = (invSec + 1) % INV_SECTIONS.length; holo = 'menu'; apPage = 0 }
+const nextInv = () => { invSec = (invSec + 1) % INV_SECTIONS.length; holo = invSec === 4 ? 'utils' : 'menu'; hcur.utils = 0; apPage = 0 }
 
 function handleInv(act: Act) {
   if (invSec === 1) { // APPAREL: swipe = page, press = next section
@@ -2307,12 +2273,12 @@ function handleInv(act: Act) {
   if(holo==='shop') return shopInput(act)
   // HOLO
   if (holo === 'menu') {
-    icur[3] = nav(act, icur[3], 6)
+    icur[3] = nav(act, icur[3], tapes.length + 1)
     if (act !== 'select') return
     const c = icur[3]
     if (c === 0) nextInv()
-    else if(c===5) { holo='shop'; changeShelf('QUARTERMASTER') }
-    else holo = c === 1 ? 'lists' : c === 2 ? 'clock' : c === 3 ? 'notes' : 'utils'
+    else if(c===4) { holo='shop'; changeShelf('QUARTERMASTER') }
+    else holo = c === 1 ? 'lists' : c === 2 ? 'clock' : 'notes'
     return
   }
   if (holo === 'lists') {
@@ -2341,7 +2307,7 @@ function handleInv(act: Act) {
   if (holo === 'utils') {
     hcur.utils = nav(act, hcur.utils, 4)
     if (act !== 'select') return
-    if (hcur.utils === 0) holo = 'menu'
+    if (hcur.utils === 0) nextInv()
     else if (hcur.utils === 2) void findPhone()
     else if (hcur.utils === 3) {
       holo = 'camera'
@@ -2356,7 +2322,6 @@ function handleInv(act: Act) {
     if (act !== 'select') return
     if (!hcur.camera) {
       holo = 'utils'
-      if (camera.visible()) camera.close()
     } else void cameraAction(['photo','video','stop','flip'][hcur.camera - 1])
     return
   }
@@ -2862,7 +2827,8 @@ if (inEven) {
   }
   const targets = [
     ['DISPLAY & STORAGE', 'SYSTEM', 'DISPLAY'],
-    ['VOICE & KEYS', 'SYSTEM', 'VOICE'],
+    ['VOICE', 'SYSTEM', 'VOICE'],
+    ['API KEYS', 'SYSTEM', 'KEYS'],
     ['RADIO', 'RADIO', 'PLAYER'],
     ['PAIRING & CAMERA', 'INV', 'UTILS'],
     ['SPECIAL', 'STAT', 'S.P.E.C.I.A.L.'],
@@ -2923,7 +2889,16 @@ function renderPhone() {
   $<HTMLInputElement>('radioChk').checked = S.radio
   $('voiceMsgPhone').textContent = voiceState !== 'idle' || Date.now() < voiceUntil ? voiceLog : ''
   $('voiceMode').textContent = S.voice.cloud ? 'ACTIVE · CLOUD / ' + S.voice.preset.toUpperCase() : 'ACTIVE · ANDROID OFFLINE'
-  $('voiceKeyState').textContent = !inEven ? 'Open in Even for microphone access and transcription. Browser entries stay here.' : S.voice.key ? 'A speech-to-text key is saved on this phone.' : 'No speech-to-text key saved yet.'
+  for (const name of ['maps','openai','groq'] as const) {
+    const hasKey = !!S.keys?.[name]
+    say(name + 'State', !inEven ? 'EVEN ONLY' : storage === 'SAVE FAILED' ? 'CHECK SAVE' : hasKey ? 'STORED' : 'EMPTY')
+    const locked = !inEven || storage === 'LOAD FAILED' || busy || writing || voiceState !== 'idle'
+    $<HTMLInputElement>(name+'Key').disabled = locked
+    $<HTMLButtonElement>(name+'Save').disabled = locked
+    $<HTMLButtonElement>(name+'Remove').disabled = locked || !hasKey
+  }
+  say('mapMode',S.turnsOnly ? 'G2 · TURNS ONLY' : 'G2 · ROUTE + TURNS')
+  $('voiceKeyState').textContent = !inEven ? 'Open in Even for microphone access and transcription. Browser entries stay here.' : speechKey() ? 'A speech-to-text key is saved on this phone.' : 'No speech-to-text key saved yet.'
   const pairState = $('pairState')
   if (!inEven) pairState.textContent = 'Open in Even to pair ROB-CO Link.'
   else if (!S.helperKey) pairState.textContent = 'No ROB-CO Link paired'
@@ -3137,19 +3112,18 @@ projection.onchange = () => {
   renderMapPanel()
 }
 $('connectRoad').onclick = () => {
-  const field = $<HTMLInputElement>('mapKey')
-  if (!field.value.trim()) return say('roadStatus', 'Enter the restricted browser key.')
+  if (!S.keys?.maps) return say('roadStatus','Save a Maps key in SYSTEM → KEYS.')
   showMap()
   if (!fix || !fresh()) return say('roadStatus', 'Wait for GPS and retry.')
+  if (road.ready) return road.recenter()
   clearRoute()
-  road.connect(field.value.trim(), origin(fix))
-  field.value = ''
+  road.connect(S.keys.maps, origin(fix))
 }
-$('disconnectRoad').onclick = () => {
-  $<HTMLInputElement>('mapKey').value = ''
-  road.close()
-  clearRoute()
+function togglePlot() {
+  S.turnsOnly = !S.turnsOnly
+  changed()
 }
+$('mapMode').onclick = togglePlot
 $('cityRoads').onclick = () => road.zoom(17)
 $('highways').onclick = () => road.zoom(12)
 $('recenter').onclick = () => {
@@ -3191,22 +3165,17 @@ function renderMapPanel() {
       : fallback || 'Select a destination to start.',
   )
   $('credit').hidden = !(route || fallback)
-  const canvas = $<HTMLCanvasElement>('terrain')
-  canvas.hidden = !pos || road.ready || !route
-  $('schematicLabel').hidden = canvas.hidden
   const key = pos ? frameKey(pos)+':'+road.ready : 'unavailable'
   if (key === phoneFrame || (pos && Date.now() - lastPhoneDraw < 450)) return
   phoneFrame = key
   lastPhoneDraw = Date.now()
   road.move(pos ? origin(pos) : null, tilted(), heading)
-  if (!pos || canvas.hidden) return
-  routeStrip(canvas.getContext('2d')!, pos)
+
 }
 $('routePreview').onclick = () => void requestRoute(routeInput.value, travelMode, true)
 $('startRoute').onclick = () => void requestRoute(routeInput.value, travelMode)
 $('clearRoute').onclick = () => {
   stopped = true
-  $<HTMLInputElement>('mapKey').value = ''
   clearRoute()
   road.close()
   say('mapTiming', '')
@@ -3241,48 +3210,14 @@ $('testMotion').onclick = async () => {
   imuTimeout = window.setTimeout(() => { void stopMotion() }, 10000)
 }
 window.addEventListener('pagehide', () => { void stopMotion() })
-const camera = cameraPanel(
-  (message) => {
-    say('cameraMsg', message)
-    voiceSay(message)
-  },
-  async (blob) => {
-    if (!S.helperKey) throw Error('Pair ROB-CO Link')
-    const controller = new AbortController()
-    const timeout = window.setTimeout(() => controller.abort(), 30000)
-    try {
-      const response = await fetch(TORCH_HELPER + '/capture', {
-        method: 'POST',
-        redirect: 'error',
-        cache: 'no-store',
-        signal: controller.signal,
-        headers: { 'X-Pip-Key': S.helperKey },
-        body: blob,
-      })
-      const result = await response.json()
-      if (!response.ok || result.saved !== true) throw Error('Not saved')
-      return String(result.message).toUpperCase()
-    } finally {
-      clearTimeout(timeout)
-    }
-  },
-)
 async function cameraAction(action: string) {
   if (!inEven) return
   if (torch || torchBusy) return voiceSay('TURN OFF FLASHLIGHT FIRST')
-  if (action === 'close') {
-    if ($<HTMLSelectElement>('cameraMode').value === 'native') return voiceSay('CLOSE NATIVE CAMERA ON PHONE')
-    return camera.close()
-  }
-  if ($<HTMLSelectElement>('cameraMode').value === 'native') {
-    if (!S.helperKey) return voiceSay('PAIR ROB-CO LINK FIRST')
-    const response = await helper('/camera/' + action)
-    const message = response?.message?.toUpperCase() || 'CHECK ROB-CO LINK 3.7'
-    say('cameraMsg', message)
-    return voiceSay(message)
-  }
-  if (!camera.visible() && action !== 'stop') openPhone('INV', 'UTILS')
-  await camera.act(action)
+  if (action === 'close') return voiceSay('CLOSE NATIVE CAMERA ON PHONE')
+  const message = !S.helperKey ? 'PAIR ROB-CO LINK FIRST'
+    : (await helper('/camera/' + action))?.message?.toUpperCase() || 'CHECK ROB-CO LINK'
+  say('cameraMsg', message)
+  voiceSay(message)
 }
 
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-camera]')) {
@@ -3322,12 +3257,6 @@ $('unpair').onclick = () => {
 }
 window.addEventListener('pagehide', () => { if (torch) void setTorch(false) })
 $('torchBtn').onclick = () => { void setTorch(!torch) }
-$('utilPerm').onclick = async () => {
-  say('utilMsg', 'Requesting…')
-  say('utilMsg', await requestUtilityAccess())
-  say('utilPermState', await utilPermState())
-}
-void utilPermState().then(t => say('utilPermState', t))
 $('hideBtn').onclick = () => { hidden = !hidden; void syncLocation(); render(); renderPhone() }
 $<HTMLInputElement>('overlayChk').onchange = e => { S.overlay = (e.target as HTMLInputElement).checked; changed() }
 $<HTMLInputElement>('compassChk').onchange = e => { S.compass = (e.target as HTMLInputElement).checked; changed(); void syncLocation() }
@@ -3384,13 +3313,10 @@ $('voiceSave').onclick = () => {
   if (voiceState !== 'idle') return
   S.voice.cloud = $<HTMLInputElement>('cloudOptIn').checked
   const preset = $<HTMLSelectElement>('voiceProv').value as 'openai' | 'groq'
-  // A saved key belongs to one provider. Never forward it when switching services.
-  if (preset !== S.voice.preset) S.voice.key = ''
   S.voice.preset = preset
   S.voice.source = $<HTMLSelectElement>('voiceSrc').value as 'glasses' | 'phone'
-  const k = $<HTMLInputElement>('voiceKey').value.trim(); if (k) S.voice.key = k
   const r = parseInt($<HTMLInputElement>('voiceRate').value, 10); S.voice.rate = Number.isFinite(r) && r >= 8000 && r <= 48000 ? r : 16000
-  $<HTMLInputElement>('voiceKey').value = ''; void save(); voiceSay('VOICE SETTINGS APPLIED')
+  void save(); voiceSay('VOICE SETTINGS APPLIED')
 }
 const cloudOptIn = $<HTMLInputElement>('cloudOptIn')
 cloudOptIn.checked = !!S.voice.cloud
@@ -3425,12 +3351,29 @@ for (const [id, cmd] of [['rPrev', 'prev'], ['rPlay', 'play_pause'], ['rNext', '
 $('rReconnect').onclick = () => enableRadio(true)
 $<HTMLInputElement>('radioChk').onchange = e => enableRadio((e.target as HTMLInputElement).checked)
 $('retrySave').onclick = () => { void save() }
-$('clearKey').onclick = () => {
-  if (voiceState !== 'idle') return
-  S.voice.key = ''; S.voice.cloud = cloudOptIn.checked = false; showProvider()
-  $<HTMLInputElement>('voiceKey').value = ''
-  changed()
+const services: Service[] = ['maps', 'openai', 'groq']
+for (const name of services) {
+  const input = $<HTMLInputElement>(name + 'Key')
+  const apply = (remove: boolean) => {
+    if (!inEven || storage === 'LOAD FAILED' || voiceState !== 'idle' || busy || writing)
+      return say('keyResult','Storage or service busy. Retry when idle.')
+    const value = input.value.trim()
+    if (!remove && !value) return say('keyResult','Enter a key first.')
+    if (name === 'maps') {
+      road.close()
+      clearRoute()
+    }
+    if (remove) delete S.keys![name]
+    else S.keys![name] = value
+    input.value = ''
+    say('keyResult','Saving…')
+    void save().then(() => say('keyResult',storage === 'SAVED' ?
+      name.toUpperCase() + (remove ? ' · REMOVED' : ' · SAVED') : 'SAVE FAILED · Retry before closing'))
+  }
+  $(name + 'Save').onclick = () => apply(false)
+  $(name + 'Remove').onclick = () => apply(true)
 }
+$('mapSetup').onclick = $('voiceSetup').onclick = () => openPhone('SYSTEM','KEYS')
 
 /* ───────────────────────── voice control ───────────────────────── */
 
@@ -3439,7 +3382,8 @@ function voiceSay(m: string, ms = 4500) { voiceMsg = m; voiceUntil = Date.now() 
 
 function setVoiceState(state: typeof voiceState) {
   voiceState = state
-  for (const id of ['cloudOptIn', 'voiceSave', 'voiceTalk', 'voiceWeb', 'clearKey']) {
+  renderPhone()
+  for (const id of ['cloudOptIn', 'voiceSave', 'voiceTalk', 'voiceWeb']) {
     $<HTMLButtonElement>(id).disabled = state !== 'idle' || (!inEven && id !== 'voiceWeb')
   }
 }
@@ -3475,7 +3419,7 @@ async function startVoice() {
     finally { setVoiceState('idle') }
     return
   }
-  if (!S.voice.key) { voiceSay('VOICE: ADD A SPEECH KEY ON THE PHONE PAGE', 6000); return }
+  if (!speechKey()) { voiceSay('VOICE: ADD A SPEECH KEY IN SYSTEM / KEYS', 6000); return }
   setVoiceState('opening')
   voiceSay('OPENING MICROPHONE…')
   if (!await controlMic(true)) {
@@ -3517,7 +3461,7 @@ async function finishVoice() {
     if (loudSamples < recordingRate * MIN_SPEECH_SECONDS) { voiceSay('NO SPEECH HEARD'); return }
     voiceSay('THINKING…', 20000)
     const p = VOICE_PRESETS[S.voice.preset]
-    const text = await transcribe(p.base, S.voice.key, p.model, wav16(voiceBuf, recordingRate))
+    const text = await transcribe(p.base, speechKey(), p.model, wav16(voiceBuf, recordingRate))
     if (text) runVoiceText(text)
     else voiceSay('NO SPEECH RECOGNIZED')
   } catch (e) {
@@ -3558,8 +3502,8 @@ function webSpeech() {
 }
 
 function cursorToTop() {
-  cursor.fill(0); dcur.fill(0); icur.fill(0); spCursor = 0; calCur = 0; agCur = 0; tcur = 0
-  hcur.lists = hcur.items = hcur.clock = hcur.notes = hcur.utils = hcur.camera = mapChoice = placeCursor = 0
+  cursor.fill(0); dcur.fill(0); icur.fill(0); calCur = 0; agCur = 0; tcur = 0
+  hcur.lists = hcur.items = hcur.clock = hcur.notes = hcur.utils = hcur.camera = navChoice = mapChoice = placeCursor = 0
 }
 
 function clockOp(which: 'timer' | 'focus' | 'stopwatch', op: 'start' | 'pause' | 'reset' | 'lap', minutes?: number) {
@@ -3643,7 +3587,7 @@ function execVoice(c: VoiceCmd, exact = false): string {
     case 'camera': void cameraAction(c.action); return 'CAMERA REQUEST'
     case 'exit':
       if (!inEven) return 'EXIT AVAILABLE IN EVEN'
-      if (writing || storage === 'SAVE FAILED' || storage === 'LOAD FAILED' || camera.visible() || torch || torchBusy) return 'FINISH SAVE OR CLOSE UTILITIES FIRST'
+      if (writing || storage === 'SAVE FAILED' || storage === 'LOAD FAILED' || torch || torchBusy) return 'FINISH SAVE OR CLOSE UTILITIES FIRST'
       void bridge.shutDownPageContainer(0).then(ok => { if (!ok) voiceSay('EXIT UNAVAILABLE') }).catch(() => voiceSay('EXIT UNAVAILABLE'))
       return 'EXIT REQUESTED'
     case 'route': showMap(); openPhone('MAP'); prepareRoute(c.destination,c.mode); return 'DESTINATION SET · SAY START NAVIGATION'
@@ -3694,8 +3638,8 @@ function execVoice(c: VoiceCmd, exact = false): string {
       } else {
         setTab(T.INV)
         const index = ['gear','apparel','aid'].indexOf(name)
-        invSec = index >= 0 ? index : 3
-        if (invSec === 3) holo = name === 'utilities' ? 'utils' : name as Holo
+        invSec = name === 'utilities' ? 4 : index >= 0 ? index : 3
+        holo = invSec === 4 ? 'utils' : invSec === 3 ? name as Holo : 'menu'
         if (name === 'clock') openPhone('DATA','CLOCK')
         else openPhone('INV', name === 'utilities' ? 'UTILS' : name.toUpperCase())
       }
@@ -3828,8 +3772,8 @@ $<HTMLSelectElement>('gearPreset').append(...GEAR_PRESETS.map((p, i) => {
   const o = document.createElement('option'); o.value = String(i); o.textContent = `${p.name} (~${p.oz} oz)`; return o
 }))
 if (!inEven) {
-  for (const id of ['recenter','connectRoad','startRoute','routePreview','speakPlace','mapHud','testMotion','cloudOptIn', 'hideBtn', 'radioChk', 'compassChk', 'overlayChk', 'voiceTalk', 'voiceSave', 'voiceKey',
-    'clearKey', 'voiceRate', 'voiceProv', 'voiceSrc', 'pairCode', 'findPhone', 'utilPerm', 'wpHere', 'wxRefresh']) {
+  for (const id of ['recenter','connectRoad','startRoute','routePreview','speakPlace','mapHud','testMotion','cloudOptIn', 'hideBtn', 'radioChk', 'compassChk', 'overlayChk', 'voiceTalk', 'voiceSave',
+    'voiceRate', 'voiceProv', 'voiceSrc', 'pairCode', 'findPhone', 'wpHere', 'wxRefresh']) {
     $<HTMLInputElement>(id).disabled = true
   }
   $('system').after(Object.assign(document.createElement('p'), { textContent: 'This browser stores its own entries. Open in Even for glasses and phone services.' }))

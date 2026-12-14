@@ -114,7 +114,7 @@
       <div class="msg" id="noteMsg"></div>
     </section>
     <section data-tab="INV" data-label="UTILS" hidden>
-      <h2>HOLOTAPE · UTILITIES</h2>
+      <h2>UTILITIES</h2>
       <div class="sub">The optional Android helper, ROB-CO Link, shares active media and accepts playback controls. Enter its private 12-character pairing code here. Pairing also enables flashlight fallback, phone finder and optional offline speech. The phone chime follows sound settings.</div>
       <div class="row">
         <input id="pairCode" type="password" maxlength="12" placeholder="ROB-CO Link code" autocomplete="off" />
@@ -124,21 +124,14 @@
       <div class="row"><button id="findPhone">FIND PHONE</button></div>
       <div class="row"><button id="torchBtn">TURN FLASHLIGHT ON</button></div>
       <h2>REMOTE CAMERA</h2>
-      <select id="cameraMode" aria-label="Camera mode"><option value="inline">EVEN VIEWFINDER</option><option value="native">NATIVE · ROB-CO LINK</option></select>
-      <div class="sub">Keep the preview visible. Video is silent. Pair ROB-CO Link 3.7 to save to Android. Native mode needs its own open viewfinder.</div>
-      <div id="cameraMsg" role="status"></div><a id="lastCapture" hidden>DOWNLOAD UNSAVED CAPTURE</a>
-      <dialog id="viewfinder">
-        <h2>ROB-CO · LIVE VIEW</h2><video muted playsinline autoplay></video>
-        <output aria-live="polite"></output>
-        <div class="row"><button data-camera="photo">PHOTO</button><button data-camera="video">VIDEO</button>
-        <button data-camera="stop">STOP VIDEO</button><button data-camera="flip">FLIP CAMERA</button><button data-camera="close">CLOSE</button></div>
-      </dialog>
-      <div class="row"><button data-camera="open">OPEN CAMERA</button></div>
+      <p class="sub">Open the ROB-CO Link camera on Android and keep its preview visible. Video is silent.</p>
+      <div id="cameraMsg" role="status"></div>
+      <div class="row" id="cameraControls"><button data-camera="open">OPEN CAMERA</button>
+        <button data-camera="photo">PHOTO</button><button data-camera="video">VIDEO</button>
+        <button data-camera="stop">STOP VIDEO</button><button data-camera="flip">FLIP CAMERA</button></div>
       <div class="msg" id="torchMsg"></div>
-      <div class="row"><button id="utilPerm">REQUEST UTILITY PERMISSIONS</button></div>
-      <div class="sub" id="utilPermState"></div>
       <div class="msg" id="utilMsg"></div>
-      <div class="sub">The phone first tries the WebView flashlight (without capturing images or video). If unsupported, ROB-CO Link can switch the torch natively. It turns the light off after two minutes.</div>
+      <div class="sub">The flashlight shuts off after two minutes.</div>
     </section>
     <section data-tab="DATA" data-label="QUESTS" hidden>
       <h2>QUEST LOG <span id="questCount"></span></h2>
@@ -245,8 +238,6 @@
       <div id="credit" translate="no" hidden>Google Maps</div>
       <iframe id="road" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="Google Maps road map" hidden></iframe>
       <div class="row" id="roadScale" hidden><button id="cityRoads">STREETS</button><button id="highways">HIGHWAYS</button></div>
-      <div id="schematicLabel" class="sub" hidden>SCHEMATIC · NO ROAD BASEMAP</div>
-      <canvas id="terrain" width="600" height="300" hidden aria-label="Route schematic"></canvas>
       <div class="sub" id="mapTiming"></div>
       <div class="row"><a id="directions" target="_blank" rel="noopener noreferrer" hidden>OPEN GOOGLE MAPS ↗</a></div>
       <div id="handoff" role="status"></div>
@@ -255,13 +246,10 @@
       <div role="status" id="routeStatus"></div>
       <h2>FAVORITES</h2><ul id="favorites"></ul>
       <h2>RECENT</h2><ul id="recentPlaces"></ul><button id="clearRecent">CLEAR RECENT</button>
-      <div class="row"><button id="mapHud">SHOW MAP ON G2</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · TILTED</option></select></div>
+      <div class="row"><button id="mapHud">SHOW ON G2</button><button id="mapMode">G2 · ROUTE + TURNS</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · TILTED</option></select></div>
       <div class="sub">Set up before travel. Opening Maps shares the destination. New route requests share precise GPS with Google and may incur charges. Walking routes may omit safe paths. Follow posted signs.</div>
-      <details><summary>PHONE ROAD MAP · OPTIONAL</summary>
-        <p>Use a restricted Maps JavaScript + Routes key for this session. Loading the map shares location with Google and can incur charges. STOP releases the map. Without it, use a paired ROB-CO Link 3.7 Routes key for a schematic.</p>
-        <input type="password" autocomplete="off" id="mapKey" placeholder="Restricted Maps browser key">
-        <div class="row"><button id="connectRoad">LOAD MAP</button><button id="disconnectRoad">REMOVE KEY</button></div>
-      </details>
+      <div class="row"><button id="connectRoad">LOAD ROAD MAP</button><button id="mapSetup">API KEYS</button></div>
+      <div class="sub">Loading shares location with Google. STOP unloads the map. G2 shows a route schematic or turns only.</div>
       <div id="roadStatus" role="status"></div>
     </section>
     <section data-tab="MAP" data-label="MARKERS" hidden>
@@ -309,12 +297,11 @@
       <label><input type="checkbox" id="cloudOptIn"> Use cloud transcription</label>
       <div id="offlineSetup" class="sub">Android 12+ · Enable offline voice in ROB-CO Link and allow the phone mic. Pair under INV → UTILS. Requires an on-device US English speech pack. No key required.</div>
       <div id="cloudSettings" hidden>
-      <div class="sub">Audio and your saved key go to the chosen provider. Switching providers clears the old key. Sample rate applies to phone audio only.</div>
+      <div class="sub">Audio and your saved key go to the chosen provider. Each provider uses its own key in SYSTEM → KEYS. Sample rate applies to phone audio only.</div>
       <div class="row">
         <select id="voiceProv"><option value="openai">OpenAI (whisper-1)</option><option value="groq">Groq (whisper-large-v3-turbo)</option></select>
         <select id="voiceSrc"><option value="glasses">Glasses mic</option><option value="phone">Phone mic</option></select>
       </div>
-      <div class="row"><input type="password" id="voiceKey" placeholder="Speech-to-text API key" autocomplete="off" /></div>
       <div class="row"><input type="text" id="voiceRate" inputmode="numeric" placeholder="Phone mic sample rate (Hz)" /></div>
       </div>
       <button id="voiceSave">SAVE</button>
@@ -324,7 +311,21 @@
         <button id="voiceWeb">USE PHONE SERVICE</button>
       </details>
       <details><summary>Command reference</summary><p>“Open quests” · “How many quests do I have?” · “Show my status” · “Go to inventory” · “Complete laundry” · “Add quest patch the roof” · “Start a timer for ten minutes” · “Log water” · “Next song” · “Flashlight on”</p></details>
-      <button id="clearKey">REMOVE SAVED KEY</button>
+      <button id="voiceSetup">API KEYS</button>
+    </section>
+    <section data-tab="SYSTEM" data-label="KEYS" hidden>
+      <h2>API KEYS · LOCAL STORAGE</h2>
+      <p class="sub">Even saves keys on this phone until replaced or removed. Storage is not encrypted by Pip-Link. Use a restricted browser key for Maps JavaScript and Routes. Cloud speech uses only the selected provider. Keep pairing codes in INV → UTILS.</p>
+      <h2>GOOGLE MAPS · <span id="mapsState"></span></h2>
+      <div class="row"><input type="password" autocomplete="off" id="mapsKey" placeholder="GOOGLE MAPS key">
+        <button id="mapsSave">SAVE</button><button id="mapsRemove">REMOVE</button></div>
+      <h2>OPENAI · <span id="openaiState"></span></h2>
+      <div class="row"><input type="password" autocomplete="off" id="openaiKey" placeholder="OPENAI key">
+        <button id="openaiSave">SAVE</button><button id="openaiRemove">REMOVE</button></div>
+      <h2>GROQ · <span id="groqState"></span></h2>
+      <div class="row"><input type="password" autocomplete="off" id="groqKey" placeholder="GROQ key">
+        <button id="groqSave">SAVE</button><button id="groqRemove">REMOVE</button></div>
+      <p id="keyResult" role="status"></p>
     </section>
     <section data-tab="SYSTEM" data-label="OVERSEER" id="overseer" hidden>
       <h2>OVERSEER · LOCAL CONTROL</h2>

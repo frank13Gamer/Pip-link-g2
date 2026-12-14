@@ -75,8 +75,10 @@ def run(browser):
     listen.click()
     expect(message).to_contain_text("ADD A SPEECH KEY")
     assert page.evaluate("calls.length") == 0
-    page.fill("#voiceKey", "test-openai")
-    page.click("#voiceSave")
+    page.click("#voiceSetup")
+    page.fill("#openaiKey", "test-openai")
+    page.click("#openaiSave")
+    page.click("#voiceShortcut")
     samples = b"\x00\x04" * 3200
     status, transcript = 200, "Add a quest finish the report."
     page.evaluate("emit('menuItemClickEvent', {itemID: 6})")
@@ -93,8 +95,10 @@ def run(browser):
     page.click("#voiceSave")
     listen.click()
     expect(message).to_contain_text("ADD A SPEECH KEY")
-    page.fill("#voiceKey", "test-groq")
-    page.click("#voiceSave")
+    page.click("#voiceSetup")
+    page.fill("#groqKey", "test-groq")
+    page.click("#groqSave")
+    page.click("#voiceShortcut")
     page.evaluate("allowMic = false")
     listen.click()
     expect(message).to_contain_text("MICROPHONE UNAVAILABLE")

@@ -1,4 +1,4 @@
-# SYSTEM field guide · 0.18.0
+# SYSTEM field guide · 0.19.0
 
 The G2 shows the installed app version above five rows. Swipe to select a row and press once to use it.
 
@@ -25,7 +25,11 @@ Double press to hide the main HUD. With OVERLAY on, the top right can still show
 ## Phone controls
 
 - **SYSTEM → DISPLAY** shows version, GPS and storage. SAVE NOW retries writes unless loading failed. HIDE or SHOW GLASSES DISPLAY changes HUD visibility. The two checkboxes mirror compass and overlay. Battery notes report phone availability and any supplied glasses or other-device percentages. The extra reading cannot identify an accessory model.
-- **SYSTEM → VOICE** offers typed input, listening, transcript and command results, Android setup, cloud opt-in, provider, microphone source, key management, phone sample rate and optional WebView speech. See [voice setup](../README.md#voice-commands).
+- **SYSTEM → KEYS** keeps Maps, OpenAI and Groq keys separate in the local Even save. A previously saved speech key stays with its original provider. SAVE replaces one entry. REMOVE clears only that entry. Changing the Maps key ends the current route. Check storage status before closing. Standalone browser storage excludes keys. The pairing code stays in INV → UTILS.
+
+<img src="images/keys-browser.png" width="320" alt="Chromium editor showing the three disabled API key rows">
+
+- **SYSTEM → VOICE** offers typed input, listening, transcript and command results, Android setup, cloud opt-in, provider, microphone source, phone sample rate and optional WebView speech. See [voice setup](../README.md#voice-commands).
 - **RADIO** on the phone houses its switch and reconnect control. See [ROB-CO Link requirements](companion.md). Browser editing uses separate local storage and cannot verify the G2 or host services.
 
 ## OVERSEER

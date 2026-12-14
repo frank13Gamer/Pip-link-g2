@@ -2,7 +2,7 @@
   "package_id": "com.frankie.pipboytaskio",
   "edition": "202601",
   "name": "Pip-Boy TASK.IO",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
@@ -33,7 +33,7 @@
     },
     {
       "name": "camera",
-      "desc": "Utilities uses the phone camera for the flashlight and visible viewfinder. Remote photos and silent clips are sent locally to paired ROB-CO Link for saving."
+      "desc": "The flashlight can use the phone camera torch. Photo and video capture require the visible native ROB-CO Link camera."
     },
     {
       "name": "g2-microphone",

@@ -58,3 +58,12 @@ test('navigator distinguishes the next turn from the following instruction', () 
   assert.equal(turnArrow('Make a U-turn'), '↶')
   assert.equal(locate(line, points[3], 5).then, undefined)
 })
+
+test('turn badges skip the position, destination, edges and other badges without renumbering', async () => {
+  const {turnPins} = await import('../src/guidance.ts')
+  const pins = points => turnPins(points, [90,0], 288, 61)
+  assert.deepEqual(pins([[0,0],[30,20]]), [{x:30,y:20,number:2}])
+  assert.deepEqual(pins([[35,0],[40,0]]), [{x:35,y:0,number:1}])
+  assert.deepEqual(pins([[85,0],[20,59]]), [])
+  assert.deepEqual(pins([[Infinity,Infinity],[-144,0]]), [])
+})
