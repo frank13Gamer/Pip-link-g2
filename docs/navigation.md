@@ -16,8 +16,8 @@ With the optional Google road map loaded, use STREETS for local roads or HIGHWAY
 
 ## Choose a source
 
-- **No key** — Save markers, check speed or use OPEN GOOGLE MAPS. With ROB-CO Link 3.8, tap the Android notification. Try the browser link if needed. Optional navigation notification sharing supplies fallback text when no in-app route is running.
-- **Phone roads** — Enable Maps JavaScript API and Routes API with billing. Use a separate browser key restricted to these APIs and the approved website referrer. Save the key in SYSTEM → KEYS. Choose LOAD ROAD MAP in NAVIGATOR, or load it with PREVIEW or START. ROB-CO Link 3.8 no longer requests a separate key. The sandbox may omit the referrer. If restrictions fail, leave them in place and use another source. The phone needs a compatible WebView, allowed Google origins and WebGL for vector tilt. Check actual tilt in the status line. Raster rendering may stay flat.
+- **No key** — Save markers, check speed or use OPEN GOOGLE MAPS. With ROB-CO Link 3.9, tap the Android notification. Try the browser link if needed. Optional navigation notification sharing supplies fallback text when no in-app route is running.
+- **Phone roads** — Enable Maps JavaScript API and Routes API with billing. Use a separate browser key restricted to these APIs and the approved website referrer. Save the key in SYSTEM → KEYS. Choose LOAD ROAD MAP in NAVIGATOR, or load it with PREVIEW or START. ROB-CO Link 3.9 no longer requests a separate key. The sandbox may omit the referrer. If restrictions fail, leave them in place and use another source. The phone needs a compatible WebView, allowed Google origins and WebGL for vector tilt. Check actual tilt in the status line. Raster rendering may stay flat.
 
 The current build supports driving and walking. It does not request live traffic, Places search, individual map tiles or Google Cloud speech. SPEAK uses the Android offline recognizer. Set quotas and billing alerts before testing. Browser keys are visible to clients. Never commit or share keys. Loading the phone map sends location to Google. New routes send precise origin and destination and can incur charges. The route stays in memory. The browser key stays in the Even save until replaced or removed in SYSTEM → KEYS. Pip-Link does not encrypt that save. Favorites and recents persist separately. Use STOP to drop the route and unload the phone map.
 
@@ -27,6 +27,12 @@ The current build supports driving and walking. It does not request live traffic
 2. PREVIEW requests a route. START / RECALCULATE starts that preview or requests a new route. Progress uses the nearest route geometry and step durations. ETA is an estimate. Crossings and parallel roads can give a wrong step. If off course, stop safely and recalculate manually. There is no automatic paid polling.
 3. SHOW ON G2 displays guidance. With G2 MAP enabled, numbered circles mark the next two instructions when space allows on the schematic. Switch between north-up 2D and tilted 3D using the phone selector or swipe up and down on the plot. The tilt follows available heading. The square marks a nearby destination. The upper area shows the next turn and, when available, the following instruction. Speed, remaining distance, duration, arrival and local time sit to the left of the route. Without an active route or preview there is no circular compass plot. RECENTER resumes following after panning the phone map.
 4. Check GPS when updates stop. MAP rejects positions older than 15 seconds or less accurate than 60 m. Missing speed appears as dashes. Even may suspend updates when hidden. STOP ends guidance.
+
+## RADIO while navigating
+
+Start guidance, press to open NAVIGATOR and choose RADIO. Swipe through BACK, playback, previous, next and volume where available. Press to activate. BACK returns to guidance. The track line replaces only the following instruction while open. The map and current turn remain visible. On the phone use RADIO and CLOSE RADIO in Navigator. A preview alone does not enable these controls.
+
+Both views use the standalone player connection. Disconnection leaves BACK available. Stopping, arrival or route reset removes the panel. Test as a passenger.
 
 ## Feasibility and release checks
 

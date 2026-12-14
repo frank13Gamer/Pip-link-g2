@@ -165,3 +165,9 @@ input[type=number] { width:76px; flex:0 1 76px }
 #forecastPanels figure {margin:10px 0;padding:10px;border:1px solid var(--rule);color:var(--ink);font-size:.86rem}
 #forecastPanels figcaption {color:var(--lit);font-weight:bold}
 #forecastPanels canvas {display:block;width:100%;max-width:360px;margin:10px auto;filter:sepia(1) hue-rotate(65deg) saturate(3);mix-blend-mode:screen}
+#tabs {flex-wrap:wrap}
+#tabs button {padding-inline:0.6%;font-size:clamp(11px,3.1vw,15px)}
+#mailList {display:grid; gap:6px}
+#mailList button {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+#mailDraft,#quickText {width:100%;min-height:74px}
+#mailReview,#mailNote,#routeTrack {white-space:pre-wrap;overflow-wrap:anywhere}

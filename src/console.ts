@@ -17,3 +17,12 @@ export function migrateKeys(keys: Keys = {}, provider: Service, previous: string
   }
   return result
 }
+
+export const navigationMenu = (active: boolean) => active ? [...navMenu,'RADIO'] : navMenu
+export const playerActions = [
+  ['BACK', ''], ['PLAY / PAUSE', 'play_pause'], ['PREV', 'prev'], ['NEXT', 'next'],
+  ['VOL −', 'vol_down'], ['VOL +', 'vol_up'],
+] as const
+export function navigationActions(available: boolean, volume: boolean) {
+  return playerActions.slice(0, available ? volume ? 6 : 4 : 1)
+}

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- sockets (even on loopback) need INTERNET; optional Google Routes preview also uses HTTPS -->
+    <!-- sockets (even on loopback) need INTERNET -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -17,7 +17,9 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <queries><package android:name="com.google.android.apps.maps" /><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
+    <uses-permission android:name="com.beeper.android.permission.READ_PERMISSION" />
+    <uses-permission android:name="com.beeper.android.permission.SEND_PERMISSION" />
+    <queries><provider android:authorities="com.beeper.api" /><package android:name="com.google.android.apps.maps" /><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
 
     <application
         android:allowBackup="false"

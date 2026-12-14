@@ -1,3 +1,4 @@
+import {Inbox,canConfirm,type Review,defaults,clean,preview,draftId,type Chat,type Preferences,type Privacy} from './messages'
 /// <reference types="vite/client" />
 import {
   waitForEvenAppBridge, ImuReportPace,
@@ -30,7 +31,7 @@ import { setupTerminal } from './terminal'
 import { latestFrame } from './frameQueue'
 import { drawFieldPanel, type FieldHour, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
-import {sections as INV_SECTIONS,tapes,mapMenu,navMenu,toggleStatus,migrateKeys,type Keys,type Service,type Status} from './console'
+import {sections as INV_SECTIONS,tapes,mapMenu,navigationMenu,navigationActions,toggleStatus,migrateKeys,type Keys,type Service,type Status} from './console'
 import {dress,outfits} from './wardrobe'
 import {pool,grant,equipped} from './economy'
 import { drawCondition } from './scoutReference'
@@ -58,6 +59,7 @@ type AidItem = { id: number; name: string; target: number; count: number; day: s
 type Save = {
   economy?: Economy
   view?:View
+  messaging?: Preferences
   turnsOnly?: boolean
   keys?: Keys
   outfit?:string
@@ -77,7 +79,7 @@ type Save = {
 }
 
 const KEY = 'pipboy.v1'
-const T = { STAT: 0, INV: 1, DATA: 2, MAP: 3, RADIO: 4, SYSTEM: 5 } as const
+const T = { STAT: 0, INV: 1, DATA: 2, MAP: 3, RADIO: 4, SYSTEM: 5, MSG: 6 } as const
 const SECTIONS = ['QUESTS', 'OBJECTIVES', 'CAL'] as const
 const SPECIAL = ['STR', 'PER', 'END', 'CHA', 'INT', 'AGI', 'LCK'] as const
 const SPECIAL_FULL = ['Strength', 'Perception', 'Endurance', 'Charisma', 'Intelligence', 'Agility', 'Luck']
@@ -989,6 +991,8 @@ function connectBridge() {
     try {
       const m = JSON.parse(ev.data) as unknown
       if (mediaSnapshotAccepted(m) && typeof m.error === 'string') {
+        playerErrorUntil = Date.now()+4000
+        renderRouteRadio()
         say('radioMsg', 'No active player or unsupported control.')
         voiceSay('CHECK PLAYER OR CONTROL')
         return
@@ -1211,6 +1215,7 @@ function bodyText(): string {
 
 function screenText(): string {
   switch (tab) {
+    case T.MSG: return mailText()
     case T.STAT: return statText()
     case T.DATA: return dataText()
     case T.INV: return invText()
@@ -1564,6 +1569,51 @@ let phoneFrame = ''
 let lastPhoneDraw = 0
 let stopped = false
 let navigating = false
+let arrived = false
+let radioIndex = 0
+let panelOpen = false
+let playerErrorUntil = 0
+const liveRoute = () => !!route && navigating && !stopped && !arrived
+
+function mapPlayer() {
+  const connected = S.radio && wsState === 'open'
+  const available = connected && !!media && !!(media.sourceApp || (media.title && media.title !== 'No Track'))
+  const actions = navigationActions(available,media?.volume != null)
+  if (radioIndex >= actions.length) radioIndex = 0
+  const text = !connected ? 'RADIO DISCONNECTED' : !available ? 'NO ACTIVE PLAYER' :
+    Date.now() < playerErrorUntil ? 'CHECK PLAYER OR CONTROL' :
+    [media!.isPlaying ? 'ON AIR' : 'PAUSED', media!.title || media!.sourceApp, media!.artist].filter(Boolean).join(' · ')
+  return {actions,text:text.replace(/\s+/g,' ')}
+}
+function openPanel(open: boolean) {
+  panelOpen = open && liveRoute()
+  radioIndex = playerErrorUntil = 0
+  renderRouteRadio()
+  void render()
+}
+function routeCommand(command: string) {
+  if (!panelOpen || !liveRoute() || !mapPlayer().actions.some(a=>a[1]===command)) return
+  if (!command) return openPanel(false)
+  try { if (sendCmd(command)) return } catch { /* connection closed during dispatch */ }
+  playerErrorUntil = Date.now()+4000
+  renderRouteRadio()
+  void render()
+}
+function renderRouteRadio() {
+  $('routeRadio').hidden = !liveRoute()
+  if (!liveRoute()) panelOpen = false
+  const button = $('routePlayer')
+  button.setAttribute('aria-expanded',String(panelOpen))
+  say('routePlayer',panelOpen ? 'CLOSE RADIO' : 'RADIO')
+  const {actions,text} = mapPlayer()
+  say('routeTrack',panelOpen ? text : '')
+  for (const [i,el] of Array.from($('routeActions').children).entries())
+    (el as HTMLElement).hidden = !panelOpen || i+1 >= actions.length
+}
+function playerLine() {
+  const {actions,text} = mapPlayer()
+  return fitPx('RADIO  ['+actions[radioIndex][0]+']  '+text, BODY_PX)
+}
 let activePlace = ''
 let previousProgress: number | undefined
 let weakFix = false
@@ -1594,6 +1644,7 @@ function updateMatch() {
     return
   }
   progress = locate(route, origin(fix), fix.accuracy ?? 25, previousProgress)
+  if (progress?.arrived) { arrived = true; panelOpen = false }
   if (progress) previousProgress = progress.progress
 }
 function guide() {
@@ -1622,7 +1673,8 @@ function clearRoute() {
   progress = undefined
   previousProgress = undefined
   activePlace = ''
-  navigating = false
+  navigating = arrived = panelOpen = false
+  renderRouteRadio()
   say('routeStatus', '')
   renderMapPanel()
   void render()
@@ -1688,7 +1740,7 @@ function mapText(): string {
   const lastHeading = direction()
   const hdg = lastHeading != null ? compass(lastHeading) : '--'
   const spd = mph(fresh() ? fix?.speed : undefined) + ' MPH'
-  if (mapPage === 'controls') return ['NAVIGATOR', ...plainRows(navMenu.map(item =>
+  if (mapPage === 'controls') return ['NAVIGATOR', ...plainRows(navigationMenu(liveRoute()).map(item =>
     item === 'G2 MAP' ? 'G2 MAP · ' + (S.turnsOnly ? 'OFF' : 'ON') : item), navChoice, 5)].join('\n')
   if (mapPage === 'menu') return ['MAP  //  FIELD TERMINAL', ...plainRows(mapMenu, mapChoice, 5)].join('\n')
   if (mapPage === 'favorites' || mapPage === 'recentPlaces') {
@@ -1699,10 +1751,10 @@ function mapText(): string {
       places.length ? 'PRESS TO SET DESTINATION' : 'NO PLACES SAVED'].join('\n')
   }
   if (mapPage === 'navigator') {
-    if (route && navigating && S.turnsOnly) {
+    if (route && navigating && (S.turnsOnly || panelOpen)) {
       const [cue,remaining] = guide()
       return [spd + '   Google Maps', ...wrapPx(cue,BODY_PX,2), fitPx(remaining || '', BODY_PX),
-        fitPx(progress?.then ? 'Then ' + progress.then : '',BODY_PX), 'PRESS FOR NAVIGATOR'].join('\n')
+        panelOpen && liveRoute() ? playerLine() : fitPx(progress?.then ? 'Then ' + progress.then : '',BODY_PX), panelOpen ? 'SWIPE · PRESS TO SELECT' : 'PRESS FOR NAVIGATOR'].join('\n')
     }
     const turn = fieldFresh() && directions
     const status = stopped ? 'STOPPED' : !fresh() ? (weakFix ? 'GPS WEAK' : 'WAITING FOR GPS') : 'NAVIGATOR'
@@ -1853,7 +1905,7 @@ const hiddenObjects = () => [
   mk(C.ovl, 416, 0, 160, 104, overlayText(), { paddingLength: 4, isEventCapture: 1 }),
 ]
 // Keep the VOICE menu action at ID 6 for existing hosts.
-const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'VOICE', 'SYSTEM'] as const
+const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'VOICE', 'SYSTEM', 'MSG'] as const
 const menuObj = () => new MenuContainerProperty({ menuItems: MENU_ITEMS.map((n, i) => new MenuItemProperty({ itemName: n, itemID: i + 1 })) })
 
 const imageObjectsFor = (l: Layout) => (l==='map'?[new ImageContainerProperty({
@@ -1885,7 +1937,7 @@ function navContent(): Record<number, string> {
   return {
     [C.hdr]: fitPx((p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating ? 'OFF ROUTE' : 'PREVIEW') + (tilted() ? '     3D' : '     2D'), 560),
     [C.body]: wrapPx(cue, 560, 2).join('\n'),
-    [C.cmp]: fitPx(then ? 'Then  ' + then : 'PRESS FOR NAVIGATOR', 560),
+    [C.cmp]: panelOpen && liveRoute() ? playerLine() : fitPx(then ? 'Then  ' + then : 'PRESS FOR NAVIGATOR', 560),
     [C.clk]: [mph(fix?.speed) + ' MPH', fmtDist(p?.remaining ?? route!.length) + (duration == null ? '' : ' · ' + duration + ' MIN'),
       duration == null ? 'ETA --' : 'ETA ' + time(Date.now() + p!.seconds * 1000)].map(x=>fitPx(x,272)).join('\n'),
     [C.foot]: time(Date.now()) + '  GPS',
@@ -2067,7 +2119,7 @@ async function render() {
   dirty = true
   if (rendering) return
   rendering = true
-  try { while (dirty) { dirty = false; await push() } } catch (e) { console.error('HUD update failed', e) } finally { rendering = false }
+  try { while (dirty) { dirty = false; await push() } } catch (e) { console.error('HUD update failed') } finally { rendering = false }
 }
 
 /* ───────────────────────── input ───────────────────────── */
@@ -2106,7 +2158,9 @@ function toAct(ev: EvenHubEvent): { act: Act; label: string } | null {
 }
 
 function setTab(i: number) {
+  if (tab===T.MSG && review) {review=undefined;mailIndex=0;drawMail()}
   tab = ((i % TABS.length) + TABS.length) % TABS.length
+  panelOpen = false
   mapPage = 'menu'; directions = ''
   if(tab===T.MAP){stopped=false;updateMatch()}
   characterPage = 0; statusTitle = 'STATUS'; qOpen = null; holo = invSec === 4 ? 'utils' : 'menu'; calEdit = false; calView = 'main'
@@ -2122,9 +2176,10 @@ function handle(act: Act) {
     if (act === 'next') hidden = false
     return
   }
-  if (act === 'hide') { hidden = true; return }
+  if (act === 'hide') { hidden = true; if (tab===T.MSG) {review=undefined;mailIndex=0;drawMail()} return }
   if (act === 'next') return switchTab(1)
 
+  if (tab === T.MSG) return mailInput(act)
   if (tab === T.SYSTEM) {
     const c = cursor[tab]
     cursor[tab] = nav(act, c, systemOptions().length)
@@ -2187,9 +2242,11 @@ function handle(act: Act) {
     return
   }
   if (tab === T.MAP && mapPage === 'controls') {
-    navChoice = nav(act, navChoice, navMenu.length)
+    const navMenu = navigationMenu(liveRoute())
+    navChoice = nav(act, Math.min(navChoice,navMenu.length-1), navMenu.length)
     if (act !== 'select') return
     switch (navMenu[navChoice]) {
+      case 'RADIO': mapPage = 'navigator'; openPanel(true); break
       case 'VIEW GUIDANCE': mapPage = 'navigator'; break
       case 'FAVORITES': mapPage = 'favorites'; placeCursor = 0; break
       case 'RECENT': mapPage = 'recentPlaces'; placeCursor = 0; break
@@ -2210,6 +2267,12 @@ function handle(act: Act) {
     return
   }
   if (tab === T.MAP && mapPage === 'navigator') {
+    if (panelOpen && liveRoute()) {
+      const actions = mapPlayer().actions
+      radioIndex = nav(act,radioIndex,actions.length)
+      if (act === 'select') routeCommand(actions[radioIndex][1])
+      return
+    }
     if (act === 'select') { mapPage = 'controls'; navChoice = 0 }
     else {
       projection.value = act === 'up' ? '2d' : '3d'
@@ -3019,6 +3082,7 @@ function renderPhone() {
 }
 
 function renderRadioPhone() {
+  renderRouteRadio()
   const idle = !media || (!media.sourceApp && (!media.title || media.title === 'No Track'))
   for (const id of ['rPlay','rNext','rPrev','rBack','rFwd','rVd','rVu']) {
     $<HTMLButtonElement>(id).disabled = wsState !== 'open'
@@ -3131,7 +3195,11 @@ $('recenter').onclick = () => {
   road.recenter()
   phoneFrame = ''
 }
+$('routePlayer').onclick = () => openPanel(!panelOpen)
+for (const [name,command] of navigationActions(true,true).slice(1))
+  $('routeActions').append(btn(name,()=>routeCommand(command)))
 function renderMapPanel() {
+  renderRouteRadio()
   if (document.hidden || routeInput.closest('section')?.hidden) return
   const pos = !hidden && !stopped && fresh() ? fix : null
   const heading = direction()
@@ -3244,12 +3312,14 @@ $('pair').onclick = async () => {
   }
   bridgeProblem = ''
   input.value = ''
+  forgetMail()
   S.helperKey = key
   if (S.radio) enableRadio(true)
   say('utilMsg', reply?.torch ? 'Code verified; LED available.' : 'Code verified; no LED detected.')
   changed()
 }
 $('unpair').onclick = () => {
+  forgetMail()
   S.helperKey = ''
   helperVerified = null
   enableRadio(false)
@@ -3382,6 +3452,11 @@ function voiceSay(m: string, ms = 4500) { voiceMsg = m; voiceUntil = Date.now() 
 
 function setVoiceState(state: typeof voiceState) {
   voiceState = state
+  if (state==='idle' && voiceReply) {
+    voiceReply = undefined
+    dictating = false
+    drawMail()
+  }
   renderPhone()
   for (const id of ['cloudOptIn', 'voiceSave', 'voiceTalk', 'voiceWeb']) {
     $<HTMLButtonElement>(id).disabled = state !== 'idle' || (!inEven && id !== 'voiceWeb')
@@ -3401,7 +3476,8 @@ async function controlMic(open: boolean): Promise<boolean> {
   finally { clearTimeout(timeout) }
 }
 
-async function startVoice() {
+let voiceReply: ((text:string)=>void) | undefined
+async function startVoice(reply?: (text:string)=>void) {
   if (voiceState !== 'idle') return
   $('transcript').textContent = ''
   if (!inEven) { voiceSay('OPEN IN EVEN FOR MIC ACCESS'); return }
@@ -3414,12 +3490,13 @@ async function startVoice() {
     voiceSay('OPENING PHONE MIC…')
     try {
       const result = await listenOffline(path => helper(path, key), () => voiceSay('LISTENING · PHONE', 12000))
-      if (key === S.helperKey) runVoiceText(result.text, result.uncertain)
+      if (key === S.helperKey) reply ? reply(result.text) : runVoiceText(result.text, result.uncertain)
     } catch (error) { voiceSay((error as Error).message.toUpperCase(), 7000) }
     finally { setVoiceState('idle') }
     return
   }
   if (!speechKey()) { voiceSay('VOICE: ADD A SPEECH KEY IN SYSTEM / KEYS', 6000); return }
+  voiceReply = reply
   setVoiceState('opening')
   voiceSay('OPENING MICROPHONE…')
   if (!await controlMic(true)) {
@@ -3462,9 +3539,10 @@ async function finishVoice() {
     voiceSay('THINKING…', 20000)
     const p = VOICE_PRESETS[S.voice.preset]
     const text = await transcribe(p.base, speechKey(), p.model, wav16(voiceBuf, recordingRate))
-    if (text) runVoiceText(text)
+    if (text) voiceReply ? voiceReply(text) : runVoiceText(text)
     else voiceSay('NO SPEECH RECOGNIZED')
   } catch (e) {
+    if (voiceReply) return voiceSay('DICTATION FAILED')
     voiceSay(`VOICE ERROR: ${(e as Error).message ?? 'FAILED'}`.toUpperCase())
   } finally {
     voiceBuf = []
@@ -3668,7 +3746,7 @@ function execVoice(c: VoiceCmd, exact = false): string {
       return `QUESTS · ${activeQuests().length} OPEN`
     case 'tab': setTab(TABS.indexOf(c.tab as TabName)); openPhone(c.tab); return c.tab
     case 'tabstep': switchTab(c.delta); return TABS[tab]
-    case 'nav': if (c.act === 'top') { cursorToTop(); return 'TOP' } handle(c.act); return c.act.toUpperCase()
+    case 'nav': if (tab===T.MSG) return 'USE TAP FOR MESSAGES'; if (c.act === 'top') { cursorToTop(); return 'TOP' } handle(c.act); return c.act.toUpperCase()
     case 'hide': handle('hide'); return 'HIDDEN'
     case 'media': return sendCmd(c.cmd) ? c.label : 'RADIO NOT CONNECTED'
     case 'clock':
@@ -3750,6 +3828,170 @@ function runVoiceText(text: string, uncertain = false) {
 }
 
 /* ───────────────────────── glue ───────────────────────── */
+
+// Messages are transient. Only explicit preferences belong in the game save.
+const mail = new Inbox(TORCH_HELPER,()=>inEven ? S.helperKey : '',drawMail)
+const prefs = () => S.messaging ?? defaults
+const composer = $<HTMLTextAreaElement>('mailDraft')
+const privacy = $<HTMLSelectElement>('privacy')
+const observe = $<HTMLInputElement>('mailObserve')
+const quick = $<HTMLTextAreaElement>('quickText')
+privacy.value = prefs().privacy
+observe.checked = prefs().observe
+quick.value = prefs().replies.join('\n')
+let mailIndex = 0
+let draftRoom = ''
+let review: Review | undefined
+let reading: string[] = []
+let sending = false
+let dictating = false
+let lastMailRead = 0
+let lastRequest: {roomId:string; text:string; id:string} | undefined
+type MailRow = [string,()=>void]
+const roomName = (room:Chat) => clean(room.title + (room.protocol ? ' · '+room.protocol : ''))
+const mailTime = (n:number) => n ? new Date(n<1e12 ? n*1000 : n).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) : '--'
+function refreshMail(room?:Chat) {
+  if (mail.busy || sending || dictating) return
+  lastMailRead=Date.now()
+  reading = []
+  review = undefined
+  mailIndex = 0
+  mail.room = room
+  mail.history = []
+  mail.stale = true
+  if (!room) mail.chats = []
+  void mail.request(room ? 'messages':'chats',room ? {roomId:room.roomId}:{preview:prefs().privacy==='FULL'})
+}
+function draft(text:string) {
+  if (!mail.room || sending || mail.busy) return
+  const value = clean(text)
+  if (!value || value.length>320) { mail.note='Use 1–320 characters'; drawMail(); return }
+  composer.value = value
+  draftRoom = mail.room.roomId
+  const id = lastRequest?.roomId===draftRoom && lastRequest.text===value ? lastRequest.id : draftId()
+  review = {id,roomId:draftRoom,text:value,page:0,lines:wrapPx(value,BODY_PX-20,400),ready:Date.now()+700}
+  mailIndex = 0
+  drawMail()
+}
+async function confirmReply(candidate:NonNullable<typeof review>) {
+  if (candidate!==review || sending || mail.busy || !mail.status?.send || mail.stale ||
+      !canConfirm(review,mail.room?.roomId,composer.value,Date.now())) return
+  sending = true
+  lastRequest = candidate
+  review = undefined
+  mailIndex = 0
+  const ok = await mail.request('send',{roomId:candidate.roomId,text:candidate.text,requestId:candidate.id,confirmed:true})
+  sending = false
+  if (ok) {
+    composer.value = draftRoom = ''
+    lastRequest = undefined
+  }
+  drawMail()
+}
+async function dictateReply() {
+  if (voiceState!=='idle' || !mail.room || dictating || sending || mail.stale || draftRoom) return
+  const room = mail.room
+  dictating = true
+  drawMail()
+  try {
+    await startVoice(text => {
+      if (room === mail.room && !draftRoom) draft(text)
+    })
+  } finally { if (!voiceReply) { dictating = false; drawMail() } }
+}
+function mailRows(): MailRow[] {
+  if (sending || mail.busy || dictating) return []
+  const room = mail.room
+  if (!room) return [['REFRESH INBOX',()=>refreshMail()],...mail.chats.map((c):MailRow=>[
+    [c.unreadCount ? '('+c.unreadCount+')':'',mailTime(c.timestamp),roomName(c),preview(c,prefs().privacy)].filter(Boolean).join(' '),
+    ()=>refreshMail(c)])]
+  if (reading.length) return [['BACK',()=>{reading=[];mailIndex=0;drawMail()}],
+    ...reading.map((line):MailRow=>[line,()=>{reading=[];mailIndex=0;drawMail()}])]
+  if (review) {
+    const item = review
+    const rows:MailRow[]=[['CANCEL / EDIT',()=>{review=undefined;mailIndex=0;drawMail()}]]
+    if (mail.stale) rows.push(['STALE · REFRESH',()=>refreshMail(room)])
+    else if (item.page+3<item.lines.length) rows.push(['NEXT PAGE',()=>{item.page+=3;item.ready=Date.now()+700;mailIndex=0;drawMail()}])
+    else if (mail.status?.send) rows.push(['CONFIRM SEND',()=>void confirmReply(item)])
+    return rows
+  }
+  const rows:MailRow[]=[['INBOX',()=>refreshMail()],['REFRESH CHAT',()=>refreshMail(room)]]
+  if (mail.status?.send && !mail.stale && (!draftRoom || draftRoom===room.roomId)) {
+    if (draftRoom===room.roomId && composer.value) rows.push(['REVIEW DRAFT',()=>draft(composer.value)])
+    if (!draftRoom) rows.push(['VOICE REPLY',()=>void dictateReply()])
+  }
+  if (mail.status?.send && !mail.stale && !draftRoom)
+    for (const reply of prefs().replies) rows.push(['REPLY · '+reply,()=>draft(reply)])
+  for (const m of mail.history) {
+    const line = mailTime(m.timestamp)+' '+(m.isOutgoing?'ME':clean(m.sender||'IN'))+' · '+(m.isDeleted?'[deleted]':clean(m.text)||'[non-text]')
+    rows.push([line,()=>{reading=wrapPx(line,BODY_PX-CUR_W-12,2001);mailIndex=0;drawMail()}])
+  }
+
+  return rows
+}
+function mailText() {
+  const title = mail.room ? roomName(mail.room) : 'MESSAGES'
+  const rows = mailRows()
+  if (review && rows.length) return ['TO · '+title,...review.lines.slice(review.page,review.page+3),
+    ...plainRows(rows.map(r=>r[0]),mailIndex,2)].join('\n')
+  const status = dictating ? 'DICTATING' : mail.busy || !mail.status ? mail.note :
+    mail.note.includes('Accepted') || mail.note.includes('Unconfirmed') ? mail.note :
+    mail.stale ? 'STALE' : !mail.status.send ? 'READ ONLY' : mail.note
+  return [status+' · '+title,...plainRows(rows.map(r=>r[0]),mailIndex,5)].join('\n')
+}
+function drawMail() {
+  if (!mail.room) { review=undefined; reading=[] }
+  const status = mail.status
+  const same = mail.room && draftRoom===mail.room.roomId
+  const locked = sending || mail.busy || dictating
+  say('mailNote',!inEven ? 'Open in Even and pair ROB-CO Link 3.9.' :
+    [mail.note,status ? 'READ · '+(status.send?'SEND':'SEND DENIED') : '',
+      status && mail.stale ? 'STALE · REFRESH' : '',status?.lastRefresh ? mailTime(status.lastRefresh) : ''].filter(Boolean).join(' · '))
+  say('mailTitle',mail.room ? roomName(mail.room) : 'INBOX')
+  $('mailCompose').hidden = !mail.room || !!review || !!reading.length || !status?.send
+  composer.hidden = !!draftRoom && !same
+  say('draftHint',composer.hidden?'A draft belongs to another chat. Return there or discard it.':'')
+  $('discardMail').hidden = !draftRoom
+  $<HTMLButtonElement>('discardMail').disabled = locked
+  $<HTMLButtonElement>('reviewMail').disabled = locked || mail.stale || composer.hidden
+  composer.disabled = locked
+  say('mailReview',review ? 'TO '+roomName(mail.room!)+'\n'+review.text : '')
+  const rows = mailRows()
+  mailIndex = Math.max(0,Math.min(mailIndex,rows.length-1))
+  $('mailList').replaceChildren(...rows.map(([label,action])=>btn(label,action)))
+  void render()
+}
+function mailInput(act:Act) {
+  const rows = mailRows()
+  if (!rows.length) return
+  mailIndex = nav(act,mailIndex,rows.length)
+  if (act==='select') rows[mailIndex]?.[1]()
+}
+composer.oninput = () => {draftRoom = composer.value ? mail.room?.roomId || '' : ''; drawMail()}
+$('reviewMail').onclick = ()=>draft(composer.value)
+$('discardMail').onclick = ()=>{composer.value=draftRoom='';review=lastRequest=undefined;drawMail()}
+$('saveMail').onclick = ()=>{
+  if (sending || dictating) return
+  S.messaging = {privacy:privacy.value as Privacy, observe:observe.checked,
+    replies:quick.value.split('\n').map(clean).filter(Boolean).slice(0,8).map(s=>s.slice(0,120))}
+  quick.value = S.messaging.replies.join('\n')
+  mail.reset('Settings applied · refresh')
+  changed()
+}
+function forgetMail() {
+  composer.value=draftRoom=''
+  lastRequest=review=undefined
+  mail.reset('Refresh to connect')
+}
+window.addEventListener('pagehide',forgetMail)
+window.setInterval(()=>{
+  if (document.hidden || (tab!==T.MSG && $('mailPage').hidden) || !mail.status || mail.busy || sending || dictating) return
+  if (Date.now()-lastMailRead<30000) return
+  lastMailRead=Date.now()
+  if (prefs().observe && !review && document.activeElement!==composer && !mail.stale) void mail.request('status')
+  else if (Date.now()-mail.status.lastRefresh>60000 && !mail.stale) {mail.stale=true;drawMail()}
+},5000)
+drawMail()
 
 function changed() {
   evVersion++

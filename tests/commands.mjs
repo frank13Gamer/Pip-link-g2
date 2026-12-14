@@ -70,7 +70,7 @@ test('ambiguous names and duplicates never pick the first match', () => {
   assert.deepEqual(find('map'), [])
 })
 
-test('all six tabs stay in fixed order and fit beside every calendar month', () => {
+test('all seven tabs stay in fixed order and fit beside every calendar month', () => {
   assert.equal(CLOCK_X + CLOCK_WIDTH, 576)
   for (const [index, tab] of TABS.entries()) {
     const strip = tabStrip(index)
@@ -216,4 +216,37 @@ test('STAT cycles read-only views and G2 menus keep utilities and navigation dis
   assert.deepEqual(mapMenu,['NAVIGATOR','MAP MARKERS'])
   for(const item of ['FAVORITES','RECENT','START / RECALCULATE','STOP NAVIGATION','G2 MAP'])
     assert.ok(navMenu.includes(item))
+})
+
+test('navigation offers contextual RADIO only during guidance and always keeps a way back', async()=>{
+  const {navigationMenu,navigationActions}=await import('../src/console.ts')
+  assert.ok(!navigationMenu(false).includes('RADIO'))
+  assert.equal(navigationMenu(true).at(-1),'RADIO')
+  assert.deepEqual(navigationActions(false,true),[['BACK','']])
+  assert.deepEqual(navigationActions(true,false).map(a=>a[1]),['','play_pause','prev','next'])
+  assert.deepEqual(navigationActions(true,true).slice(-2).map(a=>a[1]),['vol_down','vol_up'])
+})
+
+test('message confirmation binds the full review to a room, draft and intentional later tap',async()=>{
+  const {canConfirm,draftId}=await import('../src/messages.ts')
+  const r={id:draftId(),roomId:'a',text:'yes',lines:['a','b','c','d'],page:0,ready:700}
+  assert.match(r.id,/^[0-9a-f]{32}$/)
+  assert.notEqual(draftId(),r.id)
+  assert.equal(canConfirm(undefined,'a','yes',800),false)
+  assert.equal(canConfirm(r,'a','yes',800),false)
+  r.page=3
+  assert.equal(canConfirm(r,'a','yes',500),false)
+  assert.equal(canConfirm(r,'b','yes',800),false)
+  assert.equal(canConfirm(r,'a','changed',800),false)
+  assert.equal(canConfirm(r,'a','yes',800),true)
+})
+
+test('message privacy, unread ordering and text normalization',async()=>{
+  const {preview,clean,priority}=await import('../src/messages.ts')
+  assert.equal(preview({messagePreview:'personal'},'PRIVATE'),'PRIVATE')
+  assert.equal(preview({messagePreview:'personal'},'OFF'),'')
+  assert.equal(preview({messagePreview:'personal'},'FULL'),'personal')
+  assert.equal(clean('Hello\n\u202e world'),'Hello world')
+  assert.ok(priority({unreadCount:1,timestamp:0},{unreadCount:0,timestamp:10})<0)
+  assert.equal(parseCommand('open messages').tab,'MSG')
 })
