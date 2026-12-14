@@ -249,3 +249,61 @@ test('chem refresh replaces expiry and never stacks or edits base SPECIAL', () =
   assert.equal(bonus(e,'STR',now+rules.duration+60000),0)
   assert.deepEqual(w.special,[5,5,5,5,5,5,5])
 })
+
+import { archives, channels, levels, likeness, play, result, tune } from '../src/holo.ts'
+import { finishRound } from '../src/economy.ts'
+
+test('Signal Lock is reproducible, scores exact positions and filters only duds', () => {
+  assert.equal(likeness('TIDE', 'TIME'), 3)
+  assert.equal(likeness('LAMP', 'CAMP'), 3)
+  for (const level of levels)
+    for (let seed = 0; seed < 100; seed++) {
+      const r = tune(level, seed, 0)
+      assert.deepEqual(r, tune(level, seed, 0))
+      const spec = channels[level]
+      assert.equal(new Set(r.choices).size, spec.count)
+      assert.ok(r.choices.every((w) => w.length === spec.length))
+      const sweep = play(r, 'SWEEP')
+      assert.ok(sweep.choices.length < spec.count && sweep.choices.includes(r.answer))
+      assert.equal(play(sweep, 'SWEEP'), sweep)
+      assert.equal(sweep.left, spec.tries)
+      assert.equal(result(play(r, r.answer)).score - result(play(sweep, r.answer)).score, 20)
+      let loss = r
+      for (const w of r.choices.filter((w) => w !== r.answer)) {
+        loss = play(loss, w)
+        assert.equal(play(loss, w), loss)
+      }
+      assert.equal(loss.history.length, spec.tries)
+      assert.deepEqual(result(play(loss, r.answer)), { won: false, score: 0 })
+    }
+})
+
+test('each archive installs once, whether purchased first or earned, with atomic challenge results', () => {
+  for (const a of archives) {
+    const w = player(a.price)
+    migrate(w)
+    const r = tune(a.level, 103, 0)
+    const won = play(r, r.answer)
+    assert.equal(finishRound(w, r), undefined)
+    const bought = trade(w, a.id)
+    assert.equal(bought.caps, 0)
+    assert.equal(trade(bought, a.id), undefined)
+    const after = finishRound(bought, won)
+    assert.deepEqual(after.economy.ledger, bought.economy.ledger)
+    assert.equal(after.economy.owned.length, 1)
+    const earned = finishRound(w, won)
+    assert.equal(w.economy.owned.length, 0)
+    assert.equal(earned.caps, w.caps)
+    assert.equal(earned.economy.ledger[0].amount, 0)
+    assert.equal(finishRound(earned, won), undefined)
+    assert.equal(trade(earned, a.id), undefined)
+    const replay = finishRound(earned, play(play({ ...r, serial: 1 }, 'SWEEP'), r.answer))
+    assert.equal(replay.economy.ledger.length, 1)
+    assert.equal(replay.economy.owned[0].quantity, 1)
+    let lost = { ...r, serial: 2 }
+    for (const word of r.choices.filter((w) => w !== r.answer)) lost = play(lost, word)
+    const save = JSON.parse(JSON.stringify(finishRound(replay, lost)))
+    assert.deepEqual(migrate(save).scores[a.level], { played: 3, wins: 2, last: 0, best: result(won).score })
+    assert.equal(save.economy.ledger.length, 1)
+  }
+})

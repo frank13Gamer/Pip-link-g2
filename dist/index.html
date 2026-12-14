@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pip-Boy TASK.IO</title>
   <link rel="icon" href="./icon.png">
-  <script type="module" crossorigin src="./assets/index-YYMsi_xT.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-VUDxI09d.css">
+  <script type="module" crossorigin src="./assets/index-By8KyklQ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-QwuhM-_A.css">
 </head>
 <body>
   <header>
@@ -101,18 +101,9 @@
       <div class="sub">Entered by hand. The Even SDK does not expose R1 ring or health-app data.</div>
       <ul id="aidList"></ul>
     </section>
-    <section data-tab="INV" data-label="LISTS" hidden>
-      <h2>LISTS</h2>
-      <div class="row"><input type="text" id="listName" placeholder="New list name" maxlength="24" /><button id="listAdd">ADD LIST</button></div>
-      <div id="shopLists"></div>
-    </section>
-    <section data-tab="INV" data-label="NOTES" hidden>
-      <h2>FIELD NOTES</h2>
-      <div class="row"><input type="text" id="noteIn" placeholder="Quick note" maxlength="80" /><button id="noteAdd">ADD</button></div>
-      <ul id="noteList"></ul>
-      <div class="row"><textarea id="noteBulk" rows="4" placeholder="Paste notes here, one per line (for example copied from the Even Realities app)"></textarea></div>
-      <div class="row"><button id="noteImport">IMPORT PASTED LINES</button></div>
-      <div class="msg" id="noteMsg"></div>
+    <section data-tab="INV" data-label="HOLO" hidden>
+      <h2>HOLO // CARTRIDGE BAY</h2>
+      <div id="library"></div>
     </section>
     <section data-tab="INV" data-label="UTILS" hidden>
       <h2>UTILITIES</h2>
@@ -221,6 +212,19 @@
       <div role="status" id="fieldResult"></div>
       <h2>CONDITION HISTORY</h2>
       <ul id="fieldHistory"></ul>
+    </section>
+    <section data-tab="DATA" data-label="LISTS" hidden>
+      <h2>LISTS</h2>
+      <div class="row"><input type="text" id="listName" placeholder="New list name" maxlength="24" /><button id="listAdd">ADD LIST</button></div>
+      <div id="shopLists"></div>
+    </section>
+    <section data-tab="DATA" data-label="NOTES" hidden>
+      <h2>FIELD NOTES</h2>
+      <div class="row"><input type="text" id="noteIn" placeholder="Quick note" maxlength="80" /><button id="noteAdd">ADD</button></div>
+      <ul id="noteList"></ul>
+      <div class="row"><textarea id="noteBulk" rows="4" placeholder="Paste notes here, one per line (for example copied from the Even Realities app)"></textarea></div>
+      <div class="row"><button id="noteImport">IMPORT PASTED LINES</button></div>
+      <div class="msg" id="noteMsg"></div>
     </section>
     <section data-tab="MAP" data-label="NAVIGATOR" hidden>
       <h2>FIELD NAVIGATOR</h2>
@@ -372,5 +376,12 @@
     </section>
   </main>
   <footer><span id="saveState"></span><button id="voiceShortcut" aria-label="Open voice control">◉ VOICE</button></footer>
+<dialog id="recordEdit">
+    <form method="dialog">
+      <label>EDIT RECORD <input id="recordText" required></label>
+      <button value="save">SAVE</button>
+      <button value="cancel" formnovalidate>CANCEL</button>
+    </form>
+  </dialog>
 </body>
 </html>

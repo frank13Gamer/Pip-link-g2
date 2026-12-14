@@ -1,3 +1,4 @@
+import { archives, result, type Channel, type Round } from './holo.ts'
 import { outfits } from './wardrobe.ts'
 import { applyCondition, ceiling, initialCondition, outings, rules, validateCondition, type Condition } from './condition.ts'
 // All prices and effects come from the installed catalog, never from a save.
@@ -6,7 +7,7 @@ type Effect = keyof typeof boosts | 'collect' | 'heal' | 'clean'
 export function stats(effect: Effect) {
   return Object.hasOwn(boosts,effect) ? boosts[effect as keyof typeof boosts] as readonly string[] : []
 }
-type Category = 'Overseer' | 'Apparel' | 'Medical Supplies' | 'Field Equipment' | 'Special Orders' | 'Exchange'
+type Category = 'Overseer' | 'Apparel' | 'Medical Supplies' | 'Field Equipment' | 'Special Orders' | 'Exchange' | 'Challenge' | 'Archives'
 function supply(id: string, name: string, category: Category, price: number, effect: Effect, rarity = 'Common') {
   const stackable = effect !== 'collect'
   const description =
@@ -20,6 +21,7 @@ function supply(id: string, name: string, category: Category, price: number, eff
   return { id, name, category, price, effect, rarity, stackable, description }
 }
 export const shop = [
+  ...archives.map(t => ({ ...supply(t.id, t.name + ' ARCHIVE', 'Archives', t.price, 'collect'), description: 'HOLO · ' + t.title })),
   supply('stim', 'Stimpak', 'Medical Supplies', 50, 'heal'),
   supply('rad', 'RadAway', 'Medical Supplies', 50, 'clean'),
   supply('buff', 'Buffout', 'Medical Supplies', 100, 'buff'),
@@ -57,6 +59,8 @@ type Stock = { week: string; ids: string[]; sold: string[] }
 type Owned = { id: string; quantity: number; source: Category }
 type Boost = { id: string; start: number; end: number }
 export type Economy = {
+  rounds: number
+  scores: Partial<Record<Channel, { played:number; wins:number; best:number; last:number }>>
   condition: Condition
   ledger: Entry[]
   earned: number
@@ -90,7 +94,7 @@ const integer = (n: number) => Number.isSafeInteger(n) && n >= 0
 export function migrate(w: Wallet, now = new Date()) {
   if (!Number.isSafeInteger(w.caps)) throw Error('Invalid Caps')
   if (w.economy === undefined)
-    w.economy = { condition: initialCondition(), ledger: [], earned: w.caps, spent: 0, serial: 0, owned: [], effects: [], stock: rotation(now) }
+    w.economy = { rounds: 0, scores: {}, condition: initialCondition(), ledger: [], earned: w.caps, spent: 0, serial: 0, owned: [], effects: [], stock: rotation(now) }
   const e = w.economy
   if (
     !e ||
@@ -120,6 +124,10 @@ export function migrate(w: Wallet, now = new Date()) {
     e.stock.ids.some((id) => item(id)?.category !== 'Exchange')
   )
     throw Error('Invalid economy')
+  e.rounds ??= 0
+  e.scores ??= {}
+  if (!integer(e.rounds) || typeof e.scores !== "object" || Array.isArray(e.scores) ||
+      Object.values(e.scores).some(r => !r || ![r.played,r.wins,r.best,r.last].every(integer))) throw Error("Invalid challenges")
   if (e.condition === undefined) e.condition = initialCondition()
   validateCondition(e.condition,e.serial)
   return e
@@ -254,4 +262,36 @@ export function grant(w: Wallet, id: string, quantity: number) {
 export function equipped(w: Wallet, id?: string) {
   if (!id || !outfits.some((i) => i.id === id)) return ''
   return w.economy?.owned.some((o) => o.id === id && o.quantity > 0) ? id : ''
+}
+
+// One challenge number per finished round, independent of other wallet changes.
+export function finishRound(w: Wallet, round: Round, now = Date.now()) {
+  const outcome = result(round)
+  const live = migrate(w)
+  if (!outcome || round.serial !== live.rounds) return
+  const economy = structuredClone(live)
+  economy.serial++
+  economy.rounds++
+  const record = (economy.scores[round.level] ??= { played: 0, wins: 0, best: 0, last: 0 })
+  record.played++
+  record.last = outcome.score
+  record.best = Math.max(record.best, outcome.score)
+  if (outcome.won) {
+    record.wins++
+    const tape = archives.find((t) => t.level === round.level)
+    if (tape && !economy.owned.some((o) => o.id === tape.id && o.quantity)) {
+      economy.owned.push({ id: tape.id, quantity: 1, source: 'Challenge' })
+      economy.ledger.unshift({
+        id: 'unlock:' + tape.id,
+        kind: 'reward',
+        source: tape.id,
+        time: now,
+        day: local(new Date(now)),
+        amount: 0,
+        balance: w.caps,
+      })
+      economy.ledger.length = Math.min(100, economy.ledger.length)
+    }
+  }
+  return { caps: w.caps, economy }
 }

@@ -67,7 +67,7 @@ def run(browser, url):
     expect(page.locator("#effects")).to_contain_text("FOCUS NOW  20 XP / 15 CAPS")
     expect(page.locator("#habitRewards li")).to_have_count(0)
     expect(page.locator("#caps")).to_have_text("30 CAPS")
-    select("#tabs", "INV")
+    select("#tabs", "DATA")
     select("#sections", "LISTS")
     page.fill("#shopLists input", "Oats")
     page.press("#shopLists input", "Enter")
@@ -303,6 +303,73 @@ def run(browser, url):
     expect(page.locator("#caps")).to_have_text("20 CAPS")
     select("#tabs","STAT")
     expect(page.locator("#catalog")).to_contain_text("ACTIVE")
+    # Upgrade both populated and deliberately empty pre-DATA records twice.
+    def saved():
+        return page.evaluate("JSON.parse(localStorage.getItem('piplink.browser.v1'))")
+
+    for populated in [False, True]:
+        old = saved()
+        old.pop("recordsVersion")
+        old["lists"] = []
+        old["notes"] = []
+        if populated:
+            old["lists"] = [{"id": 801, "name": "Supplies", "items": [
+                {"id": 802+i, "text": name, "state": state}
+                for i, (name,state) in enumerate(zip(["Tent","Oats","Soap"],["missing","bought","open"]))]}]
+            old["notes"] = [{"id":810,"text":"Ready","done":True},{"id":811,"text":"Pack","done":False}]
+        old["nextId"] = 900
+        page.evaluate("s=>localStorage.setItem('piplink.browser.v1',JSON.stringify(s))",old)
+        for _ in range(2):
+            page.reload()
+            expect(page.locator("#caps")).to_have_text("20 CAPS")
+            assert saved()["recordsVersion"] == 1
+            for key in ["lists","notes","nextId"]:
+                assert saved()[key] == old[key]
+
+    command("Open list")
+    expect(page.locator('#sections')).to_have_attribute('data-tab','DATA')
+    page.locator("#shopLists li").first.get_by_text("EDIT").click()
+    page.fill("#recordText","Blue tent")
+    select("#recordEdit","SAVE")
+    command("Open notes")
+    page.locator("#noteList li").first.get_by_text("EDIT").click()
+    page.fill("#recordText","Pack tonight")
+    select("#recordEdit","SAVE")
+    page.reload()
+    expect(page.locator("#caps")).to_have_text("20 CAPS")
+    assert saved()["lists"][0]["items"][0] == {"id":802,"text":"Blue tent","state":"missing"}
+    assert saved()["notes"][1]["text"] == "Pack tonight"
+    page.fill("#questIn","Fund library")
+    page.check("#questMain")
+    page.click("#questAdd")
+    command("Complete Fund library")
+    before = saved()["caps"]
+    select("#tabs","INV")
+    expect(page.locator("#sections")).not_to_contain_text("LISTS")
+    expect(page.locator("#sections")).not_to_contain_text("NOTES")
+    select("#sections","HOLO")
+    page.locator('#library [data-icon=N]').click()
+    select("#library","QUARTERMASTER")
+    select("#supplies","CONFIRM BUY")
+    expect(page.locator("#caps")).to_have_text(f"{before-25} CAPS")
+    page.reload()
+    select("#tabs","INV")
+    select("#sections","HOLO")
+    page.locator('#library [data-icon=N]').click()
+    expect(page.locator("#library")).to_contain_text("Embassy Report")
+    select("#library","LIBRARY")
+    page.locator('#library [data-icon=S]').click()
+    page.locator("#library button").filter(has_text="LOCAL").click()
+    select("#library","SWEEP DUDS")
+    for _ in range(4):
+        page.locator("#library button").last.click()
+        if saved()["economy"]["rounds"]:
+            break
+    expect(page.locator("#library")).to_contain_text("SAVED")
+    assert saved()["caps"] == before-25
+    page.reload()
+    expect(page.locator("#caps")).to_have_text(f"{before-25} CAPS")
+    assert saved()["economy"]["scores"]["LOCAL"]["played"] == 1
     page.evaluate("localStorage.setItem('piplink.browser.v1','{bad')")
     page.reload()
     page.fill("#questIn","Must not overwrite")

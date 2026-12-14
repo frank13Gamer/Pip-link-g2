@@ -171,3 +171,16 @@ input[type=number] { width:76px; flex:0 1 76px }
 #mailList button {text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
 #mailDraft,#quickText {width:100%;min-height:74px}
 #mailReview,#mailNote,#routeTrack {white-space:pre-wrap;overflow-wrap:anywhere}
+
+#recordEdit { color:var(--lit); background:var(--bg); border:1px solid var(--lit); max-width:94% }
+#recordEdit label { display:grid; gap:8px; margin-bottom:12px }
+#recordEdit::backdrop { background:#000a }
+#library > div { display:grid; gap:8px }
+#library strong { margin-top:9px; letter-spacing:.06em; font-size:.86rem }
+#library p { margin:0; overflow-wrap:anywhere }
+.cartridges button { text-align:left; background:#0c2819; border-left:4px solid var(--lit); padding:10px }
+.cartridges button[data-icon]::before { content:attr(data-icon); float:left; margin-right:10px; border:1px solid; padding:6px 9px; border-bottom:5px double }
+.cartridges small { display:block; font-weight:normal; color:var(--soft); text-transform:none }
+.frequencies { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.frequencies strong,.frequencies p { grid-column:1/-1 }
+.frequencies p { padding:6px; background:#123b24 }

@@ -1,3 +1,5 @@
+import { game, utilities, archives, channels, levels, tune, play, result, likeness, type Round } from './holo'
+import { finishRound } from './economy'
 import {Inbox,canConfirm,type Review,defaults,clean,preview,draftId,type Chat,type Preferences,type Privacy} from './messages'
 /// <reference types="vite/client" />
 import {
@@ -31,7 +33,7 @@ import { setupTerminal } from './terminal'
 import { latestFrame } from './frameQueue'
 import { drawFieldPanel, type FieldHour, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
-import {sections as INV_SECTIONS,tapes,mapMenu,navigationMenu,navigationActions,toggleStatus,migrateKeys,type Keys,type Service,type Status} from './console'
+import {sections as INV_SECTIONS,mapMenu,navigationMenu,navigationActions,toggleStatus,migrateKeys,type Keys,type Service,type Status} from './console'
 import {dress,outfits} from './wardrobe'
 import {pool,grant,equipped} from './economy'
 import { drawCondition } from './scoutReference'
@@ -69,6 +71,7 @@ type Save = {
   radio: boolean
   timer: CD
   focus: CD
+  recordsVersion: 1
   quests: Quest[]; perks: Perk[]; waypoints: Waypoint[]; notes: Note[]
   gear: Gear[]; lists: ShopList[]; aid: AidItem[]; events: CalEvent[]
   special: number[]; trackedId: number | null
@@ -80,7 +83,7 @@ type Save = {
 
 const KEY = 'pipboy.v1'
 const T = { STAT: 0, INV: 1, DATA: 2, MAP: 3, RADIO: 4, SYSTEM: 5, MSG: 6 } as const
-const SECTIONS = ['QUESTS', 'OBJECTIVES', 'CAL'] as const
+const SECTIONS = ['QUESTS', 'OBJECTIVES', 'CAL', 'LISTS', 'NOTES'] as const
 const SPECIAL = ['STR', 'PER', 'END', 'CHA', 'INT', 'AGI', 'LCK'] as const
 const SPECIAL_FULL = ['Strength', 'Perception', 'Endurance', 'Charisma', 'Intelligence', 'Agility', 'Luck']
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
@@ -88,7 +91,7 @@ const ROWS = 5 // list rows under the title line. Lower this if text clips on yo
 const DEBUG = import.meta.env.DEV // shows the last input event in the footer during `npm run dev`
 
 const seed = (): Save => ({
-  progress: newProgress(), radio: false, helperKey: '',
+  recordsVersion: 1, progress: newProgress(), radio: false, helperKey: '',
   timer: { state: 'idle', end: 0, left: 0 }, focus: { state: 'idle', end: 0, left: 0 },
   quests: [], perks: [],
   waypoints: [], notes: [], gear: [], events: [],
@@ -110,6 +113,7 @@ const openPhone = setupTerminal()
 const browserKey = 'piplink.browser.v1'
 
 let storage = 'READY'
+let needsRecords = false
 let needsCondition = false
 async function load(): Promise<Save> {
   try {
@@ -123,13 +127,16 @@ async function load(): Promise<Save> {
         || !s.voice || !s.timer || !s.focus) throw new Error('Incomplete save')
       if (!Array.isArray(s.special) || s.special.length !== 7 || !s.special.every(Number.isFinite)) throw Error('Invalid attributes')
       s.quests = s.quests.map(q => ({ ...q, tasks: q.tasks ?? [], due: q.due ?? null, doneAt: q.doneAt ?? (q.done ? Date.now() : null) })) // saves from before subtasks / due times
+      // INV always stored these arrays at the root. Keep them in place for DATA.
+      needsRecords = parsed.recordsVersion === undefined
+      if (s.recordsVersion !== 1 || !Array.isArray(s.notes) || !Array.isArray(s.lists)) throw Error('Invalid records')
       // reminders used to live in INV: they are quests with a due time now
       type OldNote = { id: number; text: string; done: boolean; kind?: string; due?: number | null }
-      const old = s.notes as unknown as OldNote[]
+      const old: OldNote[] = s.notes
       for (const n of old.filter(x => x.kind === 'reminder')) {
         s.quests.push({ id: n.id, title: n.text.slice(0, 40), done: n.done, doneAt: n.done ? Date.now() : null, main: false, due: n.due ?? null, tasks: [] })
       }
-      s.notes = old.filter(x => x.kind !== 'reminder').map(x => ({ id: x.id, text: x.text, done: x.done }))
+      s.notes = old.filter(x => x.kind !== 'reminder')
       needsCondition = s.economy?.condition === undefined
       migrate(s)
       return s
@@ -315,12 +322,12 @@ function addGear(name: string, oz: number) {
 function toggleGear(id: number) { const g = S.gear.find(x => x.id === id); if (g) { g.packed = !g.packed; changed() } }
 function deleteGear(id: number) { S.gear = S.gear.filter(x => x.id !== id); changed() }
 
-// shopping holotape: each item cycles open -> bought -> missing
+// DATA lists: each item cycles open -> bought -> missing
 function addList(name: string) {
   name = name.trim(); if (!name) return
   S.lists.push({ id: S.nextId++, name: name.slice(0, 24), items: [] }); changed()
 }
-function deleteList(id: number) { S.lists = S.lists.filter(l => l.id !== id); if (openList === id) { openList = null; holo = 'lists' } changed() }
+function deleteList(id: number) { S.lists = S.lists.filter(l => l.id !== id); if (openList === id) { openList = null } changed() }
 function addShopItem(listId: number, text: string) {
   const l = S.lists.find(x => x.id === listId); text = text.trim()
   if (!l || !text) return
@@ -1097,7 +1104,7 @@ let bootPic = true   // false if the glasses refuse the boot pictures: text-only
 let hidden = false // HUD hidden: glasses show only the optional corner readout
 let lastInput = ''
 
-// DATA tab: three sub-sections, plus a task view for one open quest
+// DATA tab: five sub-sections, plus a task view for one open quest
 let dataSec = 0
 const dcur = [0, 0, 0]
 let qOpen: number | null = null
@@ -1112,9 +1119,9 @@ let calView: 'main' | 'agenda' = 'main'
 let agCur = 0
 
 let invSec = 0
-const icur = [0, 0, 0, 0]
+const icur = [0, 0, 0]
 let apPage = 0 // APPAREL page: 0 now, 1 forecast, 2 what to wear
-type Holo = 'shop' | 'menu' | 'lists' | 'items' | 'clock' | 'notes' | 'utils' | 'camera'
+type Holo = 'shop' | 'menu' | 'clock' | 'utils' | 'camera'
 let holo: Holo = 'menu'
 let openList: number | null = null
 const hcur = { lists: 0, items: 0, clock: 0, notes: 0, utils: 0, camera: 0 }
@@ -1279,7 +1286,7 @@ function statText(): string {
   ].join('\n')
 }
 
-const sectionStrip = () => SECTIONS.map((s, i) => (i === dataSec ? `[${s}]` : s)).join('  ')
+const sectionStrip = () => SECTIONS.map(s => s === 'OBJECTIVES' ? 'OBJ' : s).map((s, i) => (i === dataSec ? `[${s}]` : s)).join('  ')
 const nextSectionLabel = () => `NEXT SECTION: ${SECTIONS[(dataSec + 1) % SECTIONS.length]}`
 
 function timeItems(first = nextSectionLabel()): string[] {
@@ -1332,7 +1339,7 @@ function dataText(): string {
     if (!S.perks.length) rows.push('  NO OBJECTIVES. ADD ON PHONE.')
     return [strip, ...rows].join('\n')
   }
-  return calText()
+  return dataSec === 2 ? calText() : recordText()
 }
 
 const CAL_ITEMS = ['CHANGE DATE', 'TODAY', 'AGENDA']
@@ -1511,25 +1518,6 @@ function aidText(): string {
 
 function holoText(): string {
   if(holo==='shop') return shopText()
-  const strip = invStrip()
-  if (holo === 'menu') {
-    return [strip, 'HOLOTAPES IN YOUR PACK', ...plainRows([nextInvLabel(), ...tapes], icur[3], 4)].join('\n')
-  }
-  if (holo === 'lists') {
-    const labels = ['◀ BACK', ...S.lists.map(l => fit('', l.name, `  ${listLeft(l)}/${l.items.length} LEFT`, BODY_PX - CUR_W))]
-    return ['HOLOTAPE: LISTS', ...plainRows(labels, hcur.lists, ROWS)].join('\n')
-  }
-  if (holo === 'items') {
-    const l = S.lists.find(x => x.id === openList)
-    if (!l) return 'LIST NOT FOUND'
-    const b = l.items.filter(i => i.state === 'bought').length
-    const m = l.items.filter(i => i.state === 'missing').length
-    const sym = { open: '□', bought: '■', missing: 'X' } as const
-    const labels = ['◀ BACK', ...l.items.map(i => fit(`${sym[i.state]} `, i.text, '', BODY_PX - CUR_W))]
-    const rows = plainRows(labels, hcur.items, ROWS)
-    if (!l.items.length) rows.push('  ADD ITEMS ON YOUR PHONE')
-    return [fit('', l.name, `  ${b} BOUGHT  ${m} MISSING  ${listLeft(l)} LEFT`), ...rows].join('\n')
-  }
   if (holo === 'clock') return timeScreen('HOLOTAPE: CLOCK', '◀ BACK', hcur.clock)
   if (holo === 'camera') {
     const rows = plainRows(['◀ BACK', 'TAKE PHOTO', 'START VIDEO', 'STOP VIDEO', 'FLIP CAMERA'], hcur.camera, 5)
@@ -1541,12 +1529,31 @@ function holoText(): string {
     const msg = hcur.utils >= 3 ? ['KEEP VIEWFINDER OPEN'] : hcur.utils === 2 ? [S.helperKey ? 'PRESS TO SOUND ALARM' : 'PAIR ROB-CO LINK ON PHONE'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
     return [invStrip(), ...rows, ...msg].join('\n')
   }
+  return libraryText()
+}
+
+function recordText(): string {
+  if (dataSec === 3 && openList === null) {
+    const labels = [nextSectionLabel(), ...S.lists.map(l => fit('', l.name, `  ${listLeft(l)}/${l.items.length} LEFT`, BODY_PX - CUR_W))]
+    return ['DATA / LISTS · EDIT ON PHONE', ...plainRows(labels, hcur.lists, ROWS)].join('\n')
+  }
+  if (dataSec === 3) {
+    const l = S.lists.find(x => x.id === openList)
+    if (!l) return 'LIST NOT FOUND'
+    const b = l.items.filter(i => i.state === 'bought').length
+    const m = l.items.filter(i => i.state === 'missing').length
+    const sym = { open: '□', bought: '■', missing: 'X' } as const
+    const labels = ['◀ BACK', ...l.items.map(i => fit(`${sym[i.state]} `, i.text, '', BODY_PX - CUR_W))]
+    const rows = plainRows(labels, hcur.items, ROWS)
+    if (!l.items.length) rows.push('  ADD ITEMS ON YOUR PHONE')
+    return [fit('', l.name, `  ${b} BOUGHT  ${m} MISSING  ${listLeft(l)} LEFT`), ...rows].join('\n')
+  }
   // notes
   const notes = notesSorted()
-  const labels = ['◀ BACK', ...notes.map(n => `${n.done ? '■' : '□'} ${n.text}`)]
+  const labels = [nextSectionLabel(), ...notes.map(n => `${n.done ? '■' : '□'} ${n.text}`)]
   const c = Math.min(hcur.notes, labels.length - 1)
-  const head = `HOLOTAPE: NOTES ${notes.length ? `${Math.min(c, notes.length)}/${notes.length}` : ''}`
-  if (!notes.length) return [head, '▶ ◀ BACK', ' ', 'NO NOTES YET.', 'ADD NOTES ON YOUR PHONE.'].join('\n')
+  const head = `DATA / NOTES · EDIT ON PHONE ${notes.length ? `${Math.min(c, notes.length)}/${notes.length}` : ''}`
+  if (!notes.length) return [head, '▶ ' + nextSectionLabel(), ' ', 'NO NOTES YET.', 'ADD NOTES ON YOUR PHONE.'].join('\n')
   return [head, ...expandList(labels, c, ROWS)].join('\n')
 }
 
@@ -2200,6 +2207,7 @@ function handle(act: Act) {
   }
 
   if (tab === T.DATA) {
+    if (dataSec >= 3) return recordInput(act)
     if (dataSec === 2) return handleCal(act)
     if (dataSec === 0 && qOpen !== null) { // task view for one quest
       const q = S.quests.find(x => x.id === qOpen)
@@ -2334,32 +2342,7 @@ function handleInv(act: Act) {
     return
   }
   if(holo==='shop') return shopInput(act)
-  // HOLO
-  if (holo === 'menu') {
-    icur[3] = nav(act, icur[3], tapes.length + 1)
-    if (act !== 'select') return
-    const c = icur[3]
-    if (c === 0) nextInv()
-    else if(c===4) { holo='shop'; changeShelf('QUARTERMASTER') }
-    else holo = c === 1 ? 'lists' : c === 2 ? 'clock' : 'notes'
-    return
-  }
-  if (holo === 'lists') {
-    hcur.lists = nav(act, hcur.lists, 1 + S.lists.length)
-    if (act !== 'select') return
-    if (hcur.lists === 0) holo = 'menu'
-    else { openList = S.lists[hcur.lists - 1].id; hcur.items = 0; holo = 'items' }
-    return
-  }
-  if (holo === 'items') {
-    const l = S.lists.find(x => x.id === openList)
-    if (!l) { holo = 'lists'; return }
-    hcur.items = nav(act, hcur.items, 1 + l.items.length)
-    if (act !== 'select') return
-    if (hcur.items === 0) holo = 'lists'
-    else cycleShopItem(l.id, l.items[hcur.items - 1].id)
-    return
-  }
+  if (holo === 'menu') return libraryInput(act)
   if (holo === 'clock') {
     hcur.clock = nav(act, hcur.clock, timeItems('').length)
     if (act !== 'select') return
@@ -2388,11 +2371,30 @@ function handleInv(act: Act) {
     } else void cameraAction(['photo','video','stop','flip'][hcur.camera - 1])
     return
   }
+}
+
+function recordInput(act: Act) {
+  if (dataSec === 3 && openList === null) {
+    hcur.lists = nav(act, hcur.lists, 1 + S.lists.length)
+    if (act !== 'select') return
+    if (hcur.lists === 0) dataSec = (dataSec + 1) % SECTIONS.length
+    else { openList = S.lists[hcur.lists - 1].id; hcur.items = 0 }
+    return
+  }
+  if (dataSec === 3) {
+    const l = S.lists.find(x => x.id === openList)
+    if (!l) { openList = null; return }
+    hcur.items = nav(act, hcur.items, 1 + l.items.length)
+    if (act !== 'select') return
+    if (hcur.items === 0) openList = null
+    else cycleShopItem(l.id, l.items[hcur.items - 1].id)
+    return
+  }
   // notes
   const notes = notesSorted()
   hcur.notes = nav(act, hcur.notes, 1 + notes.length)
   if (act !== 'select') return
-  if (hcur.notes === 0) holo = 'menu'
+  if (hcur.notes === 0) dataSec = (dataSec + 1) % SECTIONS.length
   else toggleNote(notes[hcur.notes - 1].id)
 }
 
@@ -2659,6 +2661,250 @@ let receipt = ''
 let busy = false
 const wallet = () => S.economy!
 const countOf = (id: string) => wallet().owned.find((o) => o.id === id)?.quantity ?? 0
+type Bay = { screen: string; page: number; cursor: number }
+const phoneBay: Bay = { screen: '', page: 0, cursor: 0 }
+const hudBay: Bay = { ...phoneBay }
+let challenge: Round | undefined
+let savingScore = false
+function redrawBay() {
+  renderLibrary()
+  void render()
+}
+
+async function saveScore(round: Round) {
+  if (busy || writing || storage === 'LOAD FAILED' || challenge !== round) return
+  const draft = finishRound(S, round)
+  if (!draft) return
+  savingScore = true
+  redrawBay()
+  await commitPack(draft, 'SIGNAL LOCK · ' + round.level)
+  savingScore = false
+  redrawBay()
+}
+
+type BayAction = [label: string, run: () => void, detail?: string]
+function libraryView(bay: Bay) {
+  const phone = bay === phoneBay
+  const actions: BayAction[] = []
+  const go = (screen: string, page = 0, cursor = 0) => {
+    bay.screen = screen
+    bay.page = page
+    bay.cursor = cursor
+    redrawBay()
+  }
+  const back: BayAction = ['LIBRARY', () => go('')]
+  const tape = archives.find((t) => t.id === bay.screen)
+  if (tape) {
+    const owned = wallet().owned.find((o) => o.id === tape.id && o.quantity)
+    const status =
+      owned?.source === 'Challenge' ? 'EARNED' : owned?.source === 'Overseer' ? 'ISSUED' : 'PURCHASED'
+    const lines = owned
+      ? [
+          tape.faction + ' / ' + status,
+          tape.game + ' · ' + tape.type,
+          tape.title,
+          tape.location,
+          tape.canon + ' · ' + tape.summary,
+          'PIP-OS label (non-canon) · ' + tape.classification,
+        ]
+      : [tape.title, 'LOCKED · Win ' + tape.level, 'or buy for ' + tape.price + ' Caps']
+    actions.push(back)
+    if (!owned)
+      actions.push([
+        'QUARTERMASTER',
+        () => {
+          if (phone) openPhone('INV', 'BOS')
+          else holo = 'shop'
+          changeShelf('QUARTERMASTER')
+          inspect(tape.id)
+        },
+      ])
+    if (phone) return { title: tape.name + ' / ARCHIVES', lines, actions }
+    const text = lines.flatMap((line) => wrapPx(line, BODY_PX, 20))
+    const pages = Math.ceil(text.length / 3)
+    if (pages > 1)
+      actions.push([
+        'NEXT PAGE',
+        () => {
+          go(tape.id, (bay.page + 1) % pages, 1)
+        },
+      ])
+    return {
+      title: tape.name + ' / ' + (bay.page + 1) + ' OF ' + pages,
+      lines: text.slice(bay.page * 3, bay.page * 3 + 3),
+      actions,
+    }
+  }
+  if (bay.screen === game.id) {
+    actions.push(back)
+    for (const level of levels) {
+      const { length, count, tries } = channels[level]
+      const record = wallet().scores[level]
+      actions.push([
+        level + ' · ' + length + 'L / ' + count + 'W / ' + tries + ' TRY',
+        () => {
+          challenge ??= tune(level, Math.floor(Math.random() * 4294967296), wallet().rounds)
+          go('play')
+        },
+        'Best ' + (record?.best ?? 0) + ' · ' + (record?.wins ?? 0) + '/' + (record?.played ?? 0) + ' wins',
+      ])
+    }
+    if (challenge) actions.splice(1, actions.length - 1, ['RESUME ' + challenge.level, () => go('play')])
+    return {
+      title: 'SIGNAL LOCK / PIP-OS ORIGINAL',
+      lines: phone
+        ? [
+            'Find the password. Likeness counts letters in matching positions. Sweep reveals one position and clears duds.',
+            'Letters / words / attempts',
+            ...(challenge ? levels.map((l) => l + ' · ' + (wallet().scores[l]?.best ?? 0) + ' best') : []),
+          ]
+        : ['MATCH POSITIONS · SWEEP ONCE'],
+      actions,
+    }
+  }
+  const r = challenge
+  if (bay.screen === 'play' && r) {
+    const outcome = result(r)
+    const title = 'SIGNAL LOCK / ' + r.level
+    const target = archives.find((t) => t.level === r.level)!
+    const saved = r.serial < wallet().rounds
+    const history = r.history.map((w) => w + ' ' + likeness(w, r.answer) + '/' + r.answer.length)
+    if (outcome) {
+      if (saved)
+        actions.push([
+          'CONTINUE',
+          () => {
+            challenge = undefined
+            for (const view of [phoneBay, hudBay])
+              if (view.screen === 'play') Object.assign(view, { screen: game.id, cursor: 0 })
+            redrawBay()
+          },
+        ])
+      else if (!savingScore) actions.push(['RETRY SAVE', () => void saveScore(r)])
+      const score = wallet().scores[r.level]
+      return {
+        title,
+        lines: [
+          (outcome.won ? 'LOCKED IN' : 'SIGNAL LOST') + ' · ' + r.answer,
+          'SCORE ' + outcome.score + ' · BEST ' + (score?.best ?? 0),
+          saved
+            ? score!.wins + '/' + score!.played + ' WINS · SAVED'
+            : savingScore
+              ? 'SAVING'
+              : 'UNSAVED · CHECK STORAGE',
+          outcome.won && saved ? target.name + ' INSTALLED' : history.at(-1)!,
+        ],
+        actions,
+      }
+    }
+    const choose = (key: string) => {
+      if (challenge !== r) return
+      challenge = play(r, key)
+      hudBay.cursor = 0
+      if (result(challenge)) void saveScore(challenge)
+      redrawBay()
+    }
+    actions.push(['PAUSE', () => go('')])
+    if (!r.swept) actions.push(['SWEEP DUDS', () => choose('SWEEP')])
+    for (const word of r.choices) actions.push([word, () => choose(word)])
+    const signal = r.swept ? ' · ' + [...r.answer].map((c, i) => (i === r.position ? c : '_')).join(' ') : ''
+    return {
+      title,
+      lines: [
+        r.left + ' TRIES' + signal,
+        history.length ? (phone ? history : history.slice(-2)).join('  ') : 'LIKENESS · MATCHING POSITIONS',
+      ],
+      actions,
+    }
+  }
+  if (!phone) actions.push([nextInvLabel(), nextInv])
+  for (const tool of utilities)
+    actions.push([
+      tool.name,
+      () => {
+        if (tool.id === 'clock') {
+          if (phone) openPhone('DATA', 'CLOCK')
+          else {
+            holo = 'clock'
+            hcur.clock = 0
+          }
+        } else {
+          if (phone) openPhone('INV', 'BOS')
+          else holo = 'shop'
+          changeShelf('QUARTERMASTER')
+        }
+      },
+      tool.description,
+    ])
+  actions.push([game.name, () => go(game.id), game.description])
+  for (const a of archives)
+    actions.push([
+      a.name + (countOf(a.id) ? ' · READ' : ' · LOCKED ' + a.price + ' C'),
+      () => go(a.id),
+      countOf(a.id) ? a.title : a.method,
+    ])
+  return { title: phone ? 'PIP-OS / OFFLINE' : invStrip(), lines: [], actions }
+}
+
+function libraryInput(act: Act) {
+  const { actions } = libraryView(hudBay)
+  if (!actions.length) return
+  hudBay.cursor = nav(act, hudBay.cursor, actions.length)
+  if (act === 'select') actions[hudBay.cursor]?.[1]()
+}
+
+function libraryText() {
+  const { title, lines, actions } = libraryView(hudBay)
+  const rows = actions.map(([name, , detail], i) => {
+    if (!hudBay.screen && i) {
+      const tape = [...utilities, game, ...archives][i - 1]
+      return (tape.category === 'ENTERTAINMENT' ? 'GAME' : tape.category.slice(0, 4)) + ' / ' + name
+    }
+    if (hudBay.screen === game.id && detail) return name.replace(' TRY', '') + ' ' + detail.split(' · ')[0]
+    return name
+  })
+  return [
+    title,
+    ...lines.map((t) => fitPx(t, BODY_PX)),
+    ...plainRows(
+      rows.map((row) => fitPx(row, BODY_PX - CUR_W)),
+      hudBay.cursor,
+      5 - lines.length,
+    ),
+  ].join('\n')
+}
+
+function renderLibrary() {
+  const { title, lines, actions } = libraryView(phoneBay)
+  const view = document.createElement('div')
+  view.className = phoneBay.screen === 'play' ? 'frequencies' : 'cartridges'
+  const heading = (text: string) => {
+    const el = document.createElement('strong')
+    el.textContent = text
+    view.append(el)
+  }
+  heading(title)
+  for (const text of lines) {
+    const p = document.createElement('p')
+    p.textContent = text
+    view.append(p)
+  }
+  const catalog = [...utilities, game, ...archives]
+  actions.forEach(([name, run, detail], i) => {
+    const tape = !phoneBay.screen && catalog[i]
+    if (tape && tape.category !== catalog[i - 1]?.category)
+      heading(tape.category + (tape.category === 'ARCHIVES' ? ' / CLASSIFIED' : ' / INCLUDED'))
+    const button = btn(name, run)
+    if (tape) button.dataset.icon = tape.icon
+    if (detail) {
+      const hint = document.createElement('small')
+      hint.textContent = detail
+      button.append(hint)
+    }
+    view.append(button)
+  })
+  setKids('library', view)
+}
 function stockIds() {
   if (shelf === 'LEDGER') return []
   if (shelf === 'PACK')
@@ -2934,7 +3180,24 @@ if (inEven) {
   }
 }
 
+function editText(value: string, limit: number, apply: (text:string) => void) {
+  return btn('EDIT', () => {
+    const dialog = $('recordEdit') as HTMLDialogElement
+    const input = $('recordText') as HTMLInputElement
+    input.maxLength = Math.max(limit, value.length)
+    input.value = value
+    dialog.querySelector('form')!.onsubmit = event => {
+      if ((event.submitter as HTMLButtonElement)?.value === 'save' && input.value.trim()) {
+        apply(input.value.trim())
+        changed()
+      }
+    }
+    dialog.showModal()
+  })
+}
+
 function renderPhone() {
+  renderLibrary()
   renderSuit()
   if(inEven) {
     $<HTMLInputElement>('osCompass').checked=S.compass
@@ -3001,7 +3264,7 @@ function renderPhone() {
   }))
 
   setKids('noteList', ...notesSorted().map(n =>
-    row(n.text, n.done, btn(n.done ? 'UNDO' : 'DONE', () => toggleNote(n.id)), btn('X', () => deleteNote(n.id)))))
+    row(n.text, n.done, editText(n.text,80,v => n.text = v), btn(n.done ? 'UNDO' : 'DONE', () => toggleNote(n.id)), btn('X', () => deleteNote(n.id)))))
 
   const gt = gearTotals()
   $('gearTotals').textContent = `Carrying ${fmtWt(gt.packedOz)} (${gt.nPacked}/${gt.n} packed) · everything ${fmtWt(gt.totalOz)}`
@@ -3012,11 +3275,11 @@ function renderPhone() {
     const box = document.createElement('div'); box.className = 'shop'
     const h = document.createElement('div'); h.className = 'row'
     const t = document.createElement('strong'); t.className = 't'; t.textContent = `${l.name} (${listLeft(l)} left)`
-    h.append(t, btn('DEL LIST', () => deleteList(l.id)))
+    h.append(t, editText(l.name,24,v => l.name = v), btn('DEL LIST', () => deleteList(l.id)))
     const ul = document.createElement('ul')
     for (const it of l.items) {
       const label = it.state === 'open' ? 'OPEN' : it.state === 'bought' ? 'BOUGHT' : 'MISSING'
-      ul.append(row(it.text, it.state === 'bought', btn(label, () => cycleShopItem(l.id, it.id)), btn('X', () => deleteShopItem(l.id, it.id))))
+      ul.append(row(it.text, it.state === 'bought', editText(it.text,40,v => it.text = v), btn(label, () => cycleShopItem(l.id, it.id)), btn('X', () => deleteShopItem(l.id, it.id))))
     }
     box.append(h, ul, entryRow(`shop-${l.id}`, 'Add item', text => addShopItem(l.id, text)))
     return box
@@ -3580,6 +3843,7 @@ function webSpeech() {
 }
 
 function cursorToTop() {
+  hudBay.cursor = 0
   cursor.fill(0); dcur.fill(0); icur.fill(0); calCur = 0; agCur = 0; tcur = 0
   hcur.lists = hcur.items = hcur.clock = hcur.notes = hcur.utils = hcur.camera = navChoice = mapChoice = placeCursor = 0
 }
@@ -3711,7 +3975,10 @@ function execVoice(c: VoiceCmd, exact = false): string {
         if (name === 'favorites' || name === 'recents') $(mapPage).scrollIntoView()
       } else if (name === 'perks') { setTab(T.STAT); characterPage = 2; openPhone('STAT'); $('catalog').scrollIntoView() }
       else if (name === 'condition') { setTab(T.STAT); characterPage = 1; openPhone('STAT') }
-      else if (['calendar','objectives','habits'].includes(name)) {
+      else if (name === 'lists' || name === 'notes') {
+        setTab(T.DATA); dataSec = name === 'lists' ? 3 : 4; openList = null
+        openPhone('DATA', SECTIONS[dataSec])
+      } else if (['calendar','objectives','habits'].includes(name)) {
         setTab(T.DATA); dataSec = name === 'calendar' ? 2 : 1; openPhone('DATA', SECTIONS[dataSec])
       } else {
         setTab(T.INV)
@@ -3999,7 +4266,7 @@ function changed() {
   icur[2] = Math.min(icur[2], S.aid.length)
   hcur.lists = Math.min(hcur.lists, S.lists.length)
   const ol = S.lists.find(x => x.id === openList)
-  if (openList !== null && !ol) { openList = null; if (holo === 'items') holo = 'lists' }
+  if (openList !== null && !ol) { openList = null }
   if (ol) hcur.items = Math.min(hcur.items, ol.items.length)
   hcur.notes = Math.min(hcur.notes, S.notes.length)
   cursor[T.MAP] = Math.min(cursor[T.MAP], S.waypoints.length + 1)
@@ -4046,7 +4313,7 @@ window.setInterval(() => {
 
 void subscribeDevice().catch(() => {})
 void initPhoneBattery()
-if (refresh(wallet()) || newWallet) void save()
+if (refresh(wallet()) || newWallet || needsRecords) void save()
 if (purgeDoneQuests()) void save()
 connectBridge()
 renderPhone()

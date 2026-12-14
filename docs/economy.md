@@ -17,6 +17,7 @@ A side quest earns 10 Caps, a main quest 25, a focus session 15 and a daily OBJE
 | Field Equipment | Repair Kit, 35 | Collection only |
 | Apparel | Four outfits, 25 each | Equip from STAT. No bonuses or device effects. |
 | Special Orders | Knight Insignia, 75 | Collection only |
+| [Classified Archives](holo.md) | NCR 25, Brotherhood 50, Enclave 75 | Permanent HOLO installation. Win the matching Signal Lock challenge to earn it for free. |
 | Wasteland Exchange | Six weekly offers, 10–45 | Inspect each listing before buying |
 
 Use **PACK → INFO → CONFIRM USE** for a consumable. The limit is nine per type or one per collectible. Using one removes one unit only after a successful save. Reusing a boost refreshes its timer. Overlapping bonuses to one stat count only once. Timers keep running while closed. The editor preserves base SPECIAL values. These are fictional overlays. They never change physical battery readings, health, XP payouts, perk points or CHARACTER PERKS.
