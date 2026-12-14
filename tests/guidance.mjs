@@ -67,3 +67,44 @@ test('turn badges skip the position, destination, edges and other badges without
   assert.deepEqual(pins([[85,0],[20,59]]), [])
   assert.deepEqual(pins([[Infinity,Infinity],[-144,0]]), [])
 })
+
+import { coordinates, destination, osrmURL, preference, providers } from '../src/providers.ts'
+import { lockToken, unlockToken } from '../src/mapToken.ts'
+import { streets } from '../src/streets.ts'
+
+test('new installs choose Mapbox, existing selections and legacy Google credentials survive upgrades', () => {
+  assert.equal(preference(undefined, false), 'mapbox')
+  assert.equal(preference(undefined, true), 'google')
+  for (const id of Object.keys(providers)) assert.equal(preference(id, true), id)
+  assert.equal(preference('__proto__', false), 'mapbox')
+  assert.deepEqual(
+    Object.keys(providers).filter((id) => providers[id].hud),
+    ['osm'],
+  )
+})
+test('place identity keeps marker ids, original addresses and routing coordinate order', () => {
+  const a = destination('markers', { id: 1, name: 'Port', lat: 43.7384, lng: 7.4246 })
+  const b = destination('markers', { id: 2, name: 'Port', lat: 43.739, lng: 7.427 })
+  assert.notEqual(a.id, b.id)
+  for (const source of ['favorites', 'recentPlaces']) {
+    assert.equal(destination(source, 'Port, Monaco').target, 'Port, Monaco')
+    assert.throws(() => destination(source, '  '))
+  }
+  const start = coordinates(a.target),
+    end = coordinates(b.target)
+  assert.match(osrmURL('walking', start, end), /5001\/route\/v1\/foot\/7.4246,43.7384;7.427,43.739/)
+  assert.match(osrmURL('driving', start, end), /5000\/route\/v1\/driving/)
+  assert.throws(() => coordinates('91,0'))
+  assert.equal(coordinates('Monaco'), undefined)
+  assert.throws(() => streets('{"type":"FeatureCollection","features":[]}'))
+})
+test('map credential encryption authenticates the passphrase and detects damage', async () => {
+  const value = crypto.randomUUID(),
+    pass = crypto.randomUUID()
+  const blob = await lockToken(value, pass)
+  assert.ok(!JSON.stringify(blob).includes(value))
+  assert.equal(await unlockToken(blob, pass), value)
+  await assert.rejects(unlockToken(blob, crypto.randomUUID()))
+  blob.cipher[0] ^= 1
+  await assert.rejects(unlockToken(blob, pass))
+})

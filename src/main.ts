@@ -1,3 +1,7 @@
+import { providers, preference, router, destination, coordinates, type Source, type Provider } from './providers'
+import { lockToken, unlockToken, type LockedToken } from './mapToken'
+import { streets, type Street } from './streets'
+import type { Point, Plan } from './guidance'
 import { game, utilities, archives, channels, levels, tune, play, result, likeness, type Round } from './holo'
 import { finishRound } from './economy'
 import {Inbox,canConfirm,type Review,defaults,clean,preview,draftId,type Chat,type Preferences,type Privacy} from './messages'
@@ -59,6 +63,10 @@ type ShopItem = { id: number; text: string; state: 'open' | 'bought' | 'missing'
 type ShopList = { id: number; name: string; items: ShopItem[] }
 type AidItem = { id: number; name: string; target: number; count: number; day: string }
 type Save = {
+  mapProvider?:Provider
+  lockedBox?:LockedToken
+  rememberPlaces?:boolean
+  autoReroute?:boolean
   economy?: Economy
   view?:View
   messaging?: Preferences
@@ -661,7 +669,7 @@ async function pollField() {
   if (!wantsGPS() || !S.helperKey || polling || voiceState !== 'idle') return
   polling = true
   const key = S.helperKey
-  const map = tab === T.MAP && !stopped
+  const map = tab === T.MAP && !stopped && selectedProvider()==='google'
   try {
     const result = await helper(map ? '/map' : '/heading', key)
     if (!wantsGPS() || S.helperKey !== key) return
@@ -691,6 +699,7 @@ function noteFix(l: AppLocation) {
   if (staleFix()) { anchor = null; course = null }
   fixTime = l.timestamp == null ? Date.now() : l.timestamp < 1e11 ? l.timestamp*1000 : l.timestamp
   fix = l
+  if(pendingPreview && tab===T.MAP && !hidden && !document.hidden)void requestRoute(routeInput.value,travelMode,true)
   updateMatch()
   if (typeof l.heading === 'number' && Number.isFinite(l.heading) && l.heading >= 0 && l.heading < 360 && l.speed !== 0) {
     course = smooth(course,l.heading)
@@ -1560,12 +1569,72 @@ function recordText(): string {
 let navChoice = 0
 let mapPage: 'controls' | 'menu' | 'navigator' | 'markers' | 'favorites' | 'recentPlaces' = 'menu'
 let placeCursor = 0
-function choosePlace(place: string) {
-  openPhone('MAP','NAVIGATOR')
-  prepareRoute(place)
-  showMap()
-  voiceSay('DESTINATION SET · PRESS FOR MENU')
+const selectedProvider = () => preference(S.mapProvider, !!S.keys?.maps)
+const sourceInfo = () => providers[selectedProvider()]
+let boxToken = ''
+let atlas: Street[] = []
+let mapScale = 1
+let fromList: ReturnType<typeof destination> | undefined
+let previewOrigin: Point | undefined
+let pendingPreview = false
+let routeRequest: AbortController | undefined
+let rerouteAt = 0
+let lostSince = 0
+const localMap = () => selectedProvider() === 'osm'
+const providerKey = () => (selectedProvider() === 'google' ? S.keys?.maps : boxToken)
+function setupIssue() {
+  switch (selectedProvider()) {
+    case 'mapbox':
+      return boxToken ? '' : 'Mapbox · enter or unlock a token in SYSTEM → MAPS.'
+    case 'google':
+      return S.keys?.maps ? '' : 'Google Maps · add a key in SYSTEM → KEYS.'
+    case 'osm':
+      return ''
+    default:
+      return sourceInfo().detail
+  }
 }
+function choosePlace(value: string | Waypoint, source: Source) {
+  if (liveRoute()) return 'STOP GUIDANCE BEFORE CHANGING DESTINATION'
+  try {
+    const place = destination(source, value)
+    openPhone('MAP', 'NAVIGATOR')
+    prepareRoute(place.target)
+    fromList = place
+    $('chosen').dataset.place = place.id
+    say('chosen', place.label)
+    $('returnPlace').hidden = false
+    say(
+      'returnPlace',
+      'BACK · ' + (source === 'markers' ? 'MARKERS' : source === 'favorites' ? 'FAVORITES' : 'RECENT'),
+    )
+    void requestRoute(place.target, travelMode, true)
+    return 'PREVIEW · ' + place.label
+  } catch {
+    return 'CHECK DESTINATION · EDIT ON PHONE'
+  }
+}
+function returnToList() {
+  if (!fromList) {
+    mapPage = 'controls'
+    voiceSay('NO ORIGIN LIST')
+    return
+  }
+  pendingPreview = false
+  mapPage = fromList.source
+  openPhone('MAP', mapPage === 'markers' ? 'MARKERS' : 'NAVIGATOR')
+  const list = mapPage === 'markers' ? 'wpList' : mapPage
+  $(list).scrollIntoView({ block: 'center' })
+  void render()
+}
+function resetPlace() {
+  fromList = undefined
+  $('returnPlace').hidden = true
+  delete $('chosen').dataset.place
+  say('chosen', '')
+}
+let atlasVersion = 0
+
 let mapChoice = 0
 let route: Route | undefined
 let progress: ReturnType<typeof locate>
@@ -1626,9 +1695,9 @@ let previousProgress: number | undefined
 let weakFix = false
 const tilted = () => S.view === '3d'
 const fresh = () => !!fix && !weakFix && Date.now() - fixTime <= 15000
-const hasPlot = () => !S.turnsOnly && fresh() && mapPage === 'navigator' && !!route && !stopped
+const hasPlot = () => sourceInfo().hud && !S.turnsOnly && fresh() && mapPage === 'navigator' && (!!route || atlas.length>0) && !stopped
 const direction = () => (fresh() ? currentCourse() : null)
-const radius = () => (travelMode === 'walking' ? 140 : 420)
+const radius = () => (travelMode === 'walking' ? 140 : 420) * (progress && progress.turn < 75 ? .55 : 1)
 const origin = (pos: AppLocation) => ({ lat: pos.latitude, lng: pos.longitude })
 function frameKey(pos: AppLocation) {
   const angle = direction()
@@ -1638,7 +1707,7 @@ function frameKey(pos: AppLocation) {
     Math.round((pos.longitude * 111320 * Math.cos(rad(pos.latitude))) / grid),
     angle == null ? '-' : Math.round(angle / 8),
     S.view,
-    routeVersion,
+    routeVersion,atlasVersion,radius(),
     route ? (navigating?'active':'preview') : 'markers',
     progress?.index,
     S.trackedId,
@@ -1669,9 +1738,15 @@ function guide() {
   ]
 }
 function routeStrip(c: CanvasRenderingContext2D, pos: AppLocation) {
-  schematic(c, route!, origin(pos), tilted() ? '3d' : '2d', direction(), radius(), progress)
+  schematic(c, route, origin(pos), tilted() ? '3d' : '2d', direction(), radius(), progress, atlas,true,localDestination())
 }
 function clearRoute() {
+  routeRequest?.abort()
+  routeRequest=undefined
+  previewOrigin=undefined
+  pendingPreview=false
+  lostSince=rerouteAt=0
+  setKids('alternatives')
   ++routeVersion
   $('browserRoute').hidden = true
   say('handoff', '')
@@ -1695,52 +1770,151 @@ function showMap() {
   void render()
   renderMapPanel()
 }
-async function requestRoute(destination: string, travel: TravelMode, previewOnly = false) {
-  if (!destination.trim()) return say('routeStatus', 'Enter a destination first.')
-  showMap()
-  if (!fix || !fresh()) return say('routeStatus', 'Wait for a fresh GPS fix and retry.')
-  if (route && activePlace === destination && !navigating && !previewOnly) {
-    navigating = true
-    updateMatch()
-    say('routeStatus', 'GUIDANCE · ' + route.plan.warnings.join(' '))
+function activatePlan(plan: Plan, destination: string, preview: boolean, start: Point) {
+  route = geometry(plan)
+  ++routeVersion
+  previewOrigin = preview ? start : undefined
+  previousProgress = undefined
+  navigating = !preview
+  arrived = false
+  activePlace = destination
+  lostSince = 0
+  road.plot(plan, preview)
+  if (!preview) road.recenter()
+  updateMatch()
+  say(
+    'routeStatus',
+    (preview ? 'PREVIEW' : 'GUIDANCE') + ' · ' + fmtDist(route.length) + ' ' + plan.warnings.join(' '),
+  )
+  if (navigating) {
+    setKids('alternatives')
+    if (S.rememberPlaces) {
+      S.recentPlaces = remember(S.recentPlaces ?? [], destination)
+      void save()
+    }
+  }
+  renderPlaces()
+  renderMapPanel()
+  void render()
+}
+async function requestRoute(target: string, travel: TravelMode, previewOnly = false, automatic = false) {
+  const value = target.trim()
+  const status = (msg: string) => {
+    say('routeStatus', msg)
     void render()
-    renderMapPanel()
-    return
   }
-  if (!$('road').hidden && !road.ready) return say('routeStatus','Wait for the map to load.')
-  if (!road.ready) {
-    if (!S.keys?.maps) return say('routeStatus','Save a Maps key in SYSTEM → KEYS or open Google Maps.')
-    clearRoute()
-    const version = routeVersion
-    road.connect(S.keys.maps, origin(fix), () => {
-      if (version === routeVersion && !stopped && tab === T.MAP && !document.hidden)
-        void requestRoute(destination,travel,previewOnly)
-    })
-    return
-  }
-  clearRoute()
-  const ticket = routeVersion
-  const start = origin(fix)
-  say('routeStatus', 'Requesting Google Maps route…')
+  if (!value) return status('Enter a destination first.')
+  if (!automatic) showMap()
+  if (previewOnly && liveRoute()) return status('Stop navigation before previewing another route.')
+  const provider = selectedProvider()
+  const issue = setupIssue()
+  if (issue) return status(issue)
+  let start = fix && fresh() ? origin(fix) : undefined
   try {
-    const plan = await road.calculate(start, destination, travel)
-    if (ticket !== routeVersion) return
-    route = geometry(plan)
-    navigating = !previewOnly
-    activePlace = destination
-    updateMatch()
-    S.recentPlaces = remember(S.recentPlaces ?? [], destination)
-    say(
-      'routeStatus',
-      (navigating ? 'GUIDANCE' : 'PREVIEW') + ' · ' + fmtDist(route.length) + ' ' + plan.warnings.join(' '),
+    if (provider === 'osm' && !coordinates(value))
+      return status('OSRM needs latitude,longitude. Edit the destination or choose a marker.')
+    if (!inEven && previewOnly) start = coordinates($<HTMLInputElement>('manualOrigin').value)
+  } catch {
+    return status('Check latitude and longitude.')
+  }
+  if (!start) {
+    pendingPreview = inEven && previewOnly
+    return status(
+      inEven
+        ? 'Waiting for a fresh GPS fix.'
+        : 'Enter a starting coordinate to preview. Guidance requires Even GPS.',
     )
-    changed()
-    renderMapPanel()
+  }
+  pendingPreview = false
+  if (
+    route &&
+    activePlace === value &&
+    !navigating &&
+    !previewOnly &&
+    inEven &&
+    previewOrigin &&
+    distanceM(start.lat, start.lng, previewOrigin.lat, previewOrigin.lng) < 50
+  ) {
+    routeRequest?.abort()
+    activatePlan(route.plan, value, false, start)
+    return
+  }
+  if (!localMap() && !road.ready) {
+    const version = ++routeVersion
+    road.connect(
+      providerKey()!,
+      start,
+      () => {
+        if (version === routeVersion && !stopped && tab === T.MAP && !document.hidden)
+          void requestRoute(value, travel, previewOnly, automatic)
+      },
+      provider === 'mapbox',
+    )
+    return status('Loading ' + sourceInfo().name + '…')
+  }
+  routeRequest?.abort()
+  const request = (routeRequest = new AbortController())
+  const timeout = setTimeout(() => request.abort(), 20000)
+  const ticket = ++routeVersion
+  status(automatic ? 'REROUTING…' : 'Requesting ' + sourceInfo().name + ' route…')
+  setKids('alternatives')
+  try {
+    const service = router(provider, boxToken, (a, b, m) => road.calculate(a, b, m))
+    const plans = await service.routes(start, value, travel, request.signal)
+    if (ticket !== routeVersion) return
+    if (request.signal.aborted) throw Error('Request timed out')
+    if (!previewOnly && (!fresh() || document.hidden || hidden || tab !== T.MAP))
+      return status('Paused · check GPS and restart on MAP.')
+    const choose = (i: number) => {
+      activatePlan(plans[i], value, previewOnly, start!)
+      if (previewOnly && plans.length > 1)
+        setKids(
+          'alternatives',
+          ...plans.map((plan, j) => {
+            const b = btn(
+              'R' +
+                (j + 1) +
+                ' · ' +
+                fmtDist(plan.meters ?? geometry(plan).length) +
+                (plan.seconds ? ' / ' + Math.ceil(plan.seconds / 60) + ' MIN' : ''),
+              () => choose(j),
+            )
+            b.setAttribute('aria-pressed', String(i === j))
+            return b
+          }),
+        )
+    }
+    choose(0)
   } catch (error) {
     if (ticket !== routeVersion) return
-    road.clear()
-    say('routeStatus', error instanceof Error ? error.message : 'Route unavailable')
+    const message = request.signal.aborted
+      ? 'Request timed out'
+      : error instanceof Error
+        ? error.message
+        : 'Route unavailable'
+    status((route ? 'STALE · previous route retained. ' : '') + message)
+  } finally {
+    clearTimeout(timeout)
+    if (routeRequest === request) routeRequest = undefined
   }
+}
+function checkReroute() {
+  if (!liveRoute() || !fresh() || progress || tab !== T.MAP || hidden || document.hidden) {
+    lostSince = 0
+    return
+  }
+  const now = Date.now()
+  lostSince ||= now
+  if (
+    !S.autoReroute ||
+    routeRequest ||
+    now - lostSince < 8000 ||
+    now < rerouteAt ||
+    selectedProvider() === 'google'
+  )
+    return
+  rerouteAt = now + 60000
+  void requestRoute(activePlace, travelMode, false, true)
 }
 
 function mapText(): string {
@@ -1748,7 +1922,7 @@ function mapText(): string {
   const hdg = lastHeading != null ? compass(lastHeading) : '--'
   const spd = mph(fresh() ? fix?.speed : undefined) + ' MPH'
   if (mapPage === 'controls') return ['NAVIGATOR', ...plainRows(navigationMenu(liveRoute()).map(item =>
-    item === 'G2 MAP' ? 'G2 MAP · ' + (S.turnsOnly ? 'OFF' : 'ON') : item), navChoice, 5)].join('\n')
+    item === 'G2 MAP' ? (localMap() ? 'G2 MAP · ' + (S.turnsOnly ? 'OFF' : 'ON') : 'G2 MAP · OSM ONLY') : item), navChoice, 5)].join('\n')
   if (mapPage === 'menu') return ['MAP  //  FIELD TERMINAL', ...plainRows(mapMenu, mapChoice, 5)].join('\n')
   if (mapPage === 'favorites' || mapPage === 'recentPlaces') {
     const places = S[mapPage] ?? []
@@ -1758,18 +1932,19 @@ function mapText(): string {
       places.length ? 'PRESS TO SET DESTINATION' : 'NO PLACES SAVED'].join('\n')
   }
   if (mapPage === 'navigator') {
-    if (route && navigating && (S.turnsOnly || panelOpen)) {
+    if(selectedProvider()==='mapbox'&&route)return ['MAPBOX · PHONE GUIDANCE',spd,fitPx(routeInput.value,BODY_PX),'SEE PHONE FOR ROUTE','PRESS FOR NAVIGATOR',panelOpen?playerLine():''].join('\n')
+    if (route && navigating && (!localMap() || S.turnsOnly || panelOpen)) {
       const [cue,remaining] = guide()
-      return [spd + '   Google Maps', ...wrapPx(cue,BODY_PX,2), fitPx(remaining || '', BODY_PX),
+      return [spd + '   '+sourceInfo().credit, ...wrapPx(cue,BODY_PX,2), fitPx(remaining || '', BODY_PX),
         panelOpen && liveRoute() ? playerLine() : fitPx(progress?.then ? 'Then ' + progress.then : '',BODY_PX), panelOpen ? 'SWIPE · PRESS TO SELECT' : 'PRESS FOR NAVIGATOR'].join('\n')
     }
-    const turn = fieldFresh() && directions
+    const turn = selectedProvider()==='google' && !route && !fromList && fieldFresh() && directions
     const status = stopped ? 'STOPPED' : !fresh() ? (weakFix ? 'GPS WEAK' : 'WAITING FOR GPS') : 'NAVIGATOR'
-    return [status + '   ' + spd, ...wrapPx(turn || activePlace || routeInput.value || 'Set destination on phone', BODY_PX, 3),
-      turn || route ? 'Google Maps' : ' ', 'PRESS FOR NAVIGATOR'].join('\n')
+    return [status + '   ' + spd, ...wrapPx(turn || fromList?.label || activePlace || routeInput.value || 'Set destination on phone', BODY_PX, 3),
+      fitPx(turn || route ? sourceInfo().credit : $('routeStatus').textContent || '',BODY_PX), 'PRESS FOR NAVIGATOR'].join('\n')
   }
   const tracked = S.waypoints.find((w) => w.id === S.trackedId)
-  let trackLine = 'TRACK: NONE  (PRESS A MARKER)'
+  let trackLine = 'PRESS MARKER TO PREVIEW'
   if (tracked) {
     const i = wpInfo(tracked)
     trackLine = fit('TRACK ', tracked.name, ` ${i.arrow} ${i.dist} ${i.dir}`)
@@ -1788,7 +1963,7 @@ function mapText(): string {
       const w = S.waypoints[i - 2],
         info = wpInfo(w)
       lines.push(
-        `${cur} ${fit(`${w.id === S.trackedId ? '★' : '○'} `, w.name, `  ${info.dist}`, BODY_PX - CUR_W)}`,
+        `${cur} ${fit(`${w.id === S.trackedId ? '★' : '○'} `, w.name, ` #${w.id}  ${info.dist}`, BODY_PX - CUR_W)}`,
       )
     }
   }
@@ -1939,13 +2114,13 @@ function navContent(): Record<number, string> {
   const p = navigating ? progress : undefined
   const time = (ms: number) => new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
   const duration = p && Number.isFinite(p.seconds) ? Math.ceil(p.seconds / 60) : null
-  const cue = p?.instruction || (navigating ? 'Recalculate on phone' : activePlace)
+  const cue = p?.instruction || (navigating ? 'Recalculate on phone' : activePlace || $('routeStatus').textContent || 'LOCAL ATLAS')
   const then = p?.then
   return {
-    [C.hdr]: fitPx((p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating ? 'OFF ROUTE' : 'PREVIEW') + (tilted() ? '     3D' : '     2D'), 560),
+    [C.hdr]: fitPx((p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating ? 'OFF ROUTE' : route ? 'PREVIEW' : 'FIELD ATLAS') + (tilted() ? '     3D' : '     2D'), 560),
     [C.body]: wrapPx(cue, 560, 2).join('\n'),
     [C.cmp]: panelOpen && liveRoute() ? playerLine() : fitPx(then ? 'Then  ' + then : 'PRESS FOR NAVIGATOR', 560),
-    [C.clk]: [mph(fix?.speed) + ' MPH', fmtDist(p?.remaining ?? route!.length) + (duration == null ? '' : ' · ' + duration + ' MIN'),
+    [C.clk]: [mph(fix?.speed) + ' MPH', (route ? fmtDist(p?.remaining ?? route.length) : 'OSM') + (duration == null ? '' : ' · ' + duration + ' MIN'),
       duration == null ? 'ETA --' : 'ETA ' + time(Date.now() + p!.seconds * 1000)].map(x=>fitPx(x,272)).join('\n'),
     [C.foot]: time(Date.now()) + '  GPS',
   }
@@ -2165,6 +2340,7 @@ function toAct(ev: EvenHubEvent): { act: Act; label: string } | null {
 }
 
 function setTab(i: number) {
+  if (i!==T.MAP)pendingPreview=false
   if (tab===T.MSG && review) {review=undefined;mailIndex=0;drawMail()}
   tab = ((i % TABS.length) + TABS.length) % TABS.length
   panelOpen = false
@@ -2256,6 +2432,7 @@ function handle(act: Act) {
     switch (navMenu[navChoice]) {
       case 'RADIO': mapPage = 'navigator'; openPanel(true); break
       case 'VIEW GUIDANCE': mapPage = 'navigator'; break
+      case 'RETURN TO LIST': returnToList(); break
       case 'FAVORITES': mapPage = 'favorites'; placeCursor = 0; break
       case 'RECENT': mapPage = 'recentPlaces'; placeCursor = 0; break
       case 'START / RECALCULATE': voiceSay(navigate(navigating ? 'recalculate' : 'start')); break
@@ -2270,7 +2447,7 @@ function handle(act: Act) {
     placeCursor = nav(act, placeCursor, places.length + 1)
     if (act === 'select') {
       if (!placeCursor || !places[placeCursor-1]) mapPage = 'controls'
-      else choosePlace(places[placeCursor-1])
+      else voiceSay(choosePlace(places[placeCursor-1],mapPage))
     }
     return
   }
@@ -2297,7 +2474,7 @@ function handle(act: Act) {
   if (tab === T.MAP) {
     if (c === 0) mapPage = 'menu'
     else if (c === 1) void markHere().then(ok => voiceSay(ok ? 'MARKER SAVED' : 'NO GPS FIX. CHECK LOCATION.'))
-    else { const id = S.waypoints[c - 2].id; S.trackedId = S.trackedId === id ? null : id; changed() }
+    else if(S.waypoints[c-2])voiceSay(choosePlace(S.waypoints[c-2],'markers'))
   }
 }
 
@@ -3334,9 +3511,8 @@ function renderPhone() {
   renderPlaces()
   setKids('wpList', ...S.waypoints.map(w => {
     const i = wpInfo(w)
-    return row(`${w.id === S.trackedId ? '★ ' : ''}${w.name} ${fix ? `· ${i.dist} ${i.dir}` : ''}`, false,
-      inEven&&S.helperKey?btn('MAP',()=>{prepareRoute(w.lat+','+w.lng);routeLink.click()}):link('MAP', `https://www.google.com/maps/search/?api=1&query=${w.lat},${w.lng}`),
-      btn('ROUTE', () => { prepareRoute(`${w.lat},${w.lng}`); routeInput.focus() }),
+    return row(`${w.id === S.trackedId ? '★ ' : ''}${w.name} #${w.id} · ${w.lat},${w.lng} ${fix ? `· ${i.dist} ${i.dir}` : ''}`, false,
+      btn('PREVIEW', () => say('mapMsg',choosePlace(w,'markers'))),
       btn(w.id === S.trackedId ? 'UNTRACK' : 'TRACK', () => { S.trackedId = w.id === S.trackedId ? null : w.id; changed() }),
       btn('X', () => deleteWaypoint(w.id)))
   }))
@@ -3363,8 +3539,9 @@ const routeInput = $<HTMLInputElement>('destination')
 let travelMode: TravelMode = 'driving'
 const routeLink = $<HTMLAnchorElement>('directions')
 function prepareRoute(place: string, travel = travelMode) {
-  clearRoute()
+  resetPlace()
   routeInput.value = place.trim()
+  clearRoute()
   travelMode = travel
   for (const el of document.querySelectorAll<HTMLElement>('[data-travel]')) el.setAttribute('aria-pressed', String(el.dataset.travel === travel))
   routeLink.hidden = !routeInput.value
@@ -3372,6 +3549,7 @@ function prepareRoute(place: string, travel = travelMode) {
   else routeLink.removeAttribute('href')
 }
 routeInput.oninput = () => {
+  resetPlace()
   clearRoute()
   routeLink.hidden = !routeInput.value.trim()
   routeLink.href = directionsUrl(routeInput.value, travelMode)
@@ -3387,7 +3565,7 @@ routeLink.onclick = ev => {
   const fallback=$<HTMLAnchorElement>('browserRoute')
   fallback.href=routeLink.href
   fallback.hidden=false
-  S.recentPlaces = remember(S.recentPlaces ?? [], routeInput.value)
+  if(S.rememberPlaces)S.recentPlaces = remember(S.recentPlaces ?? [], routeInput.value)
   setTab(T.MAP)
   mapPage = 'navigator'
   changed()
@@ -3404,7 +3582,7 @@ function renderPlaces() {
   $('clearRecent').hidden = !S.recentPlaces?.length
   for (const key of ['favorites','recentPlaces'] as const) {
     setKids(key, ...(S[key] ?? []).map(place => row(place, false,
-      btn('USE', () => prepareRoute(place)),
+      btn('USE', () => say('navMsg',choosePlace(place,key))),
       ...(key === 'recentPlaces' ? [btn('★', () => { S.favorites = remember(S.favorites ?? [], place); changed() })] : []),
       btn('X', () => {
         S[key] = S[key]?.filter(p => p !== place)
@@ -3430,6 +3608,8 @@ $('speakPlace').onclick = async () => {
 const road = new RoadMap($<HTMLIFrameElement>('road'), (msg) => {
   say('roadStatus', msg)
   $('roadScale').hidden = !road.ready
+  if(!road.ready && msg && $('road').hidden)say('routeStatus',msg)
+  if(road.ready)phoneFrame=''
 })
 const projection = $<HTMLSelectElement>('projection')
 projection.value = tilted() ? '3d' : '2d'
@@ -3438,23 +3618,211 @@ projection.onchange = () => {
   changed()
   renderMapPanel()
 }
+const selector = $<HTMLSelectElement>('provider')
+for (const [id, p] of Object.entries(providers))
+  selector.add(new Option(p.name + (['tomtom', 'maptiler'].includes(id) ? ' · unavailable' : ''), id))
+function providerUI() {
+  const id = (selector.value = selectedProvider())
+  const info = sourceInfo()
+  $('boxConfig').hidden = id !== 'mapbox'
+  $('osmConfig').hidden = id !== 'osm'
+  $('googleSetup').hidden = id !== 'google'
+  $('boxUnlock').hidden = !S.lockedBox
+  $('boxRemove').hidden = !boxToken && !S.lockedBox
+  $('rerouteOpt').parentElement!.hidden = id !== 'mapbox' && id !== 'osm'
+  say(
+    'providerStatus',
+    (setupIssue() ||
+      (id === 'osm'
+        ? 'OSRM · verified only on route request.'
+        : 'Credential set · access checked on request.')) +
+      ' ' +
+      info.detail,
+  )
+  say('providerShortcut', info.name + ' · SETTINGS')
+  say('sourceLimit', info.detail)
+  say('atlasState', atlas.length ? atlas.length + ' local roads loaded' : 'No streets loaded · route only')
+  $('mapMode').hidden = !localMap()
+  $('osmCredit').hidden = !localMap()
+  $('localRoad').hidden = !localMap() || (!atlas.length && !route)
+  $('roadScale').hidden = localMap() ? !atlas.length && !route : !road.ready
+  $<HTMLButtonElement>('routePreview').disabled = id === 'maptiler' || id === 'tomtom'
+  $<HTMLButtonElement>('startRoute').disabled = !inEven || id === 'maptiler' || id === 'tomtom'
+  $<HTMLButtonElement>('connectRoad').disabled = !inEven || id === 'maptiler' || id === 'tomtom'
+}
+selector.onchange = () => {
+  if (liveRoute()) {
+    selector.value = selectedProvider()
+    return say('providerNotice', 'Stop active guidance before switching providers.')
+  }
+  road.close()
+  clearRoute()
+  directions = ''
+  S.mapProvider = preference(selector.value, false)
+  say('providerNotice', 'Source changed · preview again before starting.')
+  phoneFrame = ''
+  providerUI()
+  changed()
+  renderMapPanel()
+}
+$('returnPlace').onclick = returnToList
+$('providerShortcut').onclick = () => openPhone('SYSTEM', 'MAPS')
+$('googleSetup').onclick = () => openPhone('SYSTEM', 'KEYS')
+$('manualPlan').hidden = inEven
+$('manualOrigin').oninput = clearRoute
+$('toNavigator').onclick = () => {
+  openPhone('MAP', 'NAVIGATOR')
+  renderMapPanel()
+}
+for (const [id, key] of [
+  ['historyOpt', 'rememberPlaces'],
+  ['rerouteOpt', 'autoReroute'],
+] as const) {
+  const el = $<HTMLInputElement>(id)
+  el.checked = !!S[key]
+  el.onchange = () => {
+    S[key] = el.checked
+    changed()
+  }
+}
+let editingToken = false
+async function tokenAction(action: 'set' | 'unlock' | 'remove') {
+  if (editingToken || liveRoute()) return say('providerNotice', 'Finish the current operation first.')
+  const field = $<HTMLInputElement>('boxToken'),
+    pass = $<HTMLInputElement>('boxPass')
+  const secret = pass.value
+  const token = field.value.trim()
+  field.value = pass.value = ''
+  editingToken = true
+  try {
+    if (action === 'set' && !/^pk\.[\w.-]+$/.test(token))
+      return say('providerNotice', 'Use a public pk. token only.')
+    if (action === 'set' && secret && secret.length < 12)
+      return say('providerNotice', 'Use at least 12 characters.')
+    const next =
+      action === 'remove' ? '' : action === 'unlock' ? await unlockToken(S.lockedBox!, secret) : token
+    const record =
+      action === 'set' && secret
+        ? await lockToken(next, secret)
+        : action === 'unlock'
+          ? S.lockedBox
+          : undefined
+    if (liveRoute()) return say('providerNotice', 'Stop guidance first.')
+    if (selectedProvider() === 'mapbox') {
+      road.close()
+      clearRoute()
+    }
+    boxToken = next
+    S.lockedBox = record
+    providerUI()
+    await save()
+    say(
+      'providerNotice',
+      storage === 'LOAD FAILED' || storage === 'SAVE FAILED'
+        ? 'Storage unavailable. Check before closing.'
+        : !next
+          ? 'Token removed.'
+          : record
+            ? 'Unlocked · encrypted on disk.'
+            : 'Session only · no saved token.',
+    )
+  } catch {
+    say('providerNotice', 'Check passphrase and Web Crypto availability.')
+  } finally {
+    editingToken = false
+  }
+}
+$('boxSet').onclick = () => void tokenAction('set')
+$('boxUnlock').onclick = () => void tokenAction('unlock')
+$('boxRemove').onclick = () => void tokenAction('remove')
+function loadAtlas(data: Street[]) {
+  atlas = data
+  phoneFrame = ''
+  ++atlasVersion
+  providerUI()
+  renderMapPanel()
+  void render()
+}
+$('atlas').onchange = async () => {
+  const input = $<HTMLInputElement>('atlas')
+  const file = input.files?.[0]
+  if (!file) return
+  input.value = ''
+  try {
+    if (file.size > 6000000) throw Error()
+    loadAtlas(streets(await file.text()))
+    say('providerNotice', 'Local atlas loaded.')
+  } catch {
+    say('providerNotice', 'Check GeoJSON format, size and highway tags. Previous atlas retained.')
+  }
+}
+$('dropAtlas').onclick = () => loadAtlas([])
 $('connectRoad').onclick = () => {
-  if (!S.keys?.maps) return say('roadStatus','Save a Maps key in SYSTEM → KEYS.')
   showMap()
+  if (setupIssue()) return say('roadStatus', setupIssue())
+  if (localMap())
+    return say('roadStatus', atlas.length ? 'Local streets loaded' : 'Load GeoJSON in SYSTEM → MAPS.')
   if (!fix || !fresh()) return say('roadStatus', 'Wait for GPS and retry.')
   if (road.ready) return road.recenter()
-  clearRoute()
-  road.connect(S.keys.maps, origin(fix))
+  road.connect(providerKey()!, origin(fix), undefined, selectedProvider() === 'mapbox')
 }
+function zoomMap(level: 12 | 17) {
+  if (!localMap()) return road.zoom(level)
+  mapScale = level === 12 ? 4 : 1
+  phoneFrame = ''
+  renderMapPanel()
+}
+function localDestination() {
+  try {
+    return coordinates(routeInput.value)
+  } catch {
+    return undefined
+  }
+}
+function drawAtlas(pos: AppLocation | null) {
+  const canvas = $<HTMLCanvasElement>('localRoad')
+  canvas.hidden = !localMap() || (!atlas.length && !route)
+  if (canvas.hidden) return
+  const end = localDestination()
+  const center = pos ? origin(pos) : (previewOrigin ?? end ?? atlas[0]?.path[0])
+  if (!center) return
+  const key =
+    frameKey(pos ?? ({ latitude: center.lat, longitude: center.lng } as AppLocation)) +
+    ':' +
+    mapScale +
+    ':' +
+    !!pos +
+    ':' +
+    routeInput.value
+  if (key === phoneFrame || Date.now() - lastPhoneDraw < 450) return
+  phoneFrame = key
+  lastPhoneDraw = Date.now()
+  schematic(
+    canvas.getContext('2d')!,
+    route,
+    center,
+    tilted() ? '3d' : '2d',
+    direction(),
+    radius() * mapScale,
+    progress,
+    atlas,
+    !!pos,
+    end,
+  )
+}
+
 function togglePlot() {
+  if (!localMap()) return voiceSay('G2 PLOT REQUIRES OSM')
   S.turnsOnly = !S.turnsOnly
   changed()
 }
+
 $('mapMode').onclick = togglePlot
-$('cityRoads').onclick = () => road.zoom(17)
-$('highways').onclick = () => road.zoom(12)
+$('cityRoads').onclick = () => zoomMap(17)
+$('highways').onclick = () => zoomMap(12)
 $('recenter').onclick = () => {
   showMap()
+  mapScale=1
   road.recenter()
   phoneFrame = ''
 }
@@ -3472,18 +3840,18 @@ function renderMapPanel() {
     stopped
       ? 'MAP STOPPED'
       : (weakFix
-          ? 'GPS WEAK'
+          ? 'GPS WEAK'+(fix?' · last fix '+Math.floor((Date.now()-fixTime)/1000)+'s ago':'')
           : pos
             ? 'GPS ' + (pos.accuracy != null ? '±' + Math.round(pos.accuracy) + ' m' : 'accuracy unknown')
             : fix && !fresh()
-              ? 'GPS STALE'
+              ? 'GPS STALE · '+Math.floor((Date.now()-fixTime)/1000)+'s'
               : 'GPS ' + gpsStatus()) +
           ' · ' +
           (heading == null
             ? 'NO HEADING · NORTH UP'
             : (magnetic() != null ? 'MAG ' : 'COURSE ') + compass(heading)),
   )
-  const fallback = !stopped && !route && fieldFresh() ? directions : ''
+  const fallback = selectedProvider()==='google' && !fromList && !stopped && !route && fieldFresh() ? directions : ''
   const current = navigating && pos && tab === T.MAP ? progress : undefined
   say('turnArrow', current ? turnArrow(current.instruction) : '◇')
   say('thenTurn', current?.then ? 'Then  ' + current.then : '')
@@ -3493,10 +3861,16 @@ function renderMapPanel() {
       ? navigating
         ? guide().join(' · ')
         : 'Preview · ' + activePlace
-      : fallback || 'Select a destination to start.',
+      : fallback || (routeInput.value ? 'Destination · '+routeInput.value : 'Select a destination to start.'),
   )
-  $('credit').hidden = !(route || fallback)
-  const key = pos ? frameKey(pos)+':'+road.ready : 'unavailable'
+  $('credit').hidden = localMap() || !(route || fallback)
+  say('credit',sourceInfo().credit)
+  $('localRoad').hidden=!localMap()||(!atlas.length&&!route)
+  if(localMap()){
+    $('roadScale').hidden=$('localRoad').hidden
+    return drawAtlas(pos)
+  }
+  const key = pos ? frameKey(pos)+':'+road.ready : 'unavailable:'+road.ready
   if (key === phoneFrame || (pos && Date.now() - lastPhoneDraw < 450)) return
   phoneFrame = key
   lastPhoneDraw = Date.now()
@@ -3515,6 +3889,8 @@ $('clearRoute').onclick = () => {
 $('mapHud').onclick = showMap
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    pendingPreview=false
+    routeRequest?.abort()
     fix = null
     progress = undefined
     phoneHeading = null
@@ -3692,13 +4068,15 @@ for (const name of services) {
       return say('keyResult','Storage or service busy. Retry when idle.')
     const value = input.value.trim()
     if (!remove && !value) return say('keyResult','Enter a key first.')
-    if (name === 'maps') {
+    if (name === 'maps' && selectedProvider()==='google') {
+      if(liveRoute())return say('keyResult','STOP NAVIGATION FIRST')
       road.close()
       clearRoute()
     }
     if (remove) delete S.keys![name]
     else S.keys![name] = value
     input.value = ''
+    providerUI()
     say('keyResult','Saving…')
     void save().then(() => say('keyResult',storage === 'SAVED' ?
       name.toUpperCase() + (remove ? ' · REMOVED' : ' · SAVED') : 'SAVE FAILED · Retry before closing'))
@@ -3932,9 +4310,9 @@ function execVoice(c: VoiceCmd, exact = false): string {
       if (writing || storage === 'SAVE FAILED' || storage === 'LOAD FAILED' || torch || torchBusy) return 'FINISH SAVE OR CLOSE UTILITIES FIRST'
       void bridge.shutDownPageContainer(0).then(ok => { if (!ok) voiceSay('EXIT UNAVAILABLE') }).catch(() => voiceSay('EXIT UNAVAILABLE'))
       return 'EXIT REQUESTED'
-    case 'route': showMap(); openPhone('MAP'); prepareRoute(c.destination,c.mode); return 'DESTINATION SET · SAY START NAVIGATION'
+    case 'route': showMap(); openPhone('MAP','NAVIGATOR'); prepareRoute(c.destination,c.mode); return 'DESTINATION SET · SAY START NAVIGATION'
     case 'navigation': return navigate(c.action)
-    case 'place': return exactAction(S[c.group] ?? [], c.name, place => place, place => { choosePlace(place); return 'DESTINATION SET' })
+    case 'place': return exactAction(S[c.group] ?? [], c.name, place => place, place => choosePlace(place,c.group))
     case 'pin':
       if (!inEven) return 'OPEN IN EVEN FOR GPS'
       void markHere(c.name).then(ok => voiceSay(ok ? 'MARKER SAVED' : 'NO GPS FIX'))
@@ -4281,7 +4659,7 @@ $<HTMLSelectElement>('gearPreset').append(...GEAR_PRESETS.map((p, i) => {
   const o = document.createElement('option'); o.value = String(i); o.textContent = `${p.name} (~${p.oz} oz)`; return o
 }))
 if (!inEven) {
-  for (const id of ['recenter','connectRoad','startRoute','routePreview','speakPlace','mapHud','testMotion','cloudOptIn', 'hideBtn', 'radioChk', 'compassChk', 'overlayChk', 'voiceTalk', 'voiceSave',
+  for (const id of ['recenter','connectRoad','startRoute','speakPlace','mapHud','testMotion','cloudOptIn', 'hideBtn', 'radioChk', 'compassChk', 'overlayChk', 'voiceTalk', 'voiceSave',
     'voiceRate', 'voiceProv', 'voiceSrc', 'pairCode', 'findPhone', 'wpHere', 'wxRefresh']) {
     $<HTMLInputElement>(id).disabled = true
   }
@@ -4289,6 +4667,7 @@ if (!inEven) {
 }
 window.setInterval(() => {
   if (voiceLog && voiceState === 'idle' && Date.now() >= voiceUntil) { voiceLog = ''; $('voiceMsgPhone').textContent = '' }
+  checkReroute()
   checkStock()
   let finished = false
   for (const [cd, isFocus] of [[cdTimer, false], [cdFocus, true]] as const) {
@@ -4311,9 +4690,12 @@ window.setInterval(() => {
   render() // diffed against the last frame, so only changed containers (countdown, clock, compass) are sent
 }, 1000)
 
+const migratingMaps=S.mapProvider===undefined
+S.mapProvider=selectedProvider()
+providerUI()
 void subscribeDevice().catch(() => {})
 void initPhoneBattery()
-if (refresh(wallet()) || newWallet || needsRecords) void save()
+if (refresh(wallet()) || newWallet || needsRecords || migratingMaps) void save()
 if (purgeDoneQuests()) void save()
 connectBridge()
 renderPhone()

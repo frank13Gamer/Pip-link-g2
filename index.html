@@ -227,6 +227,10 @@
     </section>
     <section data-tab="MAP" data-label="NAVIGATOR" hidden>
       <h2>FIELD NAVIGATOR</h2>
+      <button id="providerShortcut"></button>
+      <p class="sub" id="sourceLimit"></p>
+      <div class="row"><button id="returnPlace" hidden></button><strong id="chosen"></strong></div>
+      <div id="manualPlan" hidden><label>Preview from <input type="text" id="manualOrigin" placeholder="Start latitude,longitude"></label></div>
       <div class="row"><input id="destination" maxlength="180" placeholder="Where to?" type="search"><button id="favorite">★ SAVE</button></div>
       <div class="travel">
         <button data-travel="driving" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17v-6l3-6h12l3 6v6H3ZM3 11h18M6 14h2m8 0h2M5 17v2m14-2v2"/></svg>CAR</button><button data-travel="walking" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0ZM5 13l2-4 5-2 3 5 4 1M12 7l-2 7 5 3 1 5M10 14l-2 5-4 2"/></svg>WALK</button>
@@ -245,7 +249,10 @@
         <div class="row" id="routeActions"></div>
       </div>
       <div id="credit" translate="no" hidden>Google Maps</div>
-      <iframe id="road" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="Google Maps road map" hidden></iframe>
+      <canvas id="localRoad" width="600" height="360" hidden aria-label="Local street map"></canvas>
+      <a id="osmCredit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" hidden>© OpenStreetMap contributors · ODbL</a>
+      <div id="alternatives" class="row"></div>
+      <iframe id="road" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="Provider road map" hidden></iframe>
       <div class="row" id="roadScale" hidden><button id="cityRoads">STREETS</button><button id="highways">HIGHWAYS</button></div>
       <div class="sub" id="mapTiming"></div>
       <div class="row"><a id="directions" target="_blank" rel="noopener noreferrer" hidden>OPEN GOOGLE MAPS ↗</a></div>
@@ -256,9 +263,9 @@
       <h2>FAVORITES</h2><ul id="favorites"></ul>
       <h2>RECENT</h2><ul id="recentPlaces"></ul><button id="clearRecent">CLEAR RECENT</button>
       <div class="row"><button id="mapHud">SHOW ON G2</button><button id="mapMode">G2 · ROUTE + TURNS</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · TILTED</option></select></div>
-      <div class="sub">Set up before travel. Opening Maps shares the destination. New route requests share precise GPS with Google and may incur charges. Walking routes may omit safe paths. Follow posted signs.</div>
+      <div class="sub">Set up before travel. Opening Maps shares the destination. Selecting a saved place requests a preview. Routes share origin and destination with the selected service and may incur charges. Walking routes may omit safe paths. Follow posted signs.</div>
       <div class="row"><button id="connectRoad">LOAD ROAD MAP</button><button id="mapSetup">API KEYS</button></div>
-      <div class="sub">Loading shares location with Google. STOP unloads the map. G2 shows a route schematic or turns only.</div>
+      <div class="sub">STOP unloads the map. Road signs and conditions take priority over directions.</div>
       <div id="roadStatus" role="status"></div>
     </section>
     <section data-tab="MAP" data-label="MARKERS" hidden>
@@ -321,6 +328,31 @@
       </details>
       <details><summary>Command reference</summary><p>“Open quests” · “How many quests do I have?” · “Show my status” · “Go to inventory” · “Complete laundry” · “Add quest patch the roof” · “Start a timer for ten minutes” · “Log water” · “Next song” · “Flashlight on”</p></details>
       <button id="voiceSetup">API KEYS</button>
+    </section>
+    <section data-tab="SYSTEM" data-label="MAPS" hidden>
+      <h2>MAPS // SIGNAL SOURCE</h2>
+      <label>Map Provider <select id="provider"></select></label>
+      <p id="providerStatus" role="status"></p>
+      <div id="boxConfig">
+        <h2>MAPBOX · PUBLIC TOKEN</h2>
+        <p class="sub">Use a restricted pk. token. Session only unless you supply a passphrase to encrypt it on this phone. Unlock after restarting.</p>
+        <input type="password" autocomplete="off" id="boxToken" placeholder="Mapbox public token">
+        <input type="password" autocomplete="off" id="boxPass" placeholder="Passphrase · 12+ characters">
+        <div class="row"><button id="boxSet">APPLY</button><button id="boxUnlock">UNLOCK</button><button id="boxRemove">REMOVE</button></div>
+      </div>
+      <div id="osmConfig">
+        <h2>FIELD ATLAS · LOCAL DATA</h2>
+        <p>Load an OSM road extract for this session. GeoJSON LineStrings with highway tags, up to 6 MB. Only import data licensed for this use.</p>
+        <input type="file" id="atlas" accept=".json,.geojson"><button id="dropAtlas">UNLOAD</button>
+        <p id="atlasState"></p>
+        <p class="sub">Run OSRM separately on this phone. Driving uses port 5000 and walking uses 5001. Neither service is included. No public tile server.</p>
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a>
+      </div>
+      <button id="googleSetup">GOOGLE KEY</button>
+      <p id="providerNotice" role="status"></p>
+      <label><input type="checkbox" id="historyOpt"> Remember new destinations on this phone</label>
+      <label><input type="checkbox" id="rerouteOpt"> Auto-reroute when off course (may incur charges)</label>
+      <button id="toNavigator">OPEN NAVIGATOR</button>
     </section>
     <section data-tab="SYSTEM" data-label="KEYS" hidden>
       <h2>API KEYS · LOCAL STORAGE</h2>

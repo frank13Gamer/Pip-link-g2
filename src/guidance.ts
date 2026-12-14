@@ -1,14 +1,15 @@
+import {drawStreets,type Street} from './streets.ts'
 import { decodePath } from './navigation.ts'
 export type View = '2d' | '3d'
 export type Point = { lat: number; lng: number }
 export type Fix = { latitude: number; longitude: number; accuracy?: number; timestamp?: number }
-export type Step = { path: Point[]; instruction: string; seconds?: number }
+export type Step = { street?:string; maneuver?:string; meters?:number; path: Point[]; instruction: string; seconds?: number }
 export type RawStep = {
   polyline?: { encodedPolyline?: string }
   navigationInstruction?: { instructions?: string }
   staticDuration?: string
 }
-export type Plan = { steps: Step[]; warnings: string[] }
+export type Plan = { source?:string; id?:string; seconds?:number; meters?:number; steps: Step[]; warnings: string[] }
 const rad = Math.PI / 180
 function offset(p: Point, q: Point) {
   const dlng = ((q.lng - p.lng + 540) % 360) - 180
@@ -122,15 +123,18 @@ export function turnPins(points: (readonly number[])[], end: readonly number[], 
   return pins
 }
 
-// Route strip only. Never take pixels from the map or add a third-party basemap.
+// Only local OSRM geometry may share the OSM street layer.
 export function schematic(
   c: CanvasRenderingContext2D,
-  route: Route,
+  route: Route | undefined,
   origin: Point,
   view: View,
   heading: number | null,
   range: number,
   match?: ReturnType<typeof locate>,
+  roads: Street[] = [],
+  position = true,
+  destination?: Point,
 ) {
   const { width: w, height: h } = c.canvas
   const scale = (h - 22) / 2
@@ -141,59 +145,78 @@ export function schematic(
   c.save()
   c.clearRect(0, 0, w, h)
   c.translate(w / 2, scale)
-  c.lineWidth = w > 144 ? 6 : 4
-  c.lineJoin = 'round'
-  const segments = route.segments
-  c.strokeStyle = '#fff'
-  c.beginPath()
-  for (const s of segments) {
-    if (match && s.from + s.length < match.progress) continue
-    const [x, y] = point(s.a)
-    const [u, v] = point(s.b)
-    if (Math.min(x, u) > w / 2 || Math.max(x, u) < -w / 2 || Math.min(y, v) > scale || Math.max(y, v) < -scale)
-      continue
-    c.moveTo(x, y)
-    c.lineTo(u, v)
-  }
-  c.stroke()
-  const [x, y] = point(segments[segments.length - 1].b)
-  c.fillStyle = '#fff'
-  c.fillRect(x - 5, y - 5, 10, 10)
-  if (match && !match.arrived) {
-    const turns = route.plan.steps.slice(match.index + 1, match.index + 3)
-    const points = turns.map(step => step.path.length ? point(step.path[0]) : [Infinity,Infinity])
-    c.save()
-    c.textAlign = 'center'
-    c.font = 'bold 14px sans-serif'
-    for (const pin of turnPins(points,[x,y],w,scale)) {
-      c.fillStyle = '#fff'
-      c.beginPath()
-      c.arc(pin.x,pin.y,10,0,Math.PI*2)
-      c.fill()
-      c.fillStyle = '#000'
-      c.fillText(String(pin.number),pin.x,pin.y+5)
+  const local = !route || route.plan.source === 'osm'
+  const visible = local && drawStreets(c, roads, origin, range, point)
+  if (route) {
+    c.lineWidth = w > 144 ? 6 : 4
+    c.lineJoin = 'round'
+    const segments = route.segments
+    c.strokeStyle = '#fff'
+    c.beginPath()
+    for (const s of segments) {
+      if (match && s.from + s.length < match.progress) continue
+      const [x, y] = point(s.a)
+      const [u, v] = point(s.b)
+      if (
+        Math.min(x, u) > w / 2 ||
+        Math.max(x, u) < -w / 2 ||
+        Math.min(y, v) > scale ||
+        Math.max(y, v) < -scale
+      )
+        continue
+      c.moveTo(x, y)
+      c.lineTo(u, v)
     }
-    c.restore()
+    c.stroke()
+    const [x, y] = point(segments[segments.length - 1].b)
+    c.fillStyle = '#fff'
+    c.fillRect(x - 5, y - 5, 10, 10)
+    if (match && !match.arrived) {
+      const turns = route.plan.steps.slice(match.index + 1, match.index + 3)
+      const points = turns.map((step) => (step.path.length ? point(step.path[0]) : [Infinity, Infinity]))
+      c.save()
+      c.textAlign = 'center'
+      c.font = 'bold 14px sans-serif'
+      for (const pin of turnPins(points, [x, y], w, scale)) {
+        c.fillStyle = '#fff'
+        c.beginPath()
+        c.arc(pin.x, pin.y, 10, 0, Math.PI * 2)
+        c.fill()
+        c.fillStyle = '#000'
+        c.fillText(String(pin.number), pin.x, pin.y + 5)
+      }
+      c.restore()
+    }
+  } else if (destination) {
+    const [x, y] = point(destination)
+    c.fillStyle = '#fff'
+    c.fillRect(x - 6, y - 6, 12, 12)
   }
-  c.strokeStyle = '#000'
-  c.lineWidth = 2
-  c.beginPath()
-  if (heading == null) c.arc(0, 0, 7, 0, 2 * Math.PI)
-  else {
-    if (view === '2d') c.rotate(heading * rad)
-    c.moveTo(0, -11)
-    c.lineTo(-9, 9)
-    c.lineTo(0, 6)
-    c.lineTo(9, 9)
-    c.closePath()
+  if (position) {
+    c.fillStyle = '#fff'
+    c.strokeStyle = '#000'
+    c.lineWidth = 2
+    c.beginPath()
+    if (heading == null) c.arc(0, 0, 7, 0, 2 * Math.PI)
+    else {
+      if (view === '2d') c.rotate(heading * rad)
+      c.moveTo(0, -11)
+      c.lineTo(-9, 9)
+      c.lineTo(0, 6)
+      c.lineTo(9, 9)
+      c.closePath()
+    }
+    c.fill()
+    c.stroke()
   }
-  c.fill()
-  c.stroke()
   c.restore()
   c.fillStyle = '#000'
   c.fillRect(0, h - 20, w, 20)
   c.fillStyle = '#fff'
   c.font = 'normal 14px sans-serif'
-  c.fillText('Google Maps', 6, h - 5)
-  c.fillText('ROUTE SCHEMATIC', 128, h - 5)
+  c.fillText(
+    visible ? '© OpenStreetMap contributors' : route ? '© OpenStreetMap · ROUTE ONLY' : 'NO LOCAL STREETS',
+    6,
+    h - 5,
+  )
 }

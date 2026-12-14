@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.21.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.22.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -100,9 +100,7 @@ On the phone, select **MAP → NAVIGATOR**, choose **WALK** or **CAR**, type a p
 
 With ROB-CO Link 3.9 paired, tap the Android notification to open Maps. On G2, choose **MAP → NAVIGATOR** for favorites, recents, start, stop and the G2 map switch. Select **VIEW GUIDANCE** to follow the route and press to return. Choose **BACK TO MAP** to reach MAP MARKERS.
 
-[Experimental guidance](docs/navigation.md) adds step-based turns, distance and ETA, plus optional Google road maps on the phone. Try **PREVIEW** and **START / RECALCULATE**. G2 shows route geometry in 2D or tilted perspective. Google requests share location and can incur charges. Hardware checks are pending. See [compass sources](docs/system.md) for heading limits.
-
-Save a restricted Google Maps browser key in **SYSTEM → KEYS** for the phone road map. STOP unloads the map and keeps your key. REMOVE deletes the selected key. G2 offers route geometry with numbered turns or text alone. Full street imagery remains phone-only.
+[MAP setup and preview guide](docs/navigation.md) covers the new **SYSTEM → MAPS** selector. Mapbox is the default on new installs. A saved Google key preserves the Google setup. Local OpenStreetMap roads support a dedicated G2 plot and optional OSRM routing. TomTom and MapTiler are listed as unavailable. Selecting a saved place requests a preview, which may share your location and incur charges. Choose START separately. New recents require opt-in.
 
 For the flashlight, finder and native camera, pair ROB-CO Link 3.9 in **INV → UTILS**. Loud finder is opt-in. Turn off the flashlight before capture.
 
@@ -127,7 +125,7 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 | “Add gear camping mat”, “Mark gear camping mat”, “Unpack gear camping mat” | Add a zero-ounce packing entry and change its packed state. The WEAPONS tab name also works as an alias for gear. |
 | “Add aid stretch”, “Mark aid stretch” | Create a daily counter with target one. Voice stops at the target. |
 | “Add compass marker called camp” | Save the current location if GPS is available. |
-| “Open favorites”, “Use favorite home”, “Start navigation”, “Show 3D map”, “Stop navigation” | Choose a saved place and control guidance. New route requests can share precise location with Google and incur charges. |
+| “Open favorites”, “Use favorite home”, “Start navigation”, “Show 3D map”, “Stop navigation” | Choose a saved place and control guidance. New route requests can share precise location with the selected provider and incur charges. |
 | “Close app” | Request exit from Even. Finish saving and close the viewfinder and flashlight first. |
 | “Add quest pack lunch” | Add Pack lunch to DATA. |
 | “Complete quest pack lunch” | Mark the matching quest complete. |
