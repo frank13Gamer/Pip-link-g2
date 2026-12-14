@@ -18,7 +18,8 @@ import {
 } from '@evenrealities/even_hub_sdk'
 import { catalog, dailyActive, dayKey, earn, emptyMetrics, levelOf, milestones, newProgress,
   perkStatus, payout, points, recent, recentLevels, undo, unlock, type Credit, type Progress } from './progression'
-import { type Economy, migrate, refresh, shop, bonus, available, prepare, publish, item, nextFriday } from './economy'
+import { rules, outings, summary, ceiling } from './condition'
+import { type Economy, expedition, stats, migrate, refresh, shop, bonus, available, prepare, publish, item, nextFriday } from './economy'
 import { version } from '../app.json'
 import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip, calendarDirection } from './hudHeader'
 import { listenOffline } from './offlineSpeech'
@@ -26,6 +27,7 @@ import { RoadMap } from './road'
 import { bridgePlan,geometry,locate,schematic,smooth,validFix,type Plan,type Route,type RawStep,type View } from './guidance'
 import { directionsUrl, remember, mph, turnArrow, type Mode as TravelMode } from './navigation'
 import { setupTerminal } from './terminal'
+import { latestFrame } from './frameQueue'
 import { drawFieldPanel, type FieldHour, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
 import {cameraPanel} from './camera'
@@ -104,6 +106,7 @@ const openPhone = setupTerminal()
 const browserKey = 'piplink.browser.v1'
 
 let storage = 'READY'
+let needsCondition = false
 async function load(): Promise<Save> {
   try {
     const raw = inEven ? await bridge.getLocalStorage(KEY) : localStorage.getItem(browserKey)
@@ -114,7 +117,7 @@ async function load(): Promise<Save> {
       const s = { ...seed(), ...parsed } as Save
       if (!s.progress?.total || !s.progress.days || !Array.isArray(s.progress.perks)
         || !s.voice || !s.timer || !s.focus) throw new Error('Incomplete save')
-      if (!Array.isArray(s.special) || s.special.length !== 7) s.special = seed().special
+      if (!Array.isArray(s.special) || s.special.length !== 7 || !s.special.every(Number.isFinite)) throw Error('Invalid attributes')
       s.quests = s.quests.map(q => ({ ...q, tasks: q.tasks ?? [], due: q.due ?? null, doneAt: q.doneAt ?? (q.done ? Date.now() : null) })) // saves from before subtasks / due times
       // reminders used to live in INV: they are quests with a due time now
       type OldNote = { id: number; text: string; done: boolean; kind?: string; due?: number | null }
@@ -123,6 +126,7 @@ async function load(): Promise<Save> {
         s.quests.push({ id: n.id, title: n.text.slice(0, 40), done: n.done, doneAt: n.done ? Date.now() : null, main: false, due: n.due ?? null, tasks: [] })
       }
       s.notes = old.filter(x => x.kind !== 'reminder').map(x => ({ id: x.id, text: x.text, done: x.done }))
+      needsCondition = s.economy?.condition === undefined
       migrate(s)
       return s
     }
@@ -130,7 +134,7 @@ async function load(): Promise<Save> {
   return seed()
 }
 const S: Save = await load()
-const newWallet=!S.economy
+const newWallet=needsCondition || !S.economy
 migrate(S)
 async function persist(state: Save) {
   if (inEven) {
@@ -1023,7 +1027,7 @@ function connectBridge() {
         sourceApp: typeof m.sourceApp === 'string' && m.sourceApp ? playerName(m.sourceApp, typeof m.sourceLabel === 'string' ? m.sourceLabel : undefined) : null,
         version: '1', at: Date.now(),
       }
-      render(); renderPhone()
+      render(); renderRadioPhone()
     } catch { /* ignore non-JSON frames */ }
   }
   sock.onclose = ev => {
@@ -1073,26 +1077,26 @@ const clockMs = (ms: number) => {
 
 /* ───────────────────────── batteries ───────────────────────── */
 
-let glassesBattery: number | undefined // RAD meter
+let glassesBattery: number | undefined
 let glassesCharging = false
 let glassesWearing: boolean | undefined
 // Status for another serial number does not identify its model.
 let deviceLink = ''
 let accessory: { battery?: number; charging?: boolean } | null = null
-let phoneBattery: number | undefined   // HP bar
+let phoneBattery: number | undefined
 let phoneBatteryNote = 'Checking…'
 function clearCompanionBattery() {}
 
 /** The phone's battery is not part of the Even SDK, so this relies on the WebView's Battery Status API (Chromium/Android). */
 async function initPhoneBattery() {
   const nav = navigator as Navigator & { getBattery?: () => Promise<{ level: number; addEventListener: (t: string, f: () => void) => void }> }
-  if (!nav.getBattery) { phoneBatteryNote = 'Not available in this WebView, so HP shows --.'; return }
+  if (!nav.getBattery) { phoneBatteryNote = 'Not available in this WebView.'; return }
   try {
     const b = await nav.getBattery()
     const upd = () => { phoneBattery = Math.round(b.level * 100); phoneBatteryNote = `Phone battery: ${phoneBattery}%`; render(); renderPhone() }
     b.addEventListener('levelchange', upd)
     upd()
-  } catch { phoneBatteryNote = 'Battery API blocked, so HP shows --.' }
+  } catch { phoneBatteryNote = 'Battery API blocked.' }
 }
 
 /* ───────────────────────── view state ───────────────────────── */
@@ -1257,10 +1261,10 @@ function characterPages() {
   const ready = S.perks.filter(h => !perkDoneToday(h) && perkStreak(h) >= 2).length
   const effects = catalog.filter(c => perkStatus(S, c) === 'ACTIVE')
   return [
-    ['CONDITION', `QUEST TODAY  ${today.quests ? 'DONE' : 'OPEN'}`,
+    ['CHARACTER  //  GAME', summary(wallet().condition), `QUEST TODAY  ${today.quests ? 'DONE' : 'OPEN'}`,
       `HABIT TODAY  ${today.habits ? 'DONE' : 'OPEN'}`,
       dailyActive(p) ? 'FOCUS +5 XP UNTIL MIDNIGHT' : 'DO BOTH FOR +5 FOCUS XP',
-      `BEST STREAK  ${p.bestStreak} DAYS`, '3+ DAYS  +2 XP PER CHECK-IN'],
+      wallet().condition.hp ? `BEST STREAK  ${p.bestStreak} DAYS` : 'RECOVER IN DATA > FIELD'],
     [`CHARACTER PERKS   ${points(S)} PT`, ...catalog.map(c => `${c.name}  LV${c.level}  ${perkStatus(S, c)}`), 'CHOOSE ON PHONE'],
     ['MILESTONES', ...milestones(p).map(([name, n, goal]) => `${n >= goal ? '★' : '○'} ${name}  ${n}/${goal}`)],
     ['STATS   TOTAL / LAST 7 DAYS', `XP  ${S.xp} / ${week.xp}`, `EARNED  ${wallet().earned} / ${week.caps}`,
@@ -1272,6 +1276,9 @@ function characterPages() {
     ['PROGRESS   TOTAL / LAST 7 DAYS', `LEVEL / GAIN  ${level()} / +${recentLevels(S, week)}`,
       `UNLOCKS  ${p.total.unlocks} / ${week.unlocks}`, `FOCUS  ${p.total.focus} / ${week.focus}`,
       `MARKERS  ${p.total.markers} / ${week.markers}`],
+    ['DEVICE STATUS', 'PHONE  ' + (phoneBattery == null ? '--' : phoneBattery + '%'),
+      'G2  ' + (glassesBattery == null ? '--' : glassesBattery + '%'),
+      'LINK  ' + deviceLink.toUpperCase()],
   ]
 }
 let characterPage = 0
@@ -1286,8 +1293,9 @@ function statText(): string {
       const cur = i === spCursor ? '▶' : ' '
       if (i === 7) rows.push(`${cur} ◀ BACK`)
       else {
-        const v = S.special[i] + (editing ? 0 : bonus(wallet(),SPECIAL[i]))
-        rows.push(`${cur} ${SPECIAL[i]}  ${bar(v, 10, 10)}  ${editing && i === spCursor ? `◀ ${v} ▶` : v}`)
+        const extra = editing ? 0 : bonus(wallet(),SPECIAL[i])
+        const v = S.special[i] + extra
+        rows.push(`${cur} ${SPECIAL[i]}  ${bar(v, 10, 10)}  ${editing && i === spCursor ? `◀ ${v} ▶` : extra ? S.special[i] + " +" + extra : v}`)
       }
     }
     return [head, ...rows].join('\n')
@@ -1296,11 +1304,11 @@ function statText(): string {
   const pd = S.perks.filter(perkDoneToday).length
   const dueN = S.quests.filter(isDue).length
   const carry = gearTotals().packedOz
-  const battery = (n: number | null | undefined) => n == null ? '--' : n + '%'
+  const game = S.economy!.condition
   return [
-    statPair('[ STATUS ]', `LVL  ${level()}`),
-    statPair(`HP   ${battery(phoneBattery)}`, `XP  ${S.xp % 100}/100`),
-    statPair(`RAD  ${battery(glassesBattery)}`, `CAPS  ${S.caps}`),
+    statPair('[ CHARACTER ]', `LVL  ${level()}`),
+    statPair(`HP   ${game.hp}/${ceiling(game)}`, `XP  ${S.xp % 100}/100`),
+    statPair(`RAD  ${game.rad}/${rules.rad}`, `CAPS  ${S.caps}`),
     statPair(`QUESTS  ${openQ}`, `DAILY  ${pd}/${S.perks.length}`),
     statPair(dueN ? `! ${dueN} DUE` : 'CARRY', fmtWt(carry)),
     statPair('▶ SPECIAL', '▼ CONDITION'),
@@ -1962,8 +1970,8 @@ async function push() {
     last = Object.fromEntries(text.map(t => [t.containerID, t.content ?? '']))
     for (const k of Object.keys(imgSent)) delete imgSent[Number(k)] // rebuilt image containers start empty
     if (want==='map') lastMapSend=0
-    if (want==='map') void syncImages().catch(()=>{})
-    else if (want === 'scout' || want === 'wx') await syncImages()
+    layoutEpoch++
+    scheduleImage()
     return
   }
   const next = hidden ? { [C.ovl]: overlayText() } : want === 'map' ? navContent() : hudContent()
@@ -1974,9 +1982,9 @@ async function push() {
       containerID: id, containerName: NAME[id], content: next[id],
     }))
     if (updated) last[id] = next[id]
+    if (dirty) return // finish against the newer snapshot
   }
-  if (laidOut==='map') void syncImages().catch(()=>{})
-  else if (laidOut === 'scout' || laidOut === 'wx') await syncImages()
+  scheduleImage()
 }
 
 /* weather + outfit pictures: drawn on a canvas, sent as PNG bytes (the host converts them to 4-bit grey) */
@@ -2019,7 +2027,23 @@ function preparePortrait() {
 }
 if (inEven) void preparePortrait().catch(() => {})
 
+let layoutEpoch = 0
+let imageTimer = 0
+const requestFrame = latestFrame(syncImages, error => console.error('Image update failed',error))
+function scheduleImage() {
+  clearTimeout(imageTimer)
+  if (laidOut === 'map') void requestFrame()
+  else if (laidOut === 'wx' || laidOut === 'scout') {
+    // Let quick swipes pass before encoding or transferring a panel.
+    imageTimer = window.setTimeout(requestFrame, laidOut === 'wx' ? 110 : 40)
+  }
+}
+let panelReport: Weather | undefined
+const panelFrames = new Map<number, Uint8Array>()
 async function syncImages() {
+  const layout = laidOut, epoch = layoutEpoch
+  const current = () => epoch === layoutEpoch && layout === wantLayout() && !document.hidden
+  if (!current()) return
   if (laidOut === 'map' && fix) {
     const pos = fix
     const key = frameKey(pos)
@@ -2029,9 +2053,9 @@ async function syncImages() {
     imageBusy = true
     try {
       const bytes = await pngBytes(288, 144, (c) => routeStrip(c, pos))
-      if (wantLayout() === 'map' && !document.hidden && key === frameKey(pos)) {
+      if (current() && fix && key === frameKey(fix)) {
         const accepted = await sendImage(11, 'navmap', bytes)
-        if (accepted) imgSent[11] = key
+        if (accepted && current()) imgSent[11] = key
         say(
           'mapTiming',
           accepted
@@ -2050,7 +2074,7 @@ async function syncImages() {
     const box = IMG_BOX.scout
     try {
       const bytes = await preparePortrait()
-      if (wantLayout() === 'scout' && (await sendImage(IMG.scout, box.name, bytes))) imgSent[IMG.scout] = key
+      if (current() && key === (equipped(S,S.outfit) || 'standard') && await sendImage(IMG.scout, box.name, bytes) && current()) imgSent[IMG.scout] = key
     } catch (error) {
       console.error('CONDITION portrait unavailable', error)
     }
@@ -2060,9 +2084,17 @@ async function syncImages() {
   const page = apPage, report = weather, key = report.at + ':' + page
   if (imgSent[IMG.wx] === key) return
   const box = IMG_BOX.wx
-  const bytes = await pngBytes(box.w, box.h, c => drawFieldPanel(c,page,fieldPanel(report)))
-  if (wantLayout() === 'wx' && apPage === page && weather === report &&
-      await sendImage(IMG.wx,box.name,bytes)) imgSent[IMG.wx] = key
+  if (report !== panelReport) {
+    panelFrames.clear()
+    panelReport = report
+  }
+  let bytes = panelFrames.get(page)
+  if (!bytes) {
+    bytes = await pngBytes(box.w, box.h, c => drawFieldPanel(c,page,fieldPanel(report)))
+    panelFrames.set(page,bytes)
+  }
+  if (current() && apPage === page && weather === report &&
+      await sendImage(IMG.wx,box.name,bytes) && current()) imgSent[IMG.wx] = key
 }
 
 // serialises updates so two upgrades never overlap
@@ -2352,7 +2384,7 @@ bridge.onEvenHubEvent(ev => {
     const item = MENU_ITEMS[mi - 1]
     if (item === 'VOICE') void startVoice()
     else if (item) setTab(TABS.indexOf(item))
-    void syncLocation(); render(); renderPhone(); return
+    void syncLocation(); render(); renderMapPanel(); return
   }
   const r = toAct(ev)
   if (!r) return
@@ -2360,10 +2392,13 @@ bridge.onEvenHubEvent(ev => {
   if (r.act === lastAct && now - lastActAt < 120) return // swallow duplicate deliveries
   lastAct = r.act; lastActAt = now
   lastInput = r.label
+  const wasHidden = hidden
   handle(r.act)
   void syncLocation()
   render()
-  renderPhone()
+  // Mutating actions already refresh the editor. Cursor movement is HUD-only.
+  if (hidden !== wasHidden) renderPhone()
+  else if (r.act === 'select') { refreshClocks(); renderMapPanel() }
 })
 
 /* ───────────────────────── clocks & device ───────────────────────── */
@@ -2523,7 +2558,43 @@ function refreshClocks() {
   $('lapTimes').textContent = swLaps.map((t, i) => `LAP ${i + 1}  ${hms(t)}`).join(' · ')
 }
 
+let selectedTrip = ''
+let lastField = ""
+function renderField() {
+  const e = wallet(), c = e.condition
+  const fieldKey = [e.serial, selectedTrip, busy, storage === 'LOAD FAILED', c.hp, c.rad, c.base].join(':')
+  if (lastField === fieldKey) return
+  lastField = fieldKey
+  const signed = (n: number) => (n > 0 ? '+' : '') + n
+  say('statHP', c.hp + '/' + ceiling(c))
+  say('statRAD', c.rad + '/' + rules.rad)
+  const detail = summary(c) + (c.hp ? '' : ' · DOWN · Choose safe rest') +
+    (ceiling(c) < c.base ? ' · RAD limits HP · base ' + c.base : '')
+  say('fieldStatus',detail)
+  say('packStatus',detail)
+  say('gameStatus',detail.slice(summary(c).length).replace(/^ · /,''))
+  setKids('trips', ...outings.map(t => {
+    const draft = expedition(S,t.id,e.serial)
+    const preview = draft ? summary(draft.economy.condition) : t.damage < 0 ? 'HP at maximum' : 'Rest first'
+    const active = selectedTrip === t.id
+    const button = btn(active ? 'CONFIRM' : 'REVIEW', async () => {
+      if (!active) { selectedTrip = t.id; say('fieldResult',''); renderField(); return }
+      if (busy || writing || storage === 'LOAD FAILED') return say('fieldResult','Storage unavailable or busy')
+      const next = expedition(S,t.id,e.serial)
+      if (!next || selectedTrip !== t.id) return
+      selectedTrip = ''
+      say('fieldResult','Saving…')
+      await commitPack(next,t.name)
+      say('fieldResult',receipt)
+    })
+    button.disabled = !draft || busy || storage === 'LOAD FAILED'
+    return row(t.name + ' · ' + preview,false,button,...(active ? [btn('CANCEL',()=>{selectedTrip='';renderField()})] : []))
+  }))
+  setKids('fieldHistory', ...c.history.map(v => row(new Date(v.time).toLocaleString() + ' · ' + v.name +
+    ' · HP ' + signed(v.deltaHP) + ' · RAD ' + signed(v.deltaRAD) + ' → ' + v.hp + ' HP / ' + v.rad + ' RAD',false)))
+}
 function renderCharacter() {
+  renderField()
   const p = S.progress, week = recent(p)
   $('statPhone').textContent = phoneBattery == null ? '--' : phoneBattery + '%'
   $('statG2').textContent = glassesBattery == null ? '--' : glassesBattery + '%'
@@ -2609,7 +2680,7 @@ async function transact(id: string, serial: number, week: string) {
     renderShop()
     return
   }
-  await commitPack(draft,(use?'USED ':'BOUGHT ')+item(id)!.name)
+  await commitPack(draft,(use?'USED ':'BOUGHT ')+item(id)!.name + (use ? ' · ' + summary(draft.economy.condition) : ''))
 }
 async function commitPack(draft:NonNullable<ReturnType<typeof prepare>>,label:string) {
   selected = ''
@@ -2640,15 +2711,16 @@ function renderShop() {
     use = shelf === 'PACK'
   say('balance', S.caps + ' CAPS · ' + e.earned + ' NET EARNED · ' + e.spent + ' SPENT')
   say('receipt', receipt || (S.caps < 0 ? 'Undo balance · earn Caps before spending again.' : ''))
-  say(
-    'boosts',
+  const activeEffects = (
     e.effects
-      .filter((b) => bonus(e, item(b.id)?.effect ?? ''))
+      .filter(b => b.start <= Date.now() && b.end > Date.now() && stats(item(b.id)?.effect ?? 'collect').length)
       .map(
-        (b) => item(b.id)!.name + ' +2 ' + item(b.id)!.effect + ' until ' + new Date(b.end).toLocaleTimeString(),
+        (b) => item(b.id)!.name + ' +' + rules.modifier + ' ' + stats(item(b.id)!.effect).join('/') + ' until ' + new Date(b.end).toLocaleTimeString(),
       )
-      .join(' · '),
+      .join(' · ')
   )
+  say('boosts',activeEffects)
+  say('statBoosts',activeEffects)
   setKids(
     'shelves',
     ...shelves.map((s) => {
@@ -2884,7 +2956,7 @@ function renderPhone() {
       btn(perkDoneToday(p) ? 'UNDO' : 'DONE', () => togglePerk(p.id)), btn('X', () => deletePerk(p.id)))))
 
   setKids('special', ...SPECIAL_FULL.map((name, i) => {
-    const li = row(`${SPECIAL[i]} ${name}`+(bonus(wallet(),SPECIAL[i])?" (+2)":""), false, btn('−', () => setSpecial(i, S.special[i] - 1)))
+    const li = row(`${SPECIAL[i]} ${name}`+(bonus(wallet(),SPECIAL[i])?" (+" + rules.modifier + ")":""), false, btn('−', () => setSpecial(i, S.special[i] - 1)))
     const v = document.createElement('span'); v.className = 'val'; v.textContent = String(S.special[i])
     li.append(v, btn('+', () => setSpecial(i, S.special[i] + 1)))
     return li

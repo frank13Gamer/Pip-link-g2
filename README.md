@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.17.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.7 Android APK](android-torchbridge/ROB-CO-Link-3.7-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.18.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.7 Android APK](android-torchbridge/ROB-CO-Link-3.7-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -29,7 +29,7 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 
 | Tab | What you can do |
 | --- | --- |
-| **STAT** | Check XP, caps, open quests and daily habits. HP shows phone battery and RAD shows glasses battery when available. Press to edit S.P.E.C.I.A.L. scores or swipe for character pages. |
+| **STAT** | Check XP, caps, open quests and daily habits. HP and RAD track your fictional character. DEVICE STATUS shows available battery readings. Press to edit S.P.E.C.I.A.L. scores or swipe for character pages. |
 | **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and log daily counters. Open holotapes for shopping lists, notes and utilities. |
 | **DATA** | Manage quests, track daily streaks under OBJECTIVES, and browse the calendar. Select **NEXT SECTION** to cycle through them. |
 | **MAP** | Track markers, check GPS speed and prepare a walking or driving route. |
@@ -38,11 +38,11 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 
 ## Character progression
 
-Swipe on the STAT home screen for condition, character perks, milestones, statistics, active effects and progress. Press to return home. These are fictional game effects. HP and RAD indicate battery charge. Nothing here measures health.
+Swipe on the STAT home screen for condition, character perks, milestones, statistics, active effects and progress. Press to return home. On the phone, open **DATA → FIELD** to preview an expedition or rest. Only confirmed game actions and recovery items change HP and RAD. Nothing here measures health.
 
-![STAT home with battery and quest counters around the owner-supplied figure with outstretched arms](docs/images/condition.png)
+![STAT home with character and quest counters around the owner-supplied figure with outstretched arms](docs/images/condition.png)
 
-*STAT home in the 0.12.0 browser editor. The app loads a smaller copy of the [original attachment from issue #13](https://github.com/frank13Gamer/Pip-link-g2/issues/13#issuecomment-7665807842). The G2 uses the same full frame at 144 × 144 in monochrome. The illustration is decorative.*
+*STAT in Chromium at 410 px after one ruins expedition, v0.18.0. This screenshot shows the browser editor. The app loads a smaller copy of the [original attachment from issue #13](https://github.com/frank13Gamer/Pip-link-g2/issues/13#issuecomment-7665807842). The G2 uses the same full frame at 144 × 144 in monochrome. The illustration is decorative.*
 
 - **Active effects** — Check the focus payout if you were to finish now. The total includes Scholar and the daily boost while active. READY TODAY counts unchecked habits eligible for a streak bonus. Expand **REMAINING CHECK-INS TODAY** on the phone for individual rewards. Previews use the same calculation as payouts and grant no credit.
 - **Levels** — Every 100 XP grants a level and one perk point. Choose a permanent perk on the phone under **STAT → STATUS → CHARACTER PERKS**. Scout adds 5 quest XP and Saver adds 3 Caps per habit check-in from level 2. Scholar adds 5 focus XP from level 3. Each costs one point.
@@ -67,7 +67,7 @@ In the Even phone app, **SYSTEM → OVERSEER** opens [settings and item grants](
 
 ## Spend Caps offline
 
-Tap the Caps balance or open **INV → BOS**. The Brotherhood of Steel Quartermaster has permanent supplies and collectibles. The Wasteland Exchange replaces six offers each Friday at local midnight. Inspect an item and confirm to buy. Use **PACK** for temporary SPECIAL bonuses and **LEDGER** to review rewards and spending. Purchases stay in the existing local save. Undoing a spent reward can leave a negative balance until you earn it back. [Prices, screenshot and save rules](docs/economy.md)
+Tap the Caps balance or open **INV → BOS**. The Brotherhood of Steel Quartermaster has permanent supplies and collectibles. The Wasteland Exchange replaces six offers each Friday at local midnight. Inspect an item and confirm to buy. Use **PACK** for Stimpak healing, RadAway treatment and temporary SPECIAL bonuses and **LEDGER** to review rewards and spending. Purchases stay in the existing local save. Undoing a spent reward can leave a negative balance until you earn it back. [Prices, screenshot and save rules](docs/economy.md)
 
 ## APPAREL and calendar
 
@@ -87,7 +87,7 @@ This companion replaces Glance Companion and includes the former TorchBridge uti
 
 ## Field tools and device status
 
-The owner [reported working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [working RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [0.17.0 hardware checks](docs/device-checks.md) are still pending.
+The owner [reported working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [working RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [0.18.0 hardware checks](docs/device-checks.md) are still pending.
 
 On the phone, select **MAP → NAVIGATOR**, choose **WALK** or **CAR**, type a place or use **SPEAK** with offline voice. “Walk to Central Park” also prepares a route. Verify the destination before tapping **OPEN GOOGLE MAPS**. That action shares the destination with Google. Favorites and recent destinations each hold eight entries in the save. Set up routes before driving.
 

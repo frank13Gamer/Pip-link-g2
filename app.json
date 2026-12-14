@@ -2,7 +2,7 @@
   "package_id": "com.frankie.pipboytaskio",
   "edition": "202601",
   "name": "Pip-Boy TASK.IO",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
