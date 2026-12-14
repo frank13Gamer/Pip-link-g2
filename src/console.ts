@@ -1,5 +1,4 @@
 export const sections = ['WEAPONS', 'APPAREL', 'AID', 'HOLO', 'UTILITIES'] as const
-export const tapes = ['LIST', 'CLOCK', 'NOTES', 'BOS QUARTERMASTER']
 export const mapMenu = ['NAVIGATOR', 'MAP MARKERS']
 export const navMenu = ['VIEW GUIDANCE', 'FAVORITES', 'RECENT', 'START / RECALCULATE', 'STOP NAVIGATION', 'G2 MAP', 'BACK TO MAP']
 export type Status = 'STATUS' | 'CHARACTER STATUS' | 'DEVICES STATUS'

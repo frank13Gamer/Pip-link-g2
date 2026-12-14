@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.20.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.21.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -30,8 +30,8 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 | Tab | What you can do |
 | --- | --- |
 | **STAT** | Check XP, caps, open quests and daily habits. STATUS starts with phone and G2 batteries. Tap to alternate between CHARACTER STATUS (HP/RAD) and DEVICES STATUS. Swipe to review S.P.E.C.I.A.L. and edit scores on the phone. |
-| **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and log daily counters. Open HOLO for lists, notes, clocks and shopping. UTILITIES has its own section. |
-| **DATA** | Manage quests, track daily streaks under OBJECTIVES, and browse the calendar. Select **NEXT SECTION** to cycle through them. |
+| **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and log daily counters. Open [HOLO](docs/holo.md) for Signal Lock, faction archives, clocks and the Quartermaster. UTILITIES has its own section. |
+| **DATA** | Manage quests, track daily streaks under OBJECTIVES, browse the calendar, and manage LISTS and NOTES. Select **NEXT SECTION** to cycle through them. |
 | **MAP** | Track markers, check GPS speed and prepare a walking or driving route. |
 | **RADIO** | Control playback, tracks and volume in the active Android media player through ROB-CO Link, included in the optional phone helper. Enable RADIO in SYSTEM after pairing. |
 | **SYSTEM** | Press to toggle compass, overlay or RADIO. Check GPS, the selected voice source and provider, and storage status. Press the storage row to retry a save. [SYSTEM reference](docs/system.md) |
@@ -123,7 +123,7 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 | Try saying | Expected result |
 | --- | --- |
 | “Open STAT”, “Open inventory”, “Open quests”, “Open radio” | Navigate to the requested screen. |
-| “Open holo clock”, “Open notes”, “Open list”, “Open map navigator” | Open a section. The HOLO menu now calls the shopping list LIST. |
+| “Open holo clock”, “Open notes”, “Open list”, “Open map navigator” | Open a section. Notes and lists open in DATA. |
 | “Add gear camping mat”, “Mark gear camping mat”, “Unpack gear camping mat” | Add a zero-ounce packing entry and change its packed state. The WEAPONS tab name also works as an alias for gear. |
 | “Add aid stretch”, “Mark aid stretch” | Create a daily counter with target one. Voice stops at the target. |
 | “Add compass marker called camp” | Save the current location if GPS is available. |

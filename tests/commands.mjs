@@ -207,12 +207,12 @@ test('legacy speech credentials stay with their original provider and removal su
 })
 
 test('STAT cycles read-only views and G2 menus keep utilities and navigation distinct',async()=>{
-  const {toggleStatus,sections,tapes,mapMenu,navMenu}=await import('../src/console.ts')
+  const {toggleStatus,sections,mapMenu,navMenu}=await import('../src/console.ts')
   assert.equal(toggleStatus('STATUS'),'CHARACTER STATUS')
   assert.equal(toggleStatus('CHARACTER STATUS'),'DEVICES STATUS')
   assert.equal(toggleStatus('DEVICES STATUS'),'CHARACTER STATUS')
   assert.equal(sections.at(-1),'UTILITIES')
-  assert.ok(!tapes.includes('UTILITIES'))
+  assert.ok(sections.includes('HOLO'))
   assert.deepEqual(mapMenu,['NAVIGATOR','MAP MARKERS'])
   for(const item of ['FAVORITES','RECENT','START / RECALCULATE','STOP NAVIGATION','G2 MAP'])
     assert.ok(navMenu.includes(item))
