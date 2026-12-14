@@ -126,6 +126,7 @@
     </section>
     <section data-tab="DATA" data-label="QUESTS" hidden>
       <h2>QUEST LOG <span id="questCount"></span></h2>
+      <div id="hazardStatus" role="status"></div>
       <form id="questForm">
         <div class="row">
           <input type="text" id="questIn" placeholder="Enter a new quest" maxlength="40" aria-label="Quest title" required />
@@ -206,7 +207,9 @@
     <section data-tab="DATA" data-label="FIELD" hidden>
       <h2>FIELD LOG · GAME ONLY</h2>
       <strong id="fieldStatus"></strong>
-      <p>Choose a fictional expedition or rest. Review the resulting HP and RAD before confirming. No real activity affects these values.</p>
+      <label><input id="questHazards" type="checkbox"> QUEST HAZARDS · OPTIONAL</label>
+      <p class="sub">First completions have a 20% chance of −5 game HP and +5 RAD. One in 20 hits can cause an injury. Safe rest clears it. Undo does not reroll.</p>
+      <p>Choose a fictional expedition or rest. Review the resulting HP and RAD before confirming. Battery readings and movement never affect these values.</p>
       <ul id="trips"></ul>
       <div role="status" id="fieldResult"></div>
       <h2>CONDITION HISTORY</h2>

@@ -149,7 +149,7 @@ export function expedition(w: Wallet, id: string, serial: number, now = Date.now
   const live = migrate(w)
   if (!event || live.serial !== serial || (!live.condition.hp && event.damage > 0)) return
   const economy = JSON.parse(JSON.stringify(live)) as Economy
-  if (!applyCondition(economy.condition, ++economy.serial, now, event.name, -event.damage, event.radiation)) return
+  if (!applyCondition(economy.condition, ++economy.serial, now, event.name, -event.damage, event.radiation, event.id==='rest')) return
   return { caps:w.caps, economy }
 }
 export function post(

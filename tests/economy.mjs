@@ -161,7 +161,7 @@ test('Overseer grants known stock without charging, rerolling or changing reward
   assert.equal(points(w), 0)
 })
 
-import { expedition, grant } from '../src/economy.ts'
+import { expedition, grant, equipped } from '../src/economy.ts'
 import { ceiling, rules } from '../src/condition.ts'
 
 test('legacy wallet keeps stock, purchases, credits and stats when condition is added', () => {
@@ -306,4 +306,63 @@ test('each archive installs once, whether purchased first or earned, with atomic
     assert.deepEqual(migrate(save).scores[a.level], { played: 3, wins: 2, last: 0, best: result(won).score })
     assert.equal(save.economy.ledger.length, 1)
   }
+})
+
+import { injuries, outfits, cellFor } from '../src/wardrobe.ts'
+import { applyHazard, rollHazard } from '../src/condition.ts'
+
+test('all owner sheets have unique cells, injury takes priority, legacy equipment remains owned', () => {
+  const cells = [...outfits.map((o) => cellFor(o.id)), ...injuries.map((i) => cellFor('dust', i))]
+  assert.equal(new Set(cells.map((c) => JSON.stringify(c))).size, 36)
+  assert.deepEqual(cellFor('dust'), { sheet: 1, x: 768, y: 0 })
+  assert.deepEqual(cellFor('dust', 'Left arm'), { sheet: 6, x: 384, y: 0 })
+  assert.deepEqual(cellFor('post', 'All four limbs'), { sheet: 5, x: 768, y: 0 })
+  for (const id of ['dust', 'coil', 'post', 'relaySuit']) {
+    const w = player()
+    migrate(w).owned.push({ id, quantity: 1, source: 'Apparel' })
+    assert.equal(equipped(w, id), id)
+    assert.equal(available(w, id, false), 'LIMIT REACHED')
+  }
+})
+
+test('optional first completion rolls only once and injuries persist until free rest', () => {
+  for (const [enabled, chance] of [
+    [false, 0],
+    [true, 0.2],
+  ]) {
+    const record = {}
+    assert.equal(
+      rollHazard(record, enabled, () => chance),
+      undefined,
+    )
+    assert.equal(
+      rollHazard(record, true, () => 0),
+      undefined,
+    )
+  }
+  const w = player()
+  const e = migrate(w)
+  const record = {}
+  const hit = rollHazard(record, true, () => 0)
+  assert.equal(hit.injury, 'Both arms')
+  assert.equal(
+    rollHazard(JSON.parse(JSON.stringify(record)), true, () => 0),
+    undefined,
+  )
+  applyHazard(e, 'Task #1', hit)
+  assert.equal(e.condition.hp, 95)
+  assert.equal(e.condition.rad, 5)
+  const rolls = [0, 0, 0.9, 0.35]
+  const single = rollHazard({}, true, () => rolls.shift())
+  assert.equal(single.injury, 'Right arm')
+  applyHazard(e, 'Quest #2', single)
+  assert.equal(migrate(JSON.parse(JSON.stringify(w))).condition.injury, 'Both arms')
+  e.condition.hp = 100
+  const draft = expedition(w, 'rest', e.serial)
+  assert.equal(e.condition.injury, 'Both arms')
+  assert.equal(draft.economy.condition.injury, undefined)
+  assert.equal(draft.economy.condition.rad, 10)
+  assert.equal(draft.caps, 0)
+  assert.equal(draft.economy.condition.history.length, 3)
+  assert.equal(expedition(draft, 'rest', draft.economy.serial), undefined)
 })

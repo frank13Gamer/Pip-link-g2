@@ -309,7 +309,7 @@ def run(browser, url):
         page.click("#questAdd")
         command("Complete " + title)
     page.click("#caps")
-    outfits = ["Dustline Ranger","Reactor Mechanic","Radio Scout","Mojave Courier"]
+    outfits = ["NCR Ranger","Power Armor","NCR Grunt","Regulator"]
     for suit in outfits:
         inspect(suit)
         select("#supplies","CONFIRM BUY")
@@ -319,11 +319,38 @@ def run(browser, url):
     frames=set()
     for suit in outfits:
         select("#wardrobe",suit)
+        page.wait_for_function("document.querySelector('#suit').dataset.loaded===document.querySelector('#suit').dataset.outfit")
         frames.add(page.locator("#suit").evaluate("c=>c.toDataURL()"))
     assert len(frames)==4
     page.reload()
     select("#tabs","STAT")
-    expect(page.locator("#wardrobe [aria-pressed=true]")).to_have_text("Mojave Courier")
+    expect(page.locator("#wardrobe [aria-pressed=true]")).to_have_text("Regulator")
+    # Restore a saved injury over an equipped outfit and recover without spending Caps.
+    page.evaluate("""() => {
+      const data=JSON.parse(localStorage.getItem('piplink.browser.v1'))
+      data.economy.condition.injury='Both legs'
+      data.recentPlaces=['43.739,7.427']
+      localStorage.setItem('piplink.browser.v1',JSON.stringify(data))
+    }""")
+    page.reload()
+    select("#tabs","STAT")
+    expect(page.locator("#suit")).to_have_attribute("data-loaded","Both legs")
+    select("#tabs","DATA")
+    select("#sections","FIELD")
+    expect(page.locator("#questHazards")).not_to_be_checked()
+    page.check("#questHazards")
+    page.locator("#trips li").filter(has_text="Safe rest").get_by_text("REVIEW").click()
+    select("#trips","CONFIRM")
+    expect(page.locator("#suit")).to_have_attribute("data-loaded","post")
+    page.reload()
+    expect(page.locator("#questHazards")).to_be_checked()
+    expect(page.locator("#suit")).to_have_attribute("data-loaded","post")
+    select("#tabs","MAP")
+    page.locator("#recentPlaces").get_by_text("USE").click()
+    expect(page.locator("#destination")).to_have_value("43.739,7.427")
+    expect(page.locator("#returnPlace")).to_contain_text("RECENT")
+    expect(page.locator("#routeRadio")).to_be_hidden()
+    select("#tabs","STAT")
     select("#wardrobe","Standard")
     expect(page.locator("#suit")).to_have_attribute("data-outfit","")
     # Verify migrations and that unreadable saves stay byte-for-byte intact.

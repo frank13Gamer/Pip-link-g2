@@ -25,7 +25,7 @@ import {
 } from '@evenrealities/even_hub_sdk'
 import { catalog, dailyActive, dayKey, earn, emptyMetrics, levelOf, milestones, newProgress,
   perkStatus, payout, points, recent, recentLevels, undo, unlock, type Credit, type Progress } from './progression'
-import { rules, outings, summary, ceiling } from './condition'
+import { rollHazard,applyHazard,rules, outings, summary, ceiling } from './condition'
 import { type Economy, expedition, stats, migrate, refresh, shop, bonus, available, prepare, publish, item, nextFriday } from './economy'
 import { version } from '../app.json'
 import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip, calendarDirection } from './hudHeader'
@@ -38,7 +38,7 @@ import { latestFrame } from './frameQueue'
 import { drawFieldPanel, type FieldHour, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
 import {sections as INV_SECTIONS,mapMenu,navigationMenu,navigationActions,toggleStatus,migrateKeys,type Keys,type Service,type Status} from './console'
-import {dress,outfits} from './wardrobe'
+import {artwork,dress,outfits} from './wardrobe'
 import {pool,grant,equipped} from './economy'
 import { drawCondition } from './scoutReference'
 import { BOOT_FRAMES } from './bootFrames'
@@ -48,8 +48,8 @@ import { playerName, mediaBridgeKeyAccepted, mediaHandshakeProtocols, mediaHands
 
 /* ───────────────────────── types & constants ───────────────────────── */
 
-type Task = { credit?: Credit; id: number; text: string; done: boolean }
-type Quest = { credit?: Credit; id: number; title: string; done: boolean; doneAt: number | null; main: boolean; due: number | null; tasks: Task[] }
+type Task = { checkedRisk?:boolean; credit?: Credit; id: number; text: string; done: boolean }
+type Quest = { checkedRisk?:boolean; credit?: Credit; id: number; title: string; done: boolean; doneAt: number | null; main: boolean; due: number | null; tasks: Task[] }
 type Perk = { credit?: Credit; id: number; name: string; streak: number; last: string }
 type Waypoint = { id: number; name: string; lat: number; lng: number }
 type Note = { id: number; text: string; done: boolean }
@@ -67,6 +67,7 @@ type Save = {
   lockedBox?:LockedToken
   rememberPlaces?:boolean
   autoReroute?:boolean
+  hazards?:boolean
   economy?: Economy
   view?:View
   messaging?: Preferences
@@ -135,6 +136,10 @@ async function load(): Promise<Save> {
         || !s.voice || !s.timer || !s.focus) throw new Error('Incomplete save')
       if (!Array.isArray(s.special) || s.special.length !== 7 || !s.special.every(Number.isFinite)) throw Error('Invalid attributes')
       s.quests = s.quests.map(q => ({ ...q, tasks: q.tasks ?? [], due: q.due ?? null, doneAt: q.doneAt ?? (q.done ? Date.now() : null) })) // saves from before subtasks / due times
+      for (const q of s.quests) {
+        if (q.done) q.checkedRisk = true
+        for (const t of q.tasks) if (t.done) t.checkedRisk = true
+      }
       // INV always stored these arrays at the root. Keep them in place for DATA.
       needsRecords = parsed.recordsVersion === undefined
       if (s.recordsVersion !== 1 || !Array.isArray(s.notes) || !Array.isArray(s.lists)) throw Error('Invalid records')
@@ -208,12 +213,37 @@ const questPay = (q: Quest) => (q.main ? 25 : 10)
 function settleQuest(q: Quest) {
   if (!q.tasks.length) return
   const all = q.tasks.every(t => t.done)
-  if (all !== q.done) { q.done = all; q.doneAt = all ? Date.now() : null; payQuest(q) }
+  if (all !== q.done) {
+    q.done = all
+    if (all) q.checkedRisk = true // The last task already rolls once.
+    q.doneAt = all ? Date.now() : null
+    payQuest(q)
+  }
 }
+const pendingHits: (() => void)[] = []
+function completionRisk(record: Task | Quest) {
+  const hit = rollHazard(record, !!S.hazards)
+  if (!hit) return
+  const name = ('tasks' in record ? 'Quest' : 'Task') + ' #' + record.id
+  const apply = () => {
+    const event = applyHazard(wallet(), name, hit)
+    if (event) {
+      const msg = event.name + ' · HP ' + event.deltaHP + ' · RAD +' + event.deltaRAD
+      say('hazardStatus', msg)
+      voiceSay(msg)
+    }
+  }
+  // A purchase may still be committing a snapshot. Apply to the winning
+  // wallet before the pending quest save, including if the purchase fails.
+  if (busy) pendingHits.push(apply)
+  else apply()
+}
+
 function toggleQuest(id: number) { // only for quests without tasks
   const q = S.quests.find(x => x.id === id); if (!q || q.tasks.length) return
   q.done = !q.done; q.doneAt = q.done ? Date.now() : null
   payQuest(q)
+  if (q.done) completionRisk(q)
   changed()
 }
 
@@ -234,7 +264,7 @@ function toggleTask(qid: number, tid: number) {
   const q = S.quests.find(x => x.id === qid); const t = q?.tasks.find(x => x.id === tid)
   if (!q || !t) return
   t.done = !t.done
-  if (t.done) t.credit = earn(S, 'tasks')
+  if (t.done) { t.credit = earn(S, 'tasks'); completionRisk(t) }
   else { undo(S, 'tasks', t.credit); delete t.credit }
   settleQuest(q); changed()
 }
@@ -1290,7 +1320,7 @@ function statText(): string {
     statPair(statusTitle !== 'CHARACTER STATUS' ? 'PHONE ' + (phoneBattery == null ? '--' : phoneBattery + '%') : `HP   ${game.hp}/${ceiling(game)}`, `XP  ${S.xp % 100}/100`),
     statPair(statusTitle !== 'CHARACTER STATUS' ? 'G2 ' + (glassesBattery == null ? '--' : glassesBattery + '%') : `RAD  ${game.rad}/${rules.rad}`, `CAPS  ${S.caps}`),
     statPair(`QUESTS  ${openQ}`, `DAILY  ${pd}/${S.perks.length}`),
-    statPair(dueN ? `! ${dueN} DUE` : 'CARRY', fmtWt(carry)),
+    game.injury ? statPair('INJURY',game.injury.toUpperCase()) : statPair(dueN ? `! ${dueN} DUE` : 'CARRY', fmtWt(carry)),
     statPair('▶ TOGGLE', '▼ CONDITION'),
   ].join('\n')
 }
@@ -2217,12 +2247,29 @@ function sendImage(id: number, name: string, bytes: Uint8Array): Promise<boolean
 
 // Prepare the small monochrome frame during boot and reuse it on subsequent visits.
 let portraitFrame: Promise<Uint8Array> | undefined
+let portraitId = ''
+function portraitKey() {
+  return S.economy!.condition.injury || equipped(S, S.outfit) || 'standard'
+}
 function preparePortrait() {
   const portrait = document.getElementById('scout') as HTMLImageElement
   const { w, h } = IMG_BOX.scout
-  return portraitFrame ??= portrait.decode().then(() => pngBytes(w,h,c => drawCondition(c,portrait,equipped(S,S.outfit))))
-    .catch(error => { portraitFrame = undefined; throw error })
+  const key = portraitKey()
+  if (portraitId !== key) {
+    portraitFrame = undefined
+    portraitId = key
+  }
+  return (portraitFrame ??= Promise.all([
+    portrait.decode(),
+    artwork(equipped(S, S.outfit), S.economy!.condition.injury),
+  ])
+    .then(([, art]) => pngBytes(w, h, (c) => drawCondition(c, portrait, art)))
+    .catch((error) => {
+      if (portraitId === key) portraitFrame = undefined
+      throw error
+    }))
 }
+
 if (inEven) void preparePortrait().catch(() => {})
 
 let layoutEpoch = 0
@@ -2267,12 +2314,12 @@ async function syncImages() {
     return
   }
   if (laidOut === 'scout') {
-    const key = equipped(S, S.outfit) || 'standard'
+    const key = portraitKey()
     if (imgSent[IMG.scout] === key) return
     const box = IMG_BOX.scout
     try {
       const bytes = await preparePortrait()
-      if (current() && key === (equipped(S,S.outfit) || 'standard') && await sendImage(IMG.scout, box.name, bytes) && current()) imgSent[IMG.scout] = key
+      if (current() && key === portraitKey() && await sendImage(IMG.scout, box.name, bytes) && current()) imgSent[IMG.scout] = key
     } catch (error) {
       console.error('CONDITION portrait unavailable', error)
     }
@@ -2765,6 +2812,11 @@ function refreshClocks() {
   $('lapTimes').textContent = swLaps.map((t, i) => `LAP ${i + 1}  ${hms(t)}`).join(' · ')
 }
 
+const hazardSwitch=$<HTMLInputElement>('questHazards')
+hazardSwitch.checked=!!S.hazards
+const hazardLabel=()=>say('hazardStatus',S.hazards?'QUEST HAZARDS ON · 20% RISK · DATA / FIELD':'')
+hazardSwitch.onchange=()=>{S.hazards=hazardSwitch.checked;hazardLabel();changed()}
+hazardLabel()
 let selectedTrip = ''
 let lastField = ""
 function renderField() {
@@ -2779,7 +2831,7 @@ function renderField() {
     (ceiling(c) < c.base ? ' · RAD limits HP · base ' + c.base : '')
   say('fieldStatus',detail)
   say('packStatus',detail)
-  say('gameStatus',detail.slice(summary(c).length).replace(/^ · /,''))
+  say('gameStatus', (c.injury?'INJURY · '+c.injury+' · Safe rest in DATA → FIELD. ':'')+detail.slice(summary(c).length).replace(/^ · /,''))
   setKids('trips', ...outings.map(t => {
     const draft = expedition(S,t.id,e.serial)
     const preview = draft ? summary(draft.economy.condition) : t.damage < 0 ? 'HP at maximum' : 'Rest first'
@@ -3152,6 +3204,7 @@ async function commitPack(draft:NonNullable<ReturnType<typeof prepare>>,label:st
     receipt = 'SAVE FAILED · NO CHANGE'
   } finally {
     busy = writing = false
+    for (const apply of pendingHits.splice(0)) apply()
     if (pending) void save()
     renderPhone()
     void render()
@@ -3275,14 +3328,28 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('pageshow', checkStock)
 
+let phonePortrait = ''
 function renderSuit() {
   const id = equipped(S, S.outfit)
+  const injury = wallet().condition.injury
   const layer = $<HTMLCanvasElement>('suit')
-  if (layer.dataset.outfit !== id) {
+  const key = portraitKey()
+  if (phonePortrait !== key) {
+    phonePortrait = key
     const c = layer.getContext('2d')!
     c.clearRect(0, 0, 384, 384)
-    dress(c, id)
     layer.dataset.outfit = id
+    layer.dataset.injury = injury ?? ''
+    delete layer.dataset.loaded
+    void artwork(id, injury)
+      .then((art) => {
+        if (phonePortrait !== key) return
+        dress(c, art)
+        layer.dataset.loaded = key
+      })
+      .catch(() => {
+        if (phonePortrait === key) phonePortrait = ''
+      })
   }
   const choices = [{ id: '', name: 'Standard' }, ...outfits.filter((i) => equipped(S, i.id))]
   setKids(
@@ -3303,6 +3370,7 @@ function renderSuit() {
     }),
   )
 }
+
 if (inEven) {
   for (const [id, control] of [
     ['osCompass', 'compassChk'],

@@ -39,7 +39,7 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 
 ## Character progression
 
-Swipe on the STAT home screen for condition, character perks, milestones, statistics, active effects and progress. Press to return home. On the phone, open **DATA → FIELD** to preview an expedition or rest. Only confirmed game actions and recovery items change HP and RAD. Nothing here measures health.
+Swipe on the STAT home screen for condition, character perks, milestones, statistics, active effects and progress. Press to return home. On the phone, open **DATA → FIELD** to preview an expedition or rest. Expeditions, optional quest hazards and recovery affect game HP and RAD. Nothing here measures health.
 
 ![STAT home with character and quest counters around the owner-supplied figure with outstretched arms](docs/images/condition.png)
 
@@ -56,15 +56,17 @@ Quest progress, settings, tracked markers, timers and focus countdowns use the E
 
 ## STAT wardrobe
 
-| Dustline Ranger | Reactor Mechanic | Radio Scout | Mojave Courier |
+| NCR Ranger | Power Armor | NCR Grunt | Regulator |
 | --- | --- | --- | --- |
-| ![Wide hat and duster](docs/images/Dustline.png) | ![Work helmet and bolt](docs/images/Reactor.png) | ![Headset and field radio](docs/images/Radio.png) | ![Cap and mail satchel](docs/images/Mojave.png) |
+| ![NCR Ranger](docs/images/dust.png) | ![Power Armor](docs/images/coil.png) | ![NCR Grunt](docs/images/relaySuit.png) | ![Regulator](docs/images/post.png) |
 
-*These are [browser editor captures](docs/images/wardrobe.png) at 144 × 144 pixels. The G2 display still needs a physical check.*
+*Chromium editor captures using saved outfits from [Frankie’s artwork](https://github.com/frank13Gamer/Pip-link-g2/issues/22#issuecomment-7717753673). G2 contrast still needs checking.*
+
+Enable **DATA → FIELD → QUEST HAZARDS** to add fictional HP and RAD risk to first completions. Rare injuries display dotted outlines until **Safe rest**. [Rules and recovery](docs/economy.md#quest-hazards).
 
 Choose **VISIT BOS** under the STAT figure. Each outfit costs 25 Caps. Select an owned outfit under **STAT → STATUS** or choose **Standard** to remove it. The choice carries over between sessions. Outfits are cosmetic and separate from the weather recommendations in INV → APPAREL.
 
-In the Even phone app, **SYSTEM → OVERSEER** opens [settings and item grants](docs/system.md#overseer). It can issue any catalog item, including all four outfits, without spending Caps.
+In the Even phone app, **SYSTEM → OVERSEER** opens [settings and item grants](docs/system.md#overseer). It can issue any catalog item, including all 24 outfits, without spending Caps.
 
 ## Spend Caps offline
 
@@ -142,7 +144,7 @@ If recognition fails, check permission, language pack, pairing and the running h
 
 ### Optional online services
 
-To use the glasses microphone or cloud phone audio, enable **Use cloud transcription**, choose OpenAI or Groq and a microphone, tap **SAVE** and add that provider’s key in **SYSTEM → KEYS**. Existing keys alone do not enable cloud mode. Even bridge storage holds the key with your app data. The selected provider receives the key and recorded WAV audio and may charge for transcription. Pip-Link does not save raw audio. Switching providers retains each provider’s key separately. Use **REMOVE** beside a key to forget it. Pip-Link does not encrypt keys in the Even save. For microphone errors check Even permissions and the G2 connection. Check the phone sample rate if phone audio sounds incorrect.
+To use the glasses microphone or cloud phone audio, enable **Use cloud transcription**, choose OpenAI or Groq and a microphone, tap **SAVE** and add that provider’s key in **SYSTEM → KEYS**. Existing keys alone do not enable cloud mode. Even bridge storage holds the key with your app data. The selected provider receives the key and recorded WAV audio and may charge for transcription. Pip-Link does not save raw audio. Switching providers retains each provider’s key separately. Use **REMOVE** beside a key to forget it. The speech keys are unencrypted in the Even save. For microphone errors check Even permissions and the G2 connection. Check the phone sample rate if phone audio sounds incorrect.
 
 **Optional WebView speech** and keyboard dictation use the phone’s own services and may transmit audio online. Use typed input if you need offline entry on an unsupported device.
 
