@@ -217,3 +217,12 @@ test('STAT cycles read-only views and G2 menus keep utilities and navigation dis
   for(const item of ['FAVORITES','RECENT','START / RECALCULATE','STOP NAVIGATION','G2 MAP'])
     assert.ok(navMenu.includes(item))
 })
+
+test('navigation offers contextual RADIO only during guidance and always keeps a way back', async()=>{
+  const {navigationMenu,navigationActions}=await import('../src/console.ts')
+  assert.ok(!navigationMenu(false).includes('RADIO'))
+  assert.equal(navigationMenu(true).at(-1),'RADIO')
+  assert.deepEqual(navigationActions(false,true),[['BACK','']])
+  assert.deepEqual(navigationActions(true,false).map(a=>a[1]),['','play_pause','prev','next'])
+  assert.deepEqual(navigationActions(true,true).slice(-2).map(a=>a[1]),['vol_down','vol_up'])
+})

@@ -170,6 +170,7 @@ def run(browser, url):
     expect(page.locator("#favorites")).to_contain_text("central station")
     expect(page.locator("#road")).to_be_hidden()
     expect(page.locator("#roadScale")).to_be_hidden()
+    expect(page.locator("#routeRadio")).to_be_hidden()
     expect(page.locator("#mapMode")).to_have_text("G2 · TURNS ONLY")
     page.click("#mapSetup")
     expect(page.locator("#mapsKey")).to_be_visible()

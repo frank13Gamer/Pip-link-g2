@@ -30,7 +30,7 @@ import { setupTerminal } from './terminal'
 import { latestFrame } from './frameQueue'
 import { drawFieldPanel, type FieldHour, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
-import {sections as INV_SECTIONS,tapes,mapMenu,navMenu,toggleStatus,migrateKeys,type Keys,type Service,type Status} from './console'
+import {sections as INV_SECTIONS,tapes,mapMenu,navigationMenu,navigationActions,toggleStatus,migrateKeys,type Keys,type Service,type Status} from './console'
 import {dress,outfits} from './wardrobe'
 import {pool,grant,equipped} from './economy'
 import { drawCondition } from './scoutReference'
@@ -989,6 +989,8 @@ function connectBridge() {
     try {
       const m = JSON.parse(ev.data) as unknown
       if (mediaSnapshotAccepted(m) && typeof m.error === 'string') {
+        playerErrorUntil = Date.now()+4000
+        renderRouteRadio()
         say('radioMsg', 'No active player or unsupported control.')
         voiceSay('CHECK PLAYER OR CONTROL')
         return
@@ -1564,6 +1566,51 @@ let phoneFrame = ''
 let lastPhoneDraw = 0
 let stopped = false
 let navigating = false
+let arrived = false
+let radioIndex = 0
+let panelOpen = false
+let playerErrorUntil = 0
+const liveRoute = () => !!route && navigating && !stopped && !arrived
+
+function mapPlayer() {
+  const connected = S.radio && wsState === 'open'
+  const available = connected && !!media && !!(media.sourceApp || (media.title && media.title !== 'No Track'))
+  const actions = navigationActions(available,media?.volume != null)
+  if (radioIndex >= actions.length) radioIndex = 0
+  const text = !connected ? 'RADIO DISCONNECTED' : !available ? 'NO ACTIVE PLAYER' :
+    Date.now() < playerErrorUntil ? 'CHECK PLAYER OR CONTROL' :
+    [media!.isPlaying ? 'ON AIR' : 'PAUSED', media!.title || media!.sourceApp, media!.artist].filter(Boolean).join(' · ')
+  return {actions,text:text.replace(/\s+/g,' ')}
+}
+function openPanel(open: boolean) {
+  panelOpen = open && liveRoute()
+  radioIndex = playerErrorUntil = 0
+  renderRouteRadio()
+  void render()
+}
+function routeCommand(command: string) {
+  if (!panelOpen || !liveRoute() || !mapPlayer().actions.some(a=>a[1]===command)) return
+  if (!command) return openPanel(false)
+  try { if (sendCmd(command)) return } catch { /* connection closed during dispatch */ }
+  playerErrorUntil = Date.now()+4000
+  renderRouteRadio()
+  void render()
+}
+function renderRouteRadio() {
+  $('routeRadio').hidden = !liveRoute()
+  if (!liveRoute()) panelOpen = false
+  const button = $('routePlayer')
+  button.setAttribute('aria-expanded',String(panelOpen))
+  say('routePlayer',panelOpen ? 'CLOSE RADIO' : 'RADIO')
+  const {actions,text} = mapPlayer()
+  say('routeTrack',panelOpen ? text : '')
+  for (const [i,el] of Array.from($('routeActions').children).entries())
+    (el as HTMLElement).hidden = !panelOpen || i+1 >= actions.length
+}
+function playerLine() {
+  const {actions,text} = mapPlayer()
+  return fitPx('RADIO  ['+actions[radioIndex][0]+']  '+text, BODY_PX)
+}
 let activePlace = ''
 let previousProgress: number | undefined
 let weakFix = false
@@ -1594,6 +1641,7 @@ function updateMatch() {
     return
   }
   progress = locate(route, origin(fix), fix.accuracy ?? 25, previousProgress)
+  if (progress?.arrived) { arrived = true; panelOpen = false }
   if (progress) previousProgress = progress.progress
 }
 function guide() {
@@ -1622,7 +1670,8 @@ function clearRoute() {
   progress = undefined
   previousProgress = undefined
   activePlace = ''
-  navigating = false
+  navigating = arrived = panelOpen = false
+  renderRouteRadio()
   say('routeStatus', '')
   renderMapPanel()
   void render()
@@ -1688,7 +1737,7 @@ function mapText(): string {
   const lastHeading = direction()
   const hdg = lastHeading != null ? compass(lastHeading) : '--'
   const spd = mph(fresh() ? fix?.speed : undefined) + ' MPH'
-  if (mapPage === 'controls') return ['NAVIGATOR', ...plainRows(navMenu.map(item =>
+  if (mapPage === 'controls') return ['NAVIGATOR', ...plainRows(navigationMenu(liveRoute()).map(item =>
     item === 'G2 MAP' ? 'G2 MAP · ' + (S.turnsOnly ? 'OFF' : 'ON') : item), navChoice, 5)].join('\n')
   if (mapPage === 'menu') return ['MAP  //  FIELD TERMINAL', ...plainRows(mapMenu, mapChoice, 5)].join('\n')
   if (mapPage === 'favorites' || mapPage === 'recentPlaces') {
@@ -1699,10 +1748,10 @@ function mapText(): string {
       places.length ? 'PRESS TO SET DESTINATION' : 'NO PLACES SAVED'].join('\n')
   }
   if (mapPage === 'navigator') {
-    if (route && navigating && S.turnsOnly) {
+    if (route && navigating && (S.turnsOnly || panelOpen)) {
       const [cue,remaining] = guide()
       return [spd + '   Google Maps', ...wrapPx(cue,BODY_PX,2), fitPx(remaining || '', BODY_PX),
-        fitPx(progress?.then ? 'Then ' + progress.then : '',BODY_PX), 'PRESS FOR NAVIGATOR'].join('\n')
+        panelOpen && liveRoute() ? playerLine() : fitPx(progress?.then ? 'Then ' + progress.then : '',BODY_PX), panelOpen ? 'SWIPE · PRESS TO SELECT' : 'PRESS FOR NAVIGATOR'].join('\n')
     }
     const turn = fieldFresh() && directions
     const status = stopped ? 'STOPPED' : !fresh() ? (weakFix ? 'GPS WEAK' : 'WAITING FOR GPS') : 'NAVIGATOR'
@@ -1885,7 +1934,7 @@ function navContent(): Record<number, string> {
   return {
     [C.hdr]: fitPx((p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating ? 'OFF ROUTE' : 'PREVIEW') + (tilted() ? '     3D' : '     2D'), 560),
     [C.body]: wrapPx(cue, 560, 2).join('\n'),
-    [C.cmp]: fitPx(then ? 'Then  ' + then : 'PRESS FOR NAVIGATOR', 560),
+    [C.cmp]: panelOpen && liveRoute() ? playerLine() : fitPx(then ? 'Then  ' + then : 'PRESS FOR NAVIGATOR', 560),
     [C.clk]: [mph(fix?.speed) + ' MPH', fmtDist(p?.remaining ?? route!.length) + (duration == null ? '' : ' · ' + duration + ' MIN'),
       duration == null ? 'ETA --' : 'ETA ' + time(Date.now() + p!.seconds * 1000)].map(x=>fitPx(x,272)).join('\n'),
     [C.foot]: time(Date.now()) + '  GPS',
@@ -2107,6 +2156,7 @@ function toAct(ev: EvenHubEvent): { act: Act; label: string } | null {
 
 function setTab(i: number) {
   tab = ((i % TABS.length) + TABS.length) % TABS.length
+  panelOpen = false
   mapPage = 'menu'; directions = ''
   if(tab===T.MAP){stopped=false;updateMatch()}
   characterPage = 0; statusTitle = 'STATUS'; qOpen = null; holo = invSec === 4 ? 'utils' : 'menu'; calEdit = false; calView = 'main'
@@ -2187,9 +2237,11 @@ function handle(act: Act) {
     return
   }
   if (tab === T.MAP && mapPage === 'controls') {
-    navChoice = nav(act, navChoice, navMenu.length)
+    const navMenu = navigationMenu(liveRoute())
+    navChoice = nav(act, Math.min(navChoice,navMenu.length-1), navMenu.length)
     if (act !== 'select') return
     switch (navMenu[navChoice]) {
+      case 'RADIO': mapPage = 'navigator'; openPanel(true); break
       case 'VIEW GUIDANCE': mapPage = 'navigator'; break
       case 'FAVORITES': mapPage = 'favorites'; placeCursor = 0; break
       case 'RECENT': mapPage = 'recentPlaces'; placeCursor = 0; break
@@ -2210,6 +2262,12 @@ function handle(act: Act) {
     return
   }
   if (tab === T.MAP && mapPage === 'navigator') {
+    if (panelOpen && liveRoute()) {
+      const actions = mapPlayer().actions
+      radioIndex = nav(act,radioIndex,actions.length)
+      if (act === 'select') routeCommand(actions[radioIndex][1])
+      return
+    }
     if (act === 'select') { mapPage = 'controls'; navChoice = 0 }
     else {
       projection.value = act === 'up' ? '2d' : '3d'
@@ -3019,6 +3077,7 @@ function renderPhone() {
 }
 
 function renderRadioPhone() {
+  renderRouteRadio()
   const idle = !media || (!media.sourceApp && (!media.title || media.title === 'No Track'))
   for (const id of ['rPlay','rNext','rPrev','rBack','rFwd','rVd','rVu']) {
     $<HTMLButtonElement>(id).disabled = wsState !== 'open'
@@ -3131,7 +3190,11 @@ $('recenter').onclick = () => {
   road.recenter()
   phoneFrame = ''
 }
+$('routePlayer').onclick = () => openPanel(!panelOpen)
+for (const [name,command] of navigationActions(true,true).slice(1))
+  $('routeActions').append(btn(name,()=>routeCommand(command)))
 function renderMapPanel() {
+  renderRouteRadio()
   if (document.hidden || routeInput.closest('section')?.hidden) return
   const pos = !hidden && !stopped && fresh() ? fix : null
   const heading = direction()
