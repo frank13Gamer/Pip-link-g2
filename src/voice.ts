@@ -5,7 +5,11 @@ export type Timer = 'timer' | 'focus' | 'stopwatch'
 type Setting = 'radio' | 'compass' | 'overlay'
 type Target = 'quest' | 'task' | 'habit' | 'objective' | 'event' | 'list' | 'item' | 'note' | 'marker'
 export type VoiceCmd =
-  | { kind: 'wake' | 'finder' }
+  | { kind: 'wake' | 'finder' | 'exit' }
+  | { kind: 'pin'; name: string }
+  | { kind: 'inventory'; target: 'gear' | 'aid'; action: 'add' | 'mark' | 'unpack'; name: string }
+  | { kind: 'navigation'; action: 'start' | 'stop' | 'preview' | 'recalculate' | '2d' | '3d' }
+  | { kind: 'place'; group: 'favorites' | 'recentPlaces'; name: string }
   | { kind: 'camera'; action: 'open' | 'photo' | 'video' | 'stop' }
   | { kind: 'setting'; setting: Setting; on: boolean }
   | { kind: 'section'; name: string }
@@ -64,6 +68,22 @@ export function parseCommand(raw: string): VoiceCmd | null {
   const alias = aliases.get(t)
   if (alias) return alias
   let m: RegExpMatchArray | null
+  if (/^(?:close|exit|quit) (?:the )?(?:app|application|pip link|piplink)$/.test(t)) return { kind:'exit' }
+  if ((m = t.match(/^(?:mark (?:here|my location|current location|compass)|(?:add|save|drop|set) (?:a )?(?:compass |map )?(?:marker|pin|waypoint))(?: (?:called |named )?(.+))?$/)))
+    return { kind:'pin', name: m[1] ? cap(m[1]) : '' }
+  if ((m = t.match(/^(add|mark|check off|pack|unpack) (?:a |the )?(gear|weapons?|aid) (?:item )?(.+?)(?: as packed)?$/))) {
+    const target = m[2] === 'aid' ? 'aid' : 'gear'
+    if (target === 'aid' && ['pack','unpack'].includes(m[1])) return null
+    return { kind:'inventory', target, action:m[1] === 'add' ? 'add' : m[1] === 'unpack' ? 'unpack' : 'mark', name:m[3] }
+  }
+  if ((m = t.match(/^(start|stop|preview|recalculate) (?:the )?(?:map )?(?:navigation|navigator|route|directions)$/)))
+    return { kind:'navigation', action:m[1] as 'start'|'stop'|'preview'|'recalculate' }
+  if ((m = t.match(/^(?:switch to |show |set )?(?:map )?(2|3|two|three) ?d(?: map)?$/)))
+    return { kind:'navigation', action:['2','two'].includes(m[1]) ? '2d':'3d' }
+  if ((m = t.match(/^(?:select|use|navigate to) (?:map )?(favorite|recent) (.+)$/)))
+    return { kind:'place', group:m[1] === 'favorite' ? 'favorites':'recentPlaces', name:m[2] }
+  if ((m = t.match(/^(?:show|open|go to) (?:the )?(?:map )?(navigator|navigation|markers|favorites|recents|recent destinations)$/)))
+    return { kind:'section', name:m[1] === 'navigation' ? 'navigator' : m[1] === 'recent destinations' ? 'recents' : m[1] }
   if (/^(?:show|wake|restore) (?:the )?(?:hud|display|screen)$/.test(t)) return { kind: 'wake' }
   if (/^(?:find|ring|locate) (?:my |the )?phone$/.test(t)) return { kind: 'finder' }
   if (/^(?:open|launch) (?:the )?camera$/.test(t)) return { kind: 'camera', action: 'open' }
@@ -74,8 +94,8 @@ export function parseCommand(raw: string): VoiceCmd | null {
     return { kind: 'setting', setting: m[1] as Setting, on: m[2] === 'on' }
   if ((m = t.match(/^(?:turn |switch )?(on|off|enable|disable) (?:the )?(radio|overlay|compass)$/)))
     return { kind: 'setting', setting: m[2] as Setting, on: ['on','enable'].includes(m[1]) }
-  if ((m = t.match(/^(?:show|open|go to) (?:the )?(notes|lists|utilities|clock|calendar|habits|objectives|perks|condition|gear|apparel|aid)$/)))
-    return { kind: 'section', name: m[1] }
+  if ((m = t.match(/^(?:show|open|go to) (?:the )?(?:inventory |inv |data |holo |holotape |stat )?(notes|lists|list|utilities|clock|calendar|habits|objectives|perks|condition|gear|weapons|apparel|aid)$/)))
+    return { kind: 'section', name: m[1] === 'weapons' ? 'gear' : m[1] === 'list' ? 'lists' : m[1] }
   if ((m = t.match(/^(navigate|walk|drive) to (.+)$/)))
     return { kind: 'route', mode: m[1] === 'walk' ? 'walking' : 'driving', destination: m[2] }
   if ((m = t.match(/^add (item|task) (.+) to (?:the )?(list|quest) (.+)$/))) {
@@ -222,6 +242,7 @@ export const VOICE_PRESETS: Record<string, { base: string; model: string }> = {
 // Let reversible intents through. A generic select can trigger a purchase or camera.
 export function speechGuard(cmd: VoiceCmd, uncertain: boolean) {
   if (!uncertain) return ''
+  if (cmd.kind === 'exit' || cmd.kind === 'navigation' || cmd.kind === 'place') return 'UNCERTAIN · REPEAT COMMAND'
   if (cmd.kind === 'edit' && cmd.remove) return 'DELETE UNCERTAIN · USE MANUAL DELETE'
   if (cmd.kind === 'clock' && cmd.op === 'reset') return 'RESET UNCERTAIN · USE CLOCK'
   if (cmd.kind === 'camera' && cmd.action !== 'stop') return 'CAMERA UNCERTAIN · USE UTILITIES'

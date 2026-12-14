@@ -64,6 +64,9 @@ export class RoadMap {
     if (this.ready)
       this.port?.postMessage({ camera: { center, tilt: tilted ? 45 : 0, heading: tilted ? (heading ?? 0) : 0 } })
   }
+  zoom(level: 12 | 17) {
+    if (this.ready) this.port?.postMessage({ zoom: level })
+  }
   recenter() {
     this.port?.postMessage({ recenter: true })
   }

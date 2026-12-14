@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pip-Boy TASK.IO</title>
   <link rel="icon" href="./icon.png">
-  <script type="module" crossorigin src="./assets/index-BCsO0ixt.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-icP963Qm.css">
+  <script type="module" crossorigin src="./assets/index-DwXNtPYS.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-0mnnx9QM.css">
 </head>
 <body>
   <header>
@@ -84,6 +84,7 @@
       <h2>LOCAL FORECAST</h2>
       <div class="row"><button id="wxRefresh">REFRESH WEATHER</button></div>
       <div class="sub" id="wxState"></div>
+      <div id="forecastPanels"></div>
       <div class="sub">Weather comes from Open-Meteo. Your location is rounded to about 1 km before it is sent.</div>
     </section>
     <section data-tab="INV" data-label="AID" hidden>
@@ -97,7 +98,7 @@
       <ul id="aidList"></ul>
     </section>
     <section data-tab="INV" data-label="LISTS" hidden>
-      <h2>SHOPPING LISTS</h2>
+      <h2>LISTS</h2>
       <div class="row"><input type="text" id="listName" placeholder="New list name" maxlength="24" /><button id="listAdd">ADD LIST</button></div>
       <div id="shopLists"></div>
     </section>
@@ -121,7 +122,7 @@
       <div class="row"><button id="torchBtn">TURN FLASHLIGHT ON</button></div>
       <h2>REMOTE CAMERA</h2>
       <select id="cameraMode" aria-label="Camera mode"><option value="inline">EVEN VIEWFINDER</option><option value="native">NATIVE · ROB-CO LINK</option></select>
-      <div class="sub">Keep the preview visible. Video is silent. Pair ROB-CO Link 3.6 to save to Android. Native mode needs its own open viewfinder.</div>
+      <div class="sub">Keep the preview visible. Video is silent. Pair ROB-CO Link 3.7 to save to Android. Native mode needs its own open viewfinder.</div>
       <div id="cameraMsg" role="status"></div><a id="lastCapture" hidden>DOWNLOAD UNSAVED CAPTURE</a>
       <dialog id="viewfinder">
         <h2>ROB-CO · LIVE VIEW</h2><video muted playsinline autoplay></video>
@@ -231,6 +232,7 @@
       </div>
       <div id="credit" translate="no" hidden>Google Maps</div>
       <iframe id="road" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="Google Maps road map" hidden></iframe>
+      <div class="row" id="roadScale" hidden><button id="cityRoads">STREETS</button><button id="highways">HIGHWAYS</button></div>
       <div id="schematicLabel" class="sub" hidden>SCHEMATIC · NO ROAD BASEMAP</div>
       <canvas id="terrain" width="600" height="300" hidden aria-label="Route schematic"></canvas>
       <div class="sub" id="mapTiming"></div>
@@ -244,7 +246,7 @@
       <div class="row"><button id="mapHud">SHOW MAP ON G2</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · TILTED</option></select></div>
       <div class="sub">Set up before travel. Opening Maps shares the destination. New route requests share precise GPS with Google and may incur charges. Walking routes may omit safe paths. Follow posted signs.</div>
       <details><summary>PHONE ROAD MAP · OPTIONAL</summary>
-        <p>Use a restricted Maps JavaScript + Routes key for this session. Loading the map shares location with Google and can incur charges. STOP releases the map. Without it, use a paired ROB-CO Link 3.6 Routes key for a schematic.</p>
+        <p>Use a restricted Maps JavaScript + Routes key for this session. Loading the map shares location with Google and can incur charges. STOP releases the map. Without it, use a paired ROB-CO Link 3.7 Routes key for a schematic.</p>
         <input type="password" autocomplete="off" id="mapKey" placeholder="Restricted Maps browser key">
         <div class="row"><button id="connectRoad">LOAD MAP</button><button id="disconnectRoad">REMOVE KEY</button></div>
       </details>

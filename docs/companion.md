@@ -10,7 +10,7 @@ The companion selects an active playing Android media session first, otherwise t
 
 Commands are UTF-8 JSON text: `{ "type": "ui_visible" }`, `{ "type": "ui_hidden" }`, `{ "type": "play_pause" }`, `{ "type": "next" }`, `{ "type": "prev" }`, `{ "type": "seek", "seconds": 10 }`, and `{ "type": "volume", "delta": -1 }`. Seek requests are bounded to ±300 seconds. A media action is dispatched only if supported by the active controller. Volume adjusts the music stream by one step.
 
-Snapshots identify the source as `app: "robco-link", version: 1` and include `title`, `artist`, `isPlaying`, `position` and `duration` (milliseconds), plus optional `speed` (playback rate), `volume` and `sourceApp`. Do not treat a successful WebSocket connection as confirmation that a player is active or a command succeeded; check later snapshots.
+Snapshots identify the source as `app: "robco-link", version: 1` and include `title`, `artist`, `isPlaying`, `position` and `duration` (milliseconds), plus optional `speed` (playback rate), `volume` and `sourceApp`. Version 3.7 also sends an optional `sourceLabel` for the current Android session when available. Known player and browser packages take precedence. Do not treat a successful WebSocket connection as confirmation that a player is active or a command succeeded; check later snapshots.
 
 The media listener follows active session changes while the bridge runs. The phone and glasses advance progress using the reported playback rate. An unsupported control produces an error frame and leaves the connection open. FORGET closes the media connection and disables RADIO.
 

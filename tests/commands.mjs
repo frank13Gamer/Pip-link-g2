@@ -149,3 +149,33 @@ test('confidence cannot veto a parsed routine intent, but guards sensitive comma
     assert.equal(speechGuard(cmd,false),'')
   }
 })
+
+import { playerName } from '../src/mediaBridge.ts'
+import { calendarDirection } from '../src/hudHeader.ts'
+test('calendar date edits move earlier on up and later on down', () => {
+  assert.deepEqual(['up','down','select'].map(calendarDirection), [-1,1,0])
+})
+test('player labels preserve music variants and distinguish browser broadcasts', () => {
+  assert.equal(playerName('com.google.android.youtube'), 'YouTube')
+  assert.equal(playerName('com.google.android.apps.youtube.music'), 'YouTube Music')
+  assert.equal(playerName('com.spotify.music'), 'Spotify')
+  assert.equal(playerName('com.apple.android.music'), 'Apple Music')
+  assert.equal(playerName('com.android.chrome'), 'RADIO BROADCAST')
+  assert.equal(playerName('org.mozilla.firefox'), 'RADIO BROADCAST')
+  assert.equal(playerName('local.player','Local\nPlayer'), 'Local Player')
+  assert.equal(playerName('unknown'), 'MEDIA PLAYER')
+})
+test('MAP voice handles saved places, markers, nested pages and exit confidence', async () => {
+  const { speechGuard } = await import('../src/voice.ts')
+  assert.deepEqual(parseCommand('select favorite South Pier'),{kind:'place',group:'favorites',name:'south pier'})
+  assert.deepEqual(parseCommand('add compass marker called Tent'),{kind:'pin',name:'Tent'})
+  for (const [phrase,name] of [['map navigator','navigator'],['map markers','markers'],['holo clock','clock'],['inventory notes','notes'],['list','lists']])
+    assert.deepEqual(parseCommand('open '+phrase),{kind:'section',name})
+  for (const text of ['close app','exit Pip-Link','start navigation','stop route','preview directions','recalculate route']) {
+    const cmd = parseCommand(text)
+    assert.ok(cmd,text)
+    assert.ok(speechGuard(cmd,true),text)
+    assert.equal(speechGuard(cmd,false),'')
+  }
+  assert.equal(parseCommand('close app tomorrow'),null)
+})

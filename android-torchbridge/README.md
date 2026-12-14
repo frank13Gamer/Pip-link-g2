@@ -1,6 +1,6 @@
-# ROB-CO Link 3.6 for Android
+# ROB-CO Link 3.7 for Android
 
-[Download the test APK](ROB-CO-Link-3.6-test.apk) · [Checksums and device checks](../docs/device-checks.md)
+[Download the test APK](ROB-CO-Link-3.7-test.apk) · [Checksums and device checks](../docs/device-checks.md)
 
 ROB-CO Link brings the active Android player to Pip-Link’s RADIO tab. It also provides the phone finder, rear flashlight and optional offline speech. One service runs on the same phone as Even. Glance Companion is no longer required.
 
@@ -31,6 +31,10 @@ Open this folder in Android Studio with JDK 17, Gradle 8.7 and Android SDK 34. B
 **EVEN VIEWFINDER** keeps the Even phone app in front. Allow camera permission for Even. The paired bridge saves a JPEG or a silent MP4/WebM clip from the visible viewfinder via local HTTP. It does not forward captures to an external service. Wait for the gallery or app files confirmation. See the [phone and ring steps](../README.md#field-tools-and-device-status).
 
 **NATIVE** uses the separate ROB-CO Link camera. Select this mode in Pip-Link before switching apps. Grant camera permission to ROB-CO Link, open its remote camera manually and keep it visible. A request while closed can offer a notification to open the camera. The notification itself never takes a photo. Use the capture controls after the preview appears. Native recording supports up to five minutes. Choose **FLIP CAMERA** in the open viewfinder or on the G2 camera page to switch front and rear cameras. Stop recording before switching. Close the native camera on Android.
+
+## Player names
+
+The helper reports the current media session package and its Android label when available. The display recognizes popular player packages even when Android limits label lookup. Recognized browser sessions appear as RADIO BROADCAST. No browsing history or page URL is needed.
 
 ## Google Maps
 

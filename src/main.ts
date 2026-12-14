@@ -20,13 +20,13 @@ import { catalog, dailyActive, dayKey, earn, emptyMetrics, levelOf, milestones, 
   perkStatus, payout, points, recent, recentLevels, undo, unlock, type Credit, type Progress } from './progression'
 import { type Economy, migrate, refresh, shop, bonus, available, prepare, publish, item, nextFriday } from './economy'
 import { version } from '../app.json'
-import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip } from './hudHeader'
+import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip, calendarDirection } from './hudHeader'
 import { listenOffline } from './offlineSpeech'
 import { RoadMap } from './road'
 import { bridgePlan,geometry,locate,schematic,smooth,validFix,type Plan,type Route,type RawStep,type View } from './guidance'
 import { directionsUrl, remember, mph, turnArrow, type Mode as TravelMode } from './navigation'
 import { setupTerminal } from './terminal'
-import { drawIcon, drawSky, type Icon, type Sky } from './icons'
+import { drawFieldPanel, type FieldHour, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
 import {cameraPanel} from './camera'
 import {dress,outfits} from './wardrobe'
@@ -35,7 +35,7 @@ import { drawCondition } from './scoutReference'
 import { BOOT_FRAMES } from './bootFrames'
 import { getTextWidth } from '@evenrealities/pretext'
 import { normalize, parseCommand, speechGuard, matches, toBytes, rms16, wav16, transcribe, VOICE_PRESETS, type VoiceCmd, type TabName } from './voice'
-import { mediaBridgeKeyAccepted, mediaHandshakeProtocols, mediaHandshakeAccepted, mediaSnapshotAccepted, playbackPosition, mediaSnapshotUsable, mediaWireCommand } from './mediaBridge'
+import { playerName, mediaBridgeKeyAccepted, mediaHandshakeProtocols, mediaHandshakeAccepted, mediaSnapshotAccepted, playbackPosition, mediaSnapshotUsable, mediaWireCommand } from './mediaBridge'
 
 /* ───────────────────────── types & constants ───────────────────────── */
 
@@ -768,12 +768,12 @@ function deleteWaypoint(id: number) {
   if (S.trackedId === id) S.trackedId = null
   changed()
 }
-async function markHere(): Promise<boolean> {
+async function markHere(name = ''): Promise<boolean> {
   let f = fresh() ? fix : null
   if (!f) { try { f = await bridge.getAppLocation({ accuracy: AppLocationAccuracy.Medium, timeoutMs: 4000 }) } catch { /* no permission */ } }
   if (!f || !validFix(f,Date.now())) return false
   noteFix(f)
-  addWaypoint('', f.latitude, f.longitude)
+  addWaypoint(name, f.latitude, f.longitude)
   return true
 }
 
@@ -835,6 +835,7 @@ async function syncLocation() {
 type Weather = {
   at: number; temp: number; feels: number; humidity: number; wind: number; code: number; precipNow: number
   popNext6: number; temp6: number
+  night: boolean; hours: FieldHour[]; sunrise: string; sunset: string
   days: { label: string; hi: number; lo: number; pop: number; code: number }[]
 }
 let weather: Weather | null = null
@@ -870,11 +871,11 @@ async function fetchWeather() {
     noteFix(f)
     const q = new URLSearchParams({
       latitude: f.latitude.toFixed(2), longitude: f.longitude.toFixed(2), // rounded to ~1 km before leaving the phone
-      current: 'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m',
-      hourly: 'temperature_2m,precipitation_probability',
-      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+      current: 'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,is_day',
+      hourly: 'temperature_2m,precipitation_probability,weather_code,is_day',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',
       temperature_unit: 'fahrenheit', wind_speed_unit: 'mph', precipitation_unit: 'inch',
-      timezone: 'auto', forecast_days: '3',
+      timezone: 'auto', forecast_days: '4',
     })
     const r = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`)
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
@@ -886,6 +887,11 @@ async function fetchWeather() {
     const pops = (j.hourly.precipitation_probability as (number | null)[]).slice(idx, idx + 6).map(x => x ?? 0)
     const temps = (j.hourly.temperature_2m as number[]).slice(idx, idx + 6)
     weather = {
+      night: c.is_day === 0, sunrise: j.daily.sunrise[0]?.slice(11,16) || '--', sunset: j.daily.sunset[0]?.slice(11,16) || '--',
+      hours: temps.map((temp,i) => ({
+        temp, hour: j.hourly.time[idx+i].slice(11,13),
+        pop: j.hourly.precipitation_probability[idx+i], sky: skyOf(j.hourly.weather_code[idx+i], j.hourly.is_day[idx+i] === 0),
+      })),
       at: Date.now(), temp: c.temperature_2m, feels: c.apparent_temperature, humidity: c.relative_humidity_2m,
       wind: c.wind_speed_10m, code: c.weather_code, precipNow: c.precipitation,
       popNext6: pops.length ? Math.max(...pops) : 0, temp6: temps.length ? temps[temps.length - 1] : c.temperature_2m,
@@ -924,7 +930,8 @@ function outfit(w: Weather): { text: string; icons: Icon[] } {
   return { text, icons: [...new Set(icons)].slice(0, 6) }
 }
 
-const skyOf = (code: number): Sky =>
+const skyOf = (code: number, night = false): Sky =>
+  night && code <= 1 ? 'night' :
   code <= 1 ? 'clear' : code === 2 ? 'partly' : code === 3 ? 'cloud' : code === 45 || code === 48 ? 'fog'
   : wxIsSnow(code) ? 'snow' : code >= 95 ? 'storm' : wxIsWet(code) ? 'rain' : 'cloud'
 
@@ -1013,7 +1020,7 @@ function connectBridge() {
         speed: typeof m.speed === 'number' && Number.isFinite(m.speed) ? m.speed : 1,
         duration: m.duration,
         volume: typeof m.volume === 'number' && Number.isFinite(m.volume) ? m.volume : null,
-        sourceApp: typeof m.sourceApp === 'string' ? m.sourceApp : null,
+        sourceApp: typeof m.sourceApp === 'string' && m.sourceApp ? playerName(m.sourceApp, typeof m.sourceLabel === 'string' ? m.sourceLabel : undefined) : null,
         version: '1', at: Date.now(),
       }
       render(); renderPhone()
@@ -1380,7 +1387,7 @@ function calText(): string {
   while (lines.length < 2) lines.push(' ')
   if (evs.length > 2) lines[1] = fit('', occLabel(evs[1]), `  +${evs.length - 2} MORE`)
   const items = [nextSectionLabel(), ...CAL_ITEMS]
-  const ctl = calEdit ? 'CHANGE DATE: SWIPE, PRESS = NEXT STEP' : `${items[calCur]}`
+  const ctl = calEdit ? '▲ EARLIER   ▼ LATER   ● NEXT STEP' : `${items[calCur]}`
   return [sectionStrip(), week, head, ...lines, `▶ ${ctl}`].join('\n')
 }
 /** Timer / stopwatch / focus screen, shared by the DATA tab and the INV clock holotape (same state, same controls). */
@@ -1494,7 +1501,7 @@ function gearText(): string {
   return [invStrip(), stat, ...rows].join('\n')
 }
 
-const AP_PX = 466 // apparel text stops short of the picture column on the right (it starts at x = 478)
+const AP_PX = 260
 
 /** The glasses have a single font (no bold), so headers are CAPITALS and their values are lowercase / numbers. */
 function apparelText(): string {
@@ -1505,23 +1512,22 @@ function apparelText(): string {
     return [invStrip(), msg, ' ', ' ', ' ', foot].join('\n')
   }
   const w = weather
-  const lc = (c: number) => wxText(c).toLowerCase()
   let lines: string[]
   if (apPage === 0) {
-    lines = [
-      `NOW ${Math.round(w.temp)}F  FEELS ${Math.round(w.feels)}F`,
-      lc(w.code),
-      `WIND ${Math.round(w.wind)} mph  HUMIDITY ${Math.round(w.humidity)}%`,
-      `RAIN CHANCE ${w.popNext6}%  NOW ${w.precipNow} in`,
-    ]
+    lines = [wxText(w.code) + '  ' + Math.round(w.temp) + '°F',
+      'FEELS ' + Math.round(w.feels) + '°  RH ' + Math.round(w.humidity) + '%',
+      'WIND ' + Math.round(w.wind) + ' MPH',
+      '↑ ' + w.sunrise + '   ↓ ' + w.sunset]
   } else if (apPage === 1) {
-    lines = [`NEXT 6H  ${Math.round(w.temp)}F ▶ ${Math.round(w.temp6)}F`,
-      ...w.days.slice(0, 3).map(d => fit(`${d.label} ${Math.round(d.hi)}/${Math.round(d.lo)}F ${d.pop}% `, lc(d.code)))]
+    lines = w.days.slice(0,4).map((d,i) =>
+      (i ? d.label.slice(0,3) : 'DAY') + '  ' + Math.round(d.lo) + '–' + Math.round(d.hi) + '°  ' + d.pop + '%')
   } else {
-    lines = ['WEAR', ...wrapPx(outfit(w).text, AP_PX, 3)]
+    lines = wrapPx(outfit(w).text, AP_PX, 4)
   }
+  lines = lines.map(line => fitPx(line, AP_PX))
   while (lines.length < 4) lines.push(' ')
-  return [invStrip(), ...lines.slice(0, 4), foot].join('\n')
+  const label = ['CONDITIONS', 'LOW / HIGH     NEXT 6 HOURS', 'FIELD OUTFIT'][apPage]
+  return ['APPAREL  //  ' + label, ...lines.slice(0, 4), foot].join('\n')
 }
 
 function aidText(): string {
@@ -1535,11 +1541,11 @@ function holoText(): string {
   if(holo==='shop') return shopText()
   const strip = invStrip()
   if (holo === 'menu') {
-    return [strip, 'HOLOTAPES IN YOUR PACK', ...plainRows([nextInvLabel(), 'SHOPPING LIST', 'CLOCK', 'NOTES', 'UTILITIES', 'BOS QUARTERMASTER'], icur[3], 4)].join('\n')
+    return [strip, 'HOLOTAPES IN YOUR PACK', ...plainRows([nextInvLabel(), 'LIST', 'CLOCK', 'NOTES', 'UTILITIES', 'BOS QUARTERMASTER'], icur[3], 4)].join('\n')
   }
   if (holo === 'lists') {
     const labels = ['◀ BACK', ...S.lists.map(l => fit('', l.name, `  ${listLeft(l)}/${l.items.length} LEFT`, BODY_PX - CUR_W))]
-    return ['HOLOTAPE: SHOPPING LISTS', ...plainRows(labels, hcur.lists, ROWS)].join('\n')
+    return ['HOLOTAPE: LISTS', ...plainRows(labels, hcur.lists, ROWS)].join('\n')
   }
   if (holo === 'items') {
     const l = S.lists.find(x => x.id === openList)
@@ -1572,7 +1578,15 @@ function holoText(): string {
   return [head, ...expandList(labels, c, ROWS)].join('\n')
 }
 
-let mapPage: 'menu' | 'navigator' | 'markers' = 'menu'
+const mapMenu = ['NAVIGATOR','MAP MARKERS','FAVORITES','RECENT','START / RECALCULATE','STOP NAVIGATION']
+let mapPage: 'menu' | 'navigator' | 'markers' | 'favorites' | 'recentPlaces' = 'menu'
+let placeCursor = 0
+function choosePlace(place: string) {
+  openPhone('MAP','NAVIGATOR')
+  prepareRoute(place)
+  showMap()
+  voiceSay('DESTINATION SET · PRESS FOR MENU')
+}
 let mapChoice = 0
 let route: Route | undefined
 let progress: ReturnType<typeof locate>
@@ -1668,7 +1682,7 @@ async function requestRoute(destination: string, travel: TravelMode, previewOnly
     return
   }
   if (!$('road').hidden && !road.ready) return say('routeStatus','Wait for the map to load.')
-  if (!road.ready && !S.helperKey) return say('routeStatus', 'Load a phone map or pair ROB-CO Link 3.6.')
+  if (!road.ready && !S.helperKey) return say('routeStatus', 'Load a phone map or pair ROB-CO Link 3.7.')
   clearRoute()
   const ticket = routeVersion
   const start = origin(fix)
@@ -1682,7 +1696,7 @@ async function requestRoute(destination: string, travel: TravelMode, previewOnly
         S.helperKey,
         encodeURIComponent(JSON.stringify({ destination, mode: travel, ...start })),
       )
-      if (!result?.steps?.length) throw Error(result?.message ?? 'No steps · check network and ROB-CO Link 3.6.')
+      if (!result?.steps?.length) throw Error(result?.message ?? 'No steps · check network and ROB-CO Link 3.7.')
       plan = bridgePlan(result.steps, result.warnings)
     }
     if (ticket !== routeVersion) return
@@ -1708,13 +1722,18 @@ function mapText(): string {
   const lastHeading = direction()
   const hdg = lastHeading != null ? compass(lastHeading) : '--'
   const spd = mph(fresh() ? fix?.speed : undefined) + ' MPH'
-  if (mapPage === 'menu') return ['MAP  //  FIELD TERMINAL',
-    ...plainRows(['NAVIGATOR', 'MAP MARKERS'], mapChoice, 2),
-    '', mapChoice ? S.waypoints.length + ' SAVED LOCATIONS' : activePlace || 'SET DESTINATION ON PHONE'].join('\n')
+  if (mapPage === 'menu') return ['MAP  //  FIELD TERMINAL', ...plainRows(mapMenu, mapChoice, 5)].join('\n')
+  if (mapPage === 'favorites' || mapPage === 'recentPlaces') {
+    const places = S[mapPage] ?? []
+    placeCursor = Math.min(placeCursor,places.length)
+    return [mapPage === 'favorites' ? '★ FAVORITES' : 'RECENT DESTINATIONS',
+      ...plainRows(['◀ MAP MENU', ...places], placeCursor, 4),
+      places.length ? 'PRESS TO SET DESTINATION' : 'NO PLACES SAVED'].join('\n')
+  }
   if (mapPage === 'navigator') {
     const turn = fieldFresh() && directions
     const status = stopped ? 'STOPPED' : !fresh() ? (weakFix ? 'GPS WEAK' : 'WAITING FOR GPS') : 'NAVIGATOR'
-    return [status + '   ' + spd, ...wrapPx(turn || activePlace || 'Set destination on phone', BODY_PX, 3),
+    return [status + '   ' + spd, ...wrapPx(turn || activePlace || routeInput.value || 'Set destination on phone', BODY_PX, 3),
       turn || route ? 'Google Maps' : ' ', 'PRESS FOR MAP MENU'].join('\n')
   }
   const tracked = S.waypoints.find((w) => w.id === S.trackedId)
@@ -1834,9 +1853,9 @@ function overlayText(): string {
 /* ───────────────────────── glasses rendering ───────────────────────── */
 
 const C = { hdr: 1, clk: 2, body: 3, foot: 4, ovl: 5, cmp: 6 } as const
-const IMG = { wx: 7, cloth: 8, boot: 9, scout: 10 } as const
+const IMG = { wx: 7, boot: 9, scout: 10 } as const
 // Reserve the right column for the active image only.
-const IMG_BOX = { wx: { x: 478, y: 40, w: 94, h: 66, name: 'wximg' }, cloth: { x: 478, y: 108, w: 94, h: 108, name: 'clothimg' },
+const IMG_BOX = { wx: { x: 282, y: 70, w: 288, h: 114, name: 'wximg' },
   scout: { x: 216, y: 54, w: 144, h: 144, name: 'scout' },
   boot: { x: 8, y: 40, w: 164, h: 144, name: 'bootimg' } } as const
 const NAME = { 1: 'hdr', 2: 'clk', 3: 'body', 4: 'foot', 5: 'ovl', 6: 'cmp' } as const
@@ -1867,25 +1886,24 @@ const menuObj = () => new MenuContainerProperty({ menuItems: MENU_ITEMS.map((n, 
 
 const imageObjectsFor = (l: Layout) => (l==='map'?[new ImageContainerProperty({
   xPosition:288,yPosition:144,width:288,height:144,containerID:11,containerName:'navmap'
-})]:l === 'scout' ? [scoutImage()] : l === 'boot' ? [bootImage()] : l === 'wx' ? [wxImage()] : l === 'cloth' ? [clothImage()] : [])
+})]:l === 'scout' ? [scoutImage()] : l === 'boot' ? [bootImage()] : l === 'wx' ? [wxImage()] : [])
 const scoutImage = () => {
   const { x, y, w, h, name } = IMG_BOX.scout
   return new ImageContainerProperty({ xPosition: x, yPosition: y, width: w, height: h, containerID: IMG.scout, containerName: name })
 }
 const wxImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.wx.x, yPosition: IMG_BOX.wx.y, width: IMG_BOX.wx.w, height: IMG_BOX.wx.h, containerID: IMG.wx, containerName: IMG_BOX.wx.name })
-const clothImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.cloth.x, yPosition: IMG_BOX.cloth.y, width: IMG_BOX.cloth.w, height: IMG_BOX.cloth.h, containerID: IMG.cloth, containerName: IMG_BOX.cloth.name })
 const bootImage = () => new ImageContainerProperty({ xPosition: IMG_BOX.boot.x, yPosition: IMG_BOX.boot.y, width: IMG_BOX.boot.w, height: IMG_BOX.boot.h, containerID: IMG.boot, containerName: IMG_BOX.boot.name })
 
 /**
  * Which containers exist right now. A blank image container still hides the text underneath it, so picture containers are
  * only in the layout while they are used: the boot picture during boot, the scout on STAT and weather pictures on INV > APPAREL.
  */
-type Layout = 'map' | 'scout' | 'boot' | 'hud' | 'wx' | 'cloth' | 'hidden'
+type Layout = 'map' | 'scout' | 'boot' | 'hud' | 'wx' | 'hidden'
 const wantLayout = (): Layout =>
   hidden ? 'hidden' : booting && bootPic ? 'boot'
   : !booting && tab===T.MAP && hasPlot() ? 'map'
   : !booting && tab === T.STAT && statView === 'home' && characterPage === 0 ? 'scout'
-  : tab === T.INV && invSec === 1 ? (apPage === 0 ? 'wx' : apPage === 2 ? 'cloth' : 'hud') : 'hud'
+  : tab === T.INV && invSec === 1 && weather && wxState !== 'nolocation' ? 'wx' : 'hud'
 function navContent(): Record<number, string> {
   const p = navigating ? progress : undefined
   const time = (ms: number) => new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
@@ -1945,7 +1963,7 @@ async function push() {
     for (const k of Object.keys(imgSent)) delete imgSent[Number(k)] // rebuilt image containers start empty
     if (want==='map') lastMapSend=0
     if (want==='map') void syncImages().catch(()=>{})
-    else if (want === 'scout') await syncImages()
+    else if (want === 'scout' || want === 'wx') await syncImages()
     return
   }
   const next = hidden ? { [C.ovl]: overlayText() } : want === 'map' ? navContent() : hudContent()
@@ -1958,15 +1976,14 @@ async function push() {
     if (updated) last[id] = next[id]
   }
   if (laidOut==='map') void syncImages().catch(()=>{})
-  else if (laidOut === 'scout' || laidOut === 'wx' || laidOut === 'cloth') await syncImages()
+  else if (laidOut === 'scout' || laidOut === 'wx') await syncImages()
 }
 
 /* weather + outfit pictures: drawn on a canvas, sent as PNG bytes (the host converts them to 4-bit grey) */
 const imgSent: Record<number, string> = {} // what each image container currently shows ('' = blank)
 
-function desiredImages(): { wx: string; cloth: string } {
-  if (!weather) return { wx: '', cloth: '' }
-  return { wx: skyOf(weather.code), cloth: outfit(weather).icons.join(',') }
+function fieldPanel(w: Weather) {
+  return { temp:w.temp, sky:skyOf(w.code,w.night), hours:w.hours, days:w.days, icons:outfit(w).icons }
 }
 async function pngBytes(w: number, h: number, draw?: (c: CanvasRenderingContext2D) => void): Promise<Uint8Array> {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h
@@ -2039,33 +2056,13 @@ async function syncImages() {
     }
     return
   }
-  const want = desiredImages()
-  const targets =
-    laidOut === 'wx'
-      ? ([[IMG.wx, IMG_BOX.wx, want.wx]] as const)
-      : ([[IMG.cloth, IMG_BOX.cloth, want.cloth]] as const)
-  for (const [id, box, key] of targets) {
-    if ((imgSent[id] ?? '') === key) continue
-    imgSent[id] = key // set first so a failing update is not retried every second
-    try {
-      const bytes = await pngBytes(
-        box.w,
-        box.h,
-        !key
-          ? undefined
-          : (c) => {
-              if (id === IMG.wx) drawSky(c, key as Sky, 4, 2, box.w - 8, box.h - 4)
-              else
-                (key.split(',') as Icon[]).forEach((ic, i) =>
-                  drawIcon(c, ic, (i % 2) * 47 + 3, Math.floor(i / 2) * 36 + 3, 41, 30),
-                )
-            },
-      )
-      await sendImage(id, box.name, bytes)
-    } catch (e) {
-      console.error('image update error', e)
-    }
-  }
+  if (laidOut !== 'wx' || !weather) return
+  const page = apPage, report = weather, key = report.at + ':' + page
+  if (imgSent[IMG.wx] === key) return
+  const box = IMG_BOX.wx
+  const bytes = await pngBytes(box.w, box.h, c => drawFieldPanel(c,page,fieldPanel(report)))
+  if (wantLayout() === 'wx' && apPage === page && weather === report &&
+      await sendImage(IMG.wx,box.name,bytes)) imgSent[IMG.wx] = key
 }
 
 // serialises updates so two upgrades never overlap
@@ -2193,12 +2190,24 @@ function handle(act: Act) {
   }
 
   if (tab === T.MAP && mapPage === 'menu') {
-    mapChoice = nav(act, mapChoice, 2)
+    mapChoice = nav(act, mapChoice, mapMenu.length)
     if (act === 'select') {
-      mapPage = mapChoice ? 'markers' : 'navigator'
+      if (mapChoice === 4) { voiceSay(navigate(navigating ? 'recalculate' : 'start')); return }
+      if (mapChoice === 5) { voiceSay(navigate('stop')); mapChoice = 0; return }
+      mapPage = (['navigator','markers','favorites','recentPlaces'] as const)[mapChoice]
+      placeCursor = 0
       cursor[T.MAP] = 0
       stopped = false
       updateMatch()
+    }
+    return
+  }
+  if (tab === T.MAP && (mapPage === 'favorites' || mapPage === 'recentPlaces')) {
+    const places = S[mapPage] ?? []
+    placeCursor = nav(act, placeCursor, places.length + 1)
+    if (act === 'select') {
+      if (!placeCursor || !places[placeCursor-1]) mapPage = 'menu'
+      else choosePlace(places[placeCursor-1])
     }
     return
   }
@@ -2231,7 +2240,7 @@ function handleCal(act: Act) {
     return
   }
   if (calEdit) { // swipe moves the date, press widens the step (day -> week -> month) and then finishes
-    const dir = act === 'up' ? 1 : act === 'down' ? -1 : 0
+    const dir = calendarDirection(act)
     if (dir) calDay = calStep === 30 ? addMonths(calDay, dir) : addDays(calDay, dir * calStep)
     if (act === 'select') { if (calStep === 30) { calEdit = false; calStep = 1 } else calStep = calStep === 1 ? 7 : 30 }
     return
@@ -2907,6 +2916,28 @@ function renderPhone() {
     row(`${a.name} · ${aidCount(a)}/${a.target} today`, aidCount(a) >= a.target,
       btn('+1', () => bumpAid(a.id)), btn('X', () => deleteAid(a.id)))))
 
+  if (weather && $('forecastPanels').dataset.at !== String(weather.at)) {
+    const panel = fieldPanel(weather)
+    const report = weather
+    setKids('forecastPanels', ...['NOW · °F','NEXT 6 HOURS · °F / RAIN','FIELD OUTFIT'].map((label, page) => {
+      const box = document.createElement('figure')
+      const title = document.createElement('figcaption')
+      title.textContent = label
+      const canvas = document.createElement('canvas')
+      canvas.width = 288
+      canvas.height = 114
+      drawFieldPanel(canvas.getContext('2d')!,page,panel)
+      box.append(title,canvas)
+      if (page === 2) box.append(outfit(report).text)
+      if (page === 1) for (const d of report.days) {
+        const line = document.createElement('div')
+        line.textContent = d.label + ' · ' + wxText(d.code) + ' · ' + Math.round(d.lo) + '–' + Math.round(d.hi) + '°F'
+        box.append(line)
+      }
+      return box
+    }))
+    $('forecastPanels').dataset.at = String(weather.at)
+  }
   $('wxState').textContent = weather
     ? `${Math.round(weather.temp)}F (feels ${Math.round(weather.feels)}F), ${wxText(weather.code)}, rain chance next 6h ${weather.popNext6}%. Updated ${fmtDue(weather.at)}.`
     : wxState === 'loading' ? 'Fetching weather…' : wxState === 'nolocation' ? 'No location fix. Allow location for the app and try again.'
@@ -2950,7 +2981,7 @@ function renderRadioPhone() {
     : wsState === 'connecting' ? 'Connecting to ROB-CO Link…'
     : 'Not connected. Open ROB-CO Link and start the bridge.'
   $('radioNow').textContent = wsState === 'open' && !idle
-    ? `${media!.isPlaying ? 'Playing' : 'Paused'}: ${media!.title}${media!.artist && media!.artist !== 'Unknown Artist' ? ' - ' + media!.artist : ''} (${clockMs(mediaPosition())}${media!.duration ? ' / ' + clockMs(media!.duration) : ''})${media!.volume != null ? ` · volume ${media!.volume}%` : ''}`
+    ? `${media!.isPlaying ? 'ON AIR' : 'PAUSED'} · ${media!.sourceApp || 'MEDIA PLAYER'}: ${media!.title}${media!.artist && media!.artist !== 'Unknown Artist' ? ' - ' + media!.artist : ''} (${clockMs(mediaPosition())}${media!.duration ? ' / ' + clockMs(media!.duration) : ''})${media!.volume != null ? ` · volume ${media!.volume}%` : ''}`
     : wsState === 'open' ? 'Nothing playing.' : ''
 }
 
@@ -3024,6 +3055,7 @@ $('speakPlace').onclick = async () => {
 }
 const road = new RoadMap($<HTMLIFrameElement>('road'), (msg) => {
   say('roadStatus', msg)
+  $('roadScale').hidden = !road.ready
 })
 const projection = $<HTMLSelectElement>('projection')
 projection.value = tilted() ? '3d' : '2d'
@@ -3046,6 +3078,8 @@ $('disconnectRoad').onclick = () => {
   road.close()
   clearRoute()
 }
+$('cityRoads').onclick = () => road.zoom(17)
+$('highways').onclick = () => road.zoom(12)
 $('recenter').onclick = () => {
   showMap()
   road.recenter()
@@ -3171,7 +3205,7 @@ async function cameraAction(action: string) {
   if ($<HTMLSelectElement>('cameraMode').value === 'native') {
     if (!S.helperKey) return voiceSay('PAIR ROB-CO LINK FIRST')
     const response = await helper('/camera/' + action)
-    const message = response?.message?.toUpperCase() || 'CHECK ROB-CO LINK 3.6'
+    const message = response?.message?.toUpperCase() || 'CHECK ROB-CO LINK 3.7'
     say('cameraMsg', message)
     return voiceSay(message)
   }
@@ -3453,7 +3487,7 @@ function webSpeech() {
 
 function cursorToTop() {
   cursor.fill(0); dcur.fill(0); icur.fill(0); spCursor = 0; calCur = 0; agCur = 0; tcur = 0
-  hcur.lists = hcur.items = hcur.clock = hcur.notes = hcur.utils = 0
+  hcur.lists = hcur.items = hcur.clock = hcur.notes = hcur.utils = hcur.camera = mapChoice = placeCursor = 0
 }
 
 function clockOp(which: 'timer' | 'focus' | 'stopwatch', op: 'start' | 'pause' | 'reset' | 'lap', minutes?: number) {
@@ -3513,13 +3547,60 @@ function editRecord(c: Extract<VoiceCmd, {kind:'edit'}>): string {
   }
 }
 
+function navigate(action: Extract<VoiceCmd,{kind:'navigation'}>['action']) {
+  openPhone('MAP','NAVIGATOR')
+  if (action === 'stop') { $('clearRoute').click(); return 'NAVIGATION STOPPED' }
+  if (action === '2d' || action === '3d') {
+    showMap()
+    projection.value = action
+    projection.dispatchEvent(new Event('change'))
+    return action.toUpperCase() + ' MAP'
+  }
+  if (!routeInput.value.trim()) return 'SELECT DESTINATION FIRST'
+  if (!inEven) return 'OPEN IN EVEN FOR GPS'
+  if (navigating && action === 'start') return 'ALREADY NAVIGATING'
+  void requestRoute(routeInput.value,travelMode,action === 'preview').then(() => voiceSay($('routeStatus').textContent || 'CHECK MAP'))
+  return 'CHECKING ROUTE'
+}
+
 function execVoice(c: VoiceCmd, exact = false): string {
-  if (hidden && c.kind !== 'wake' && c.kind !== 'finder' && c.kind !== 'torch' && c.kind !== 'media' && c.kind !== 'clock' && c.kind !== 'addQuest' && c.kind !== 'addNote') return 'DISPLAY IS HIDDEN'
+  if (hidden && c.kind !== 'exit' && c.kind !== 'wake' && c.kind !== 'finder' && c.kind !== 'torch' && c.kind !== 'media' && c.kind !== 'clock' && c.kind !== 'addQuest' && c.kind !== 'addNote') return 'DISPLAY IS HIDDEN'
   switch (c.kind) {
     case 'wake': hidden = false; render(); renderPhone(); return 'DISPLAY ON'
     case 'finder': void findPhone(); return 'REQUESTING PHONE ALERT'
     case 'camera': void cameraAction(c.action); return 'CAMERA REQUEST'
-    case 'route': setTab(T.MAP); openPhone('MAP'); prepareRoute(c.destination,c.mode); return 'ROUTE READY · OPEN MAPS ON PHONE'
+    case 'exit':
+      if (!inEven) return 'EXIT AVAILABLE IN EVEN'
+      if (writing || storage === 'SAVE FAILED' || storage === 'LOAD FAILED' || camera.visible() || torch || torchBusy) return 'FINISH SAVE OR CLOSE UTILITIES FIRST'
+      void bridge.shutDownPageContainer(0).then(ok => { if (!ok) voiceSay('EXIT UNAVAILABLE') }).catch(() => voiceSay('EXIT UNAVAILABLE'))
+      return 'EXIT REQUESTED'
+    case 'route': showMap(); openPhone('MAP'); prepareRoute(c.destination,c.mode); return 'DESTINATION SET · SAY START NAVIGATION'
+    case 'navigation': return navigate(c.action)
+    case 'place': return exactAction(S[c.group] ?? [], c.name, place => place, place => { choosePlace(place); return 'DESTINATION SET' })
+    case 'pin':
+      if (!inEven) return 'OPEN IN EVEN FOR GPS'
+      void markHere(c.name).then(ok => voiceSay(ok ? 'MARKER SAVED' : 'NO GPS FIX'))
+      return 'CHECKING LOCATION'
+    case 'inventory': {
+      const gear = c.target === 'gear'
+      if (c.action === 'add') {
+        if (c.name.length > (gear ? 30 : 24)) return 'USE A SHORTER NAME'
+        if ((gear ? S.gear : S.aid).some(item => normalize(item.name) === c.name)) return 'ALREADY EXISTS'
+        if (gear) addGear(c.name,0)
+        else addAid(c.name,1)
+        return gear ? 'GEAR ADDED · 0 OZ' : 'AID ADDED · TARGET 1'
+      }
+      if (gear) return exactAction(S.gear,c.name,g=>g.name,g=>{
+        const packed = c.action !== 'unpack'
+        if (g.packed !== packed) toggleGear(g.id)
+        return packed ? 'PACKED' : 'UNPACKED'
+      })
+      return exactAction(S.aid,c.name,a=>a.name,a=>{
+        if (aidCount(a) >= a.target) return 'TARGET ALREADY MET'
+        bumpAid(a.id)
+        return 'LOGGED ' + aidCount(a) + '/' + a.target
+      })
+    }
     case 'setting':
       if (c.setting === 'radio') {
         if (c.on && !S.helperKey) return 'PAIR ROB-CO LINK BEFORE RADIO'
@@ -3528,7 +3609,13 @@ function execVoice(c: VoiceCmd, exact = false): string {
       return c.setting.toUpperCase() + (c.on ? ' ON' : ' OFF')
     case 'section': {
       const name = c.name
-      if (name === 'perks') { setTab(T.STAT); characterPage = 2; openPhone('STAT'); $('catalog').scrollIntoView() }
+      if (name === 'navigator' || name === 'markers' || name === 'favorites' || name === 'recents') {
+        setTab(T.MAP)
+        mapPage = name === 'recents' ? 'recentPlaces' : name
+        placeCursor = 0
+        openPhone('MAP',name === 'markers' ? 'MARKERS' : 'NAVIGATOR')
+        if (name === 'favorites' || name === 'recents') $(mapPage).scrollIntoView()
+      } else if (name === 'perks') { setTab(T.STAT); characterPage = 2; openPhone('STAT'); $('catalog').scrollIntoView() }
       else if (name === 'condition') { setTab(T.STAT); characterPage = 1; openPhone('STAT') }
       else if (['calendar','objectives','habits'].includes(name)) {
         setTab(T.DATA); dataSec = name === 'calendar' ? 2 : 1; openPhone('DATA', SECTIONS[dataSec])
@@ -3639,7 +3726,7 @@ function runVoiceText(text: string, uncertain = false) {
   if (!cmd) { voiceSay(/^(delete|erase|wipe|remove|reset)/.test(normalize(text)) ? 'BLOCKED · NAME ONE SAVED ITEM' : 'UNSUPPORTED OR INCOMPLETE COMMAND'); return }
   const blocked = speechGuard(cmd, uncertain)
   if (blocked) { voiceSay(blocked); return }
-  if (storage === 'LOAD FAILED' && ['edit','append','create','addQuest','addNote','complete','bought','log','setting','nav'].includes(cmd.kind)) {
+  if (storage === 'LOAD FAILED' && ['inventory','pin','edit','append','create','addQuest','addNote','complete','bought','log','setting','nav'].includes(cmd.kind)) {
     voiceSay('SAVE UNREADABLE · RESTART FIRST'); return
   }
   const msg = execVoice(cmd, uncertain)

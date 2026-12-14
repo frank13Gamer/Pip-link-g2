@@ -107,6 +107,20 @@ class MediaSessionListener : NotificationListenerService() {
 
     @Synchronized private fun publishState() { MediaBridgeServer.publish(snapshot()) }
 
+    // Only look up the app owning the selected session. Avoid a binder call on every position update.
+    private var lastPackage: String? = null
+    private var lastLabel: String? = null
+    private fun sourceLabel(id: String): String? {
+        if (lastPackage != id) {
+            lastPackage = id
+            lastLabel = runCatching {
+                val info = packageManager.getApplicationInfo(id, 0)
+                packageManager.getApplicationLabel(info).toString().take(64).takeUnless { it == id }
+            }.getOrNull()
+        }
+        return lastLabel
+    }
+
     @Synchronized fun snapshot(): Snapshot {
         val controller = current ?: return Snapshot.empty()
         val metadata = controller.metadata
@@ -120,7 +134,7 @@ class MediaSessionListener : NotificationListenerService() {
                 ?: metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)).orEmpty().ifBlank { "Unknown Artist" },
             isPlaying = playback?.state == PlaybackState.STATE_PLAYING,
             position = if (duration > 0) position.coerceAtMost(duration) else position, duration = duration,
-            volume = AudioVolume.percent(this), sourceApp = controller.packageName,
+            volume = AudioVolume.percent(this), sourceApp = controller.packageName, sourceLabel = sourceLabel(controller.packageName),
             speed = playback?.playbackSpeed ?: 0f,
         )
     }
@@ -191,12 +205,12 @@ class MediaSessionListener : NotificationListenerService() {
 
 data class Snapshot(
     val title: String, val artist: String, val isPlaying: Boolean, val position: Long, val duration: Long,
-    val volume: Int?, val sourceApp: String?, val speed: Float,
+    val volume: Int?, val sourceApp: String?, val speed: Float, val sourceLabel: String? = null,
 ) {
     fun toJson(): String = JSONObject().put("app", "robco-link").put("version", 1)
         .put("title", title).put("artist", artist).put("isPlaying", isPlaying)
         .put("speed", speed.toDouble()).put("position", position).put("duration", duration)
-        .apply { volume?.let { put("volume", it) }; sourceApp?.let { put("sourceApp", it) } }.toString()
+        .apply { volume?.let { put("volume", it) }; sourceApp?.let { put("sourceApp", it) }; sourceLabel?.let { put("sourceLabel", it) } }.toString()
 
     companion object {
         fun empty() = Snapshot("No Track", "Unknown Artist", false, 0, 0, null, null, 0f)
