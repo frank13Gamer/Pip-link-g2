@@ -349,6 +349,26 @@
       <div class="row"><label>Quantity <input id="osQty" type="number" value="1" min="1" max="9" required></label><button id="osIssue">ADD TO PACK</button></div>
       <div role="status" id="osMsg"></div>
     </section>
+    <section id="mailPage" data-tab="MSG" data-label="MESSAGES" hidden>
+      <h2>MESSAGES · BEEPER</h2>
+      <div class="sub" id="mailNote" role="status"></div>
+      <details><summary>SETTINGS · EXPERIMENTAL</summary>
+        <p>Enable Beeper in ROB-CO Link 3.9, grant read and send access and pair under INV → UTILS. Check permissions in Android settings. Voice uses your selected speech provider.</p>
+        <label>Preview <select id="privacy"><option>PRIVATE</option><option>OFF</option><option>FULL</option></select></label>
+        <label><input type="checkbox" id="mailObserve"> Check for chat changes every 30 seconds</label>
+        <label for="quickText">Quick replies · up to 8 lines, 120 characters each</label>
+        <textarea id="quickText" rows="8" autocomplete="off"></textarea>
+        <button id="saveMail">SAVE SETTINGS</button>
+      </details>
+      <h2 id="mailTitle">INBOX</h2>
+      <div id="mailCompose" hidden>
+        <div id="draftHint" class="sub"></div>
+        <textarea id="mailDraft" maxlength="320" autocomplete="off" placeholder="Reply to this chat"></textarea>
+        <button id="reviewMail">REVIEW</button><button id="discardMail">DISCARD DRAFT</button>
+      </div>
+      <p id="mailReview"></p>
+      <div id="mailList"></div>
+    </section>
   </main>
   <footer><span id="saveState"></span><button id="voiceShortcut" aria-label="Open voice control">◉ VOICE</button></footer>
   <script type="module" src="/src/main.ts"></script>

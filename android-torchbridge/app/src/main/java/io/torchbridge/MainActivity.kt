@@ -68,7 +68,7 @@ class MainActivity : Activity() {
             setPadding(0, pad / 2, 0, pad / 2)
             root.addView(this)
         }
-        line("ROB-CO LINK  //  3.8", 23f)
+        line("ROB-CO LINK  //  3.9", 23f)
         line("INV > UTILS  /  ${pairingCode()}", 18f)
         line("Keep this code private. Notification access lets RADIO read active media sessions. MAP directions require separate opt-in.")
         accessState = line("")
@@ -98,6 +98,12 @@ class MainActivity : Activity() {
                 isChecked = prefs.getBoolean(key, false)
                 setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
             })
+        }
+        line("MESSAGES • Experimental. Paired clients can read chats and send text. Enable access in Beeper and Android settings.")
+        option("beeper", "Enable Beeper for paired clients")
+        button("Allow Beeper read and send") {
+            if (prefs.getBoolean("beeper",false)) requestPermissions(arrayOf(Beeper.READ,Beeper.SEND),4)
+            else android.widget.Toast.makeText(this,"Enable Beeper first",android.widget.Toast.LENGTH_SHORT).show()
         }
         option("directions", "Share Google Maps navigation notification text with paired MAP")
         line("MAPS • Manage API keys in Pip-Link → SYSTEM → KEYS. Google Maps handoff needs no key.")

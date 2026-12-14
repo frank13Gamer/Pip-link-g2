@@ -1,0 +1,187 @@
+export type Privacy = 'FULL' | 'PRIVATE' | 'OFF'
+export type Preferences = { privacy: Privacy; replies: string[]; observe: boolean }
+export const defaults: Preferences = {
+  privacy: 'PRIVATE',
+  observe: false,
+  replies: [
+    'On my way',
+    'Give me a minute',
+    "I'll get back to you",
+    'Sounds good',
+    'Yes',
+    'No',
+    'Thanks!',
+    "Can't talk right now",
+  ],
+}
+export type Chat = {
+  roomId: string
+  title: string
+  protocol: string
+  unreadCount: number
+  messagePreview?: string
+  timestamp: number
+}
+export type Message = {
+  roomId: string
+  sender: string
+  text: string
+  isDeleted: boolean
+  isOutgoing: boolean
+  timestamp: number
+}
+type Status = {
+  enabled: boolean
+  available: boolean
+  read: boolean
+  send: boolean
+  revision: number
+  lastRefresh: number
+}
+export function priority(a: Chat, b: Chat) {
+  return Number(b.unreadCount > 0) - Number(a.unreadCount > 0) || b.timestamp - a.timestamp
+}
+export function clean(text: string) {
+  return text
+    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+export function preview(chat: Chat, mode: Privacy) {
+  return mode === 'FULL' ? clean(chat.messagePreview || '') : mode === 'PRIVATE' ? 'PRIVATE' : ''
+}
+export function draftId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join(
+    '',
+  )
+}
+
+export class Inbox {
+  chats: Chat[] = []
+  history: Message[] = []
+  room?: Chat
+  status?: Status
+  note = 'Refresh to connect'
+  busy = false
+  stale = true
+  private version = 0
+  private revision = -1
+  private host: string
+  private key: () => string
+  private update: () => void
+  constructor(host:string, key:()=>string, update:()=>void) {
+    this.host=host
+    this.key=key
+    this.update=update
+  }
+  reset(reason: string) {
+    this.version++
+    this.busy = false
+    this.chats = []
+    this.history = []
+    this.room = this.status = undefined
+    this.note = reason
+    this.stale = true
+    this.revision = -1
+    this.update()
+  }
+  async request(action: 'status' | 'chats' | 'messages' | 'send', params: Record<string, unknown> = {}) {
+    if (this.busy) return false
+    const key = this.key(),
+      version = this.version
+    if (!key) {
+      this.reset('Pair ROB-CO Link 3.9')
+      return false
+    }
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 10000)
+    this.busy = true
+    if (action !== 'status') this.note = action === 'send' ? 'Sending…' : 'Loading…'
+    this.update()
+    try {
+      const response = await fetch(this.host + '/beeper/' + action, {
+        method: 'POST',
+        redirect: 'error',
+        cache: 'no-store',
+        credentials: 'omit',
+        signal: controller.signal,
+        headers: { 'X-Pip-Key': key, 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      })
+      if (!response.ok) throw Error()
+      const data = await response.json()
+      if (key !== this.key() || version !== this.version) return false
+      if (!data.enabled || !data.available || !data.read) {
+        this.reset(
+          data.error
+            ? 'Check Beeper access'
+            : !data.enabled
+              ? 'Enable Beeper in ROB-CO'
+              : !data.available
+                ? 'Beeper unavailable'
+                : 'Grant Beeper read access',
+        )
+        return false
+      }
+      this.status = data
+      if (action === 'status') {
+        if (data.revision !== this.revision) this.stale = true
+      } else if (action === 'send') {
+        this.stale = true
+        this.note = data.accepted === true ? 'Accepted by Beeper' : 'Unconfirmed · check Beeper'
+        return data.accepted === true
+      } else {
+        if (!Array.isArray(data.rows)) throw Error()
+        if (action === 'chats') {
+          this.chats = data.rows.filter((c: Chat) => c.roomId)
+            .map((c:Chat)=>({...c,title:clean(c.title || '') || 'Unnamed chat'})).sort(priority)
+          this.room = undefined
+          this.history = []
+        } else {
+          if (!this.room || params.roomId !== this.room.roomId) return false
+          this.history = data.rows
+            .filter((m: Message) => m.roomId === params.roomId)
+            .sort((a: Message, b: Message) => b.timestamp - a.timestamp)
+        }
+        this.note = data.rows.length ? 'Updated' : 'Empty'
+        this.revision = data.revision
+        this.stale = false
+      }
+      return true
+    } catch {
+      if (version === this.version)
+        this.reset(action === 'send' ? 'Send unknown · check Beeper' : 'Disconnected · check helper')
+      return false
+    } finally {
+      clearTimeout(timer)
+      if (version === this.version) {
+        this.busy = false
+        this.update()
+      }
+    }
+  }
+}
+
+export type Review = {
+  id: string
+  roomId: string
+  text: string
+  page: number
+  lines: string[]
+  ready: number
+}
+export function canConfirm(
+  review: Review | undefined,
+  selected: string | undefined,
+  value: string,
+  now: number,
+) {
+  return (
+    !!review &&
+    review.roomId === selected &&
+    review.text === value &&
+    now >= review.ready &&
+    review.page + 3 >= review.lines.length &&
+    review.lines.length > 0
+  )
+}

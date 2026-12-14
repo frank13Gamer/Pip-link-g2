@@ -1,4 +1,4 @@
-export const TABS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'SYSTEM'] as const
+export const TABS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'SYSTEM', 'MSG'] as const
 export const TAB_WIDTH = 422
 export const CLOCK_X = TAB_WIDTH + 2
 export const CLOCK_WIDTH = 576 - CLOCK_X

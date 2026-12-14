@@ -29,6 +29,7 @@ fun Context.pairingCode(): String {
 }
 
 class TorchService : Service() {
+    private val beeper by lazy { Beeper(this) }
     private lateinit var cm: CameraManager
     private var camId: String? = null
     private val main = Handler(Looper.getMainLooper())
@@ -82,6 +83,7 @@ class TorchService : Service() {
     }
 
     @Synchronized override fun onDestroy() {
+        beeper.close()
         stopping = true
         speech.stop()
         getSystemService(NotificationManager::class.java).cancel(32)
@@ -208,6 +210,8 @@ class TorchService : Service() {
             val body = when {
                 method == "OPTIONS" -> ""
                 stopping || code != pairingCode() -> null
+                method == "POST" && target.startsWith("/beeper/") && mime == "application/json" ->
+                    beeper.request(target, reader, size)
                 method == "POST" && target == "/capture" -> {
                     s.soTimeout = 10000
                     storeCapture(reader, size, mime)
