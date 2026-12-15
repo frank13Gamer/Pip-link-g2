@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.22.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.22.1 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -92,7 +92,7 @@ During active guidance, open **MAP → NAVIGATOR → RADIO** for playback, track
 
 ## Messages on Android
 
-Opt in under ROB-CO Link 3.9 and grant Beeper access. Open **MSG → REFRESH INBOX**. Typed, quick and dictated replies require review and an explicit send confirmation. [Setup, privacy and retry limits](docs/messages.md). Live Beeper validation is pending.
+Opt in under ROB-CO Link 3.9 and grant Beeper access. Choose **MSG → OPEN INBOX**. Typed, quick and dictated replies require review and an explicit send confirmation. [Setup, privacy and retry limits](docs/messages.md). Live Beeper validation is pending.
 
 ## Field tools and device status
 

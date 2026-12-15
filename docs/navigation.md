@@ -1,4 +1,4 @@
-# MAP field guide · 0.22.0 test build
+# MAP field guide · 0.22.1 test build
 
 **SYSTEM → MAPS → Map Provider** selects the source. New installs use Mapbox. An older save with a Google Maps key starts on Google. An explicit choice always wins. Switching providers clears the preview and keeps your destination. Stop active guidance before switching. No automatic provider fallback occurs.
 

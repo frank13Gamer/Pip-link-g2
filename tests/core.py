@@ -14,6 +14,8 @@ def run(browser, url):
     page = browser.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    beeper = []
+    page.on("request", lambda request: beeper.append(request.url) if "/beeper/" in request.url else None)
     page.goto(url)
     page.set_default_timeout(4000)
 
@@ -32,6 +34,9 @@ def run(browser, url):
     page.fill("#questIn", "Prepare for the trail")
     page.check("#questMain")
     page.click("#questAdd")
+    # An unrelated save should neither populate hidden panels nor contact the helper.
+    expect(page.locator("#supplies li,#library button,#mailList button,#aidCategories button")).to_have_count(0)
+    assert not beeper
     for name in ["Pack lunch", "Fill water bottle", "Check the route"]:
         page.fill(".sub-tasks input", name)
         page.press(".sub-tasks input", "Enter")
@@ -288,6 +293,13 @@ def run(browser, url):
     select("#tabs","MSG")
     expect(page.locator("#mailNote")).to_contain_text("Open in Even")
     expect(page.locator("#mailCompose")).to_be_hidden()
+    select("#mailList","OPEN INBOX")
+    expect(page.locator("#mailList")).to_contain_text("REFRESH INBOX")
+    select("#tabs","DATA")
+    expect(page.locator("#mailList")).to_be_empty()
+    select("#tabs","MSG")
+    expect(page.locator("#mailList")).to_have_text("OPEN INBOX")
+    assert not beeper
     page.click("#mailPage summary")
     page.select_option("#privacy","OFF")
     page.fill("#quickText","Thanks!\nOn my way")

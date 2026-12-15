@@ -5,7 +5,7 @@ import { streets, type Street } from './streets'
 import type { Point, Plan } from './guidance'
 import { game, utilities, archives, channels, levels, tune, play, result, likeness, type Round } from './holo'
 import { finishRound } from './economy'
-import {Inbox,canConfirm,type Review,defaults,clean,preview,draftId,type Chat,type Preferences,type Privacy} from './messages'
+import {Inbox,inboxVisible,canConfirm,type Review,defaults,clean,preview,draftId,type Chat,type Preferences,type Privacy} from './messages'
 /// <reference types="vite/client" />
 import {
   waitForEvenAppBridge, ImuReportPace,
@@ -198,7 +198,9 @@ async function save() {
     } catch { storage = 'SAVE FAILED' }
   }
   writing = false
-  renderPhone()
+  // The mutation already rendered its content. Only storage controls changed.
+  renderStorage()
+  refreshClocks()
   void render()
 }
 
@@ -1714,8 +1716,10 @@ function routeCommand(command: string) {
   void render()
 }
 function renderRouteRadio() {
-  $('routeRadio').hidden = !liveRoute()
-  if (!liveRoute()) panelOpen = false
+  const live = liveRoute()
+  if (!live && $('routeRadio').hidden && !panelOpen) return
+  $('routeRadio').hidden = !live
+  if (!live) panelOpen = false
   const button = $('routePlayer')
   button.setAttribute('aria-expanded',String(panelOpen))
   say('routePlayer',panelOpen ? 'CLOSE RADIO' : 'RADIO')
@@ -2353,6 +2357,7 @@ async function syncImages() {
 // serialises updates so two upgrades never overlap
 async function render() {
   if (created !== 0) return
+  if (mail && !mailVisible() && !sending) closeInbox()
   dirty = true
   if (rendering) return
   rendering = true
@@ -2703,7 +2708,10 @@ function row(text: string, done: boolean, ...extras: HTMLElement[]) {
   const t = document.createElement('span'); t.className = 't'; t.textContent = text
   el.append(t, ...extras); return el
 }
-const say = (id: string, msg: string) => { $(id).textContent = msg }
+function say(id: string, msg: string) {
+  const el = $(id)
+  if (el.textContent !== msg) el.textContent = msg
+}
 
 /**
  * Re-renders replace whole lists, which destroyed the focused "add task" input and dismissed the keyboard every time any
@@ -2812,6 +2820,7 @@ $('swReset').onclick = () => { clockOp('stopwatch', 'reset'); renderPhone() }
 $('lap').onclick = () => { clockOp('stopwatch', 'lap'); renderPhone() }
 
 function refreshClocks() {
+  if ($('elapsed').closest('section')?.hidden) return
   refreshFocus()
   refreshTimer()
   $('elapsed').textContent = hms(swNow())
@@ -3112,6 +3121,7 @@ function libraryText() {
 }
 
 function renderLibrary() {
+  if ($('library').closest('section')?.hidden) return
   const { title, lines, actions } = libraryView(phoneBay)
   const view = document.createElement('div')
   view.className = phoneBay.screen === 'play' ? 'frequencies' : 'cartridges'
@@ -3233,6 +3243,7 @@ function renderShop() {
   )
   say('boosts',activeEffects)
   say('statBoosts',activeEffects)
+  if ($('supplies').closest('section')?.hidden) return
   setKids(
     'shelves',
     ...shelves.map((s) => {
@@ -3503,23 +3514,19 @@ function renderAid() {
     return row(detail + ' → ' + (after || 'Refresh inventory'),false,confirm,btn('CANCEL',() => { reviewing = ''; renderAid() }))
   })
   setKids('aidOwned', ...(rows.length ? rows : [row('No supplies here. Visit the Quartermaster.',false)]))
+}
+let lastSupply: string | undefined
+function renderSupplyHistory() {
+  const e = wallet()
+  if (lastSupply === e.ledger[0]?.id) return
+  lastSupply = e.ledger[0]?.id
   const history = e.ledger.filter(t => t.kind === 'purchase' || t.kind === 'use').map(t =>
     row(new Date(t.time).toLocaleString() + ' · ' + (t.kind === 'use' ? 'Used ' : 'Bought ') +
       (item(t.source)?.name ?? t.source) + ' · ' + (t.result ?? t.amount + ' Caps'),false))
   setKids('aidHistory',...history)
 }
 
-function renderPhone() {
-  renderLibrary()
-  renderSuit()
-  if(inEven) {
-    $<HTMLInputElement>('osCompass').checked=S.compass
-    $<HTMLInputElement>('osOverlay').checked=S.overlay
-    $<HTMLInputElement>('osRadio').checked=S.radio
-  }
-  renderShop()
-  refreshClocks()
-  renderCharacter()
+function renderStorage() {
   $<HTMLButtonElement>('retrySave').disabled = storage === 'LOAD FAILED'
   $<HTMLButtonElement>('rReconnect').disabled = !S.radio || !inEven
   $('storageWarning').textContent = storage === 'LOAD FAILED' ? 'Cannot read your save. Changes are temporary. Restart before editing.'
@@ -3536,6 +3543,21 @@ function renderPhone() {
     $<HTMLButtonElement>(name+'Save').disabled = locked
     $<HTMLButtonElement>(name+'Remove').disabled = locked || !hasKey
   }
+  $('saveState').textContent = `${inEven ? 'EVEN' : 'LOCAL'} / ${storage}`
+}
+
+function renderPhone() {
+  renderLibrary()
+  renderSuit()
+  if(inEven) {
+    $<HTMLInputElement>('osCompass').checked=S.compass
+    $<HTMLInputElement>('osOverlay').checked=S.overlay
+    $<HTMLInputElement>('osRadio').checked=S.radio
+  }
+  renderShop()
+  refreshClocks()
+  renderCharacter()
+  renderStorage()
   say('mapMode',S.turnsOnly ? 'G2 · TURNS ONLY' : 'G2 · ROUTE + TURNS')
   $('voiceKeyState').textContent = !inEven ? 'Open in Even for microphone access and transcription. Browser entries stay here.' : speechKey() ? 'A speech-to-text key is saved on this phone.' : 'No speech-to-text key saved yet.'
   const pairState = $('pairState')
@@ -3556,7 +3578,7 @@ function renderPhone() {
   $('deviceState').textContent = !inEven ? 'BROWSER ONLY' : created !== 0 ? 'HUD UNAVAILABLE'
     : deviceLink === 'connected' ? 'G2 CONNECTED' : deviceLink === 'disconnected' ? 'G2 OFFLINE'
     : deviceLink === 'connecting' ? 'CONNECTING' : deviceLink === 'connectionFailed' ? 'LINK FAILED' : 'EVEN APP'
-  $('saveState').textContent = `${inEven ? 'EVEN' : 'LOCAL'} / ${storage}`
+
   $('level').textContent = 'LVL ' + level()
   $('caps').textContent = S.caps + ' CAPS'
   $<HTMLMeterElement>('xp').value = S.xp % 100
@@ -3598,7 +3620,8 @@ function renderPhone() {
     return box
   }))
 
-  renderAid()
+  renderSupplyHistory()
+  if (!$('aidCategories').closest('section')?.hidden) renderAid()
   setKids('aidList', ...S.aid.map(a =>
     row(`${a.name} · ${aidCount(a)}/${a.target} today`, aidCount(a) >= a.target,
       editText(a.name,24,v => a.name = v),
@@ -4615,7 +4638,16 @@ function runVoiceText(text: string, uncertain = false) {
 /* ───────────────────────── glue ───────────────────────── */
 
 // Messages are transient. Only explicit preferences belong in the game save.
-const mail = new Inbox(TORCH_HELPER,()=>inEven ? S.helperKey : '',drawMail)
+// The MSG tab and its settings are local. Only OPEN INBOX starts a session.
+let mail: Inbox | undefined
+let mailTimer: number | undefined
+let mailRowsCache: MailRow[] | undefined
+const mailVisible = () => inboxVisible(document.hidden, !$('mailPage').hidden, inEven && !hidden && tab === T.MSG)
+function openInbox() {
+  if (!mailVisible()) return
+  mail ??= new Inbox(TORCH_HELPER,()=>inEven ? S.helperKey : '',drawMail)
+  refreshMail()
+}
 const prefs = () => S.messaging ?? defaults
 const composer = $<HTMLTextAreaElement>('mailDraft')
 const privacy = $<HTMLSelectElement>('privacy')
@@ -4636,7 +4668,9 @@ type MailRow = [string,()=>void]
 const roomName = (room:Chat) => clean(room.title + (room.protocol ? ' · '+room.protocol : ''))
 const mailTime = (n:number) => n ? new Date(n<1e12 ? n*1000 : n).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) : '--'
 function refreshMail(room?:Chat) {
-  if (mail.busy || sending || dictating) return
+  if (!mail || !mailVisible() || mail.busy || sending || dictating) return
+  window.clearTimeout(mailTimer)
+  mailTimer = undefined
   lastMailRead=Date.now()
   reading = []
   review = undefined
@@ -4648,7 +4682,7 @@ function refreshMail(room?:Chat) {
   void mail.request(room ? 'messages':'chats',room ? {roomId:room.roomId}:{preview:prefs().privacy==='FULL'})
 }
 function draft(text:string) {
-  if (!mail.room || sending || mail.busy) return
+  if (!mail?.room || sending || mail.busy) return
   const value = clean(text)
   if (!value || value.length>320) { mail.note='Use 1–320 characters'; drawMail(); return }
   composer.value = value
@@ -4659,7 +4693,7 @@ function draft(text:string) {
   drawMail()
 }
 async function confirmReply(candidate:NonNullable<typeof review>) {
-  if (candidate!==review || sending || mail.busy || !mail.status?.send || mail.stale ||
+  if (!mail || !mailVisible() || candidate!==review || sending || mail.busy || !mail.status?.send || mail.stale ||
       !canConfirm(review,mail.room?.roomId,composer.value,Date.now())) return
   sending = true
   lastRequest = candidate
@@ -4674,17 +4708,21 @@ async function confirmReply(candidate:NonNullable<typeof review>) {
   drawMail()
 }
 async function dictateReply() {
-  if (voiceState!=='idle' || !mail.room || dictating || sending || mail.stale || draftRoom) return
+  if (voiceState!=='idle' || !mail?.room || dictating || sending || mail.stale || draftRoom) return
   const room = mail.room
   dictating = true
   drawMail()
   try {
     await startVoice(text => {
-      if (room === mail.room && !draftRoom) draft(text)
+      if (room === mail?.room && !draftRoom) draft(text)
     })
   } finally { if (!voiceReply) { dictating = false; drawMail() } }
 }
 function mailRows(): MailRow[] {
+  return mailRowsCache ??= buildMailRows()
+}
+function buildMailRows(): MailRow[] {
+  if (!mail) return [['OPEN INBOX',openInbox]]
   if (sending || mail.busy || dictating) return []
   const room = mail.room
   if (!room) return [['REFRESH INBOX',()=>refreshMail()],...mail.chats.map((c):MailRow=>[
@@ -4715,6 +4753,7 @@ function mailRows(): MailRow[] {
   return rows
 }
 function mailText() {
+  if (!mail) return ['MESSAGES', ...plainRows(['OPEN INBOX'],0,5)].join('\n')
   const title = mail.room ? roomName(mail.room) : 'MESSAGES'
   const rows = mailRows()
   if (review && rows.length) return ['TO · '+title,...review.lines.slice(review.page,review.page+3),
@@ -4725,6 +4764,20 @@ function mailText() {
   return [status+' · '+title,...plainRows(rows.map(r=>r[0]),mailIndex,5)].join('\n')
 }
 function drawMail() {
+  mailRowsCache = undefined
+  if (!mail) {
+    review = undefined
+    reading = []
+    mailIndex = 0
+    $('mailCompose').hidden = true
+    say('mailReview','')
+    say('mailTitle','INBOX')
+    say('mailNote', inEven ? 'Select OPEN INBOX to connect.' : 'Open in Even and pair ROB-CO Link 3.9.')
+    $('mailList').replaceChildren(...($('mailPage').hidden ? [] : [btn('OPEN INBOX',openInbox)]))
+    return
+  }
+  syncMail()
+  if (!mail) return
   if (!mail.room) { review=undefined; reading=[] }
   const status = mail.status
   const same = mail.room && draftRoom===mail.room.roomId
@@ -4743,7 +4796,7 @@ function drawMail() {
   say('mailReview',review ? 'TO '+roomName(mail.room!)+'\n'+review.text : '')
   const rows = mailRows()
   mailIndex = Math.max(0,Math.min(mailIndex,rows.length-1))
-  $('mailList').replaceChildren(...rows.map(([label,action])=>btn(label,action)))
+  if (!$('mailPage').hidden) $('mailList').replaceChildren(...rows.map(([label,action])=>btn(label,action)))
   void render()
 }
 function mailInput(act:Act) {
@@ -4752,7 +4805,7 @@ function mailInput(act:Act) {
   mailIndex = nav(act,mailIndex,rows.length)
   if (act==='select') rows[mailIndex]?.[1]()
 }
-composer.oninput = () => {draftRoom = composer.value ? mail.room?.roomId || '' : ''; drawMail()}
+composer.oninput = () => {draftRoom = composer.value ? mail?.room?.roomId || '' : ''; drawMail()}
 $('reviewMail').onclick = ()=>draft(composer.value)
 $('discardMail').onclick = ()=>{composer.value=draftRoom='';review=lastRequest=undefined;drawMail()}
 $('saveMail').onclick = ()=>{
@@ -4760,23 +4813,57 @@ $('saveMail').onclick = ()=>{
   S.messaging = {privacy:privacy.value as Privacy, observe:observe.checked,
     replies:quick.value.split('\n').map(clean).filter(Boolean).slice(0,8).map(s=>s.slice(0,120))}
   quick.value = S.messaging.replies.join('\n')
-  mail.reset('Settings applied · refresh')
+  closeInbox()
   changed()
 }
 function forgetMail() {
   composer.value=draftRoom=''
   lastRequest=review=undefined
-  mail.reset('Refresh to connect')
+  closeInbox()
+}
+function closeInbox() {
+  window.clearTimeout(mailTimer)
+  mailTimer = undefined
+  const current = mail
+  mail = undefined
+  if (current) current.reset('Closed')
+  else drawMail()
+  if (tab === T.MSG) void render()
+}
+function syncMail() {
+  if (!mail) return
+  if (!mailVisible()) {
+    // Preserve the result of a confirmed send, and the draft on failure.
+    if (!sending) closeInbox()
+    return
+  }
+  if (!mail.status || mail.stale || mail.busy || sending || dictating || mailTimer !== undefined) return
+  mailTimer = window.setTimeout(() => {
+    mailTimer = undefined
+    if (!mail || !mailVisible() || mail.busy || sending || dictating || mail.stale) return
+    if (Date.now()-lastMailRead < 30000) return syncMail()
+    lastMailRead = Date.now()
+    if (prefs().observe && !review && document.activeElement !== composer) void mail.request('status')
+    else if (Date.now()-mail.status!.lastRefresh >= 60000) { mail.stale=true; drawMail() }
+    else syncMail()
+  },30000)
 }
 window.addEventListener('pagehide',forgetMail)
-window.setInterval(()=>{
-  if (document.hidden || (tab!==T.MSG && $('mailPage').hidden) || !mail.status || mail.busy || sending || dictating) return
-  if (Date.now()-lastMailRead<30000) return
-  lastMailRead=Date.now()
-  if (prefs().observe && !review && document.activeElement!==composer && !mail.stale) void mail.request('status')
-  else if (Date.now()-mail.status.lastRefresh>60000 && !mail.stale) {mail.stale=true;drawMail()}
-},5000)
-drawMail()
+document.addEventListener('visibilitychange',syncMail)
+document.addEventListener('terminalshow', event => {
+  const page = event.target as HTMLElement
+  if (page.id === 'mailPage') drawMail()
+  else {
+    if ($('mailList').childElementCount) $('mailList').replaceChildren()
+    syncMail()
+  }
+  switch (page.dataset.label) {
+    case 'AID': renderAid(); break
+    case 'HOLO': renderLibrary(); break
+    case 'BOS': renderShop(); break
+    case 'CLOCK': refreshClocks(); break
+  }
+})
 
 function changed() {
   evVersion++

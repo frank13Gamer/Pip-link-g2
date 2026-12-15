@@ -47,7 +47,8 @@ export const pool = [
   supply('sigil', 'Ranger Sigil', 'Exchange', 30, 'collect', 'Rare'),
   supply('flag', 'Outpost Flag', 'Exchange', 40, 'collect', 'Rare'),
 ]
-export const item = (id: string) => [...shop, ...pool].find((i) => i.id === id)
+const catalog = new Map([...shop, ...pool].map(i => [i.id, i]))
+export const item = (id: string) => catalog.get(id)
 export const aidGroups = {
   MEDICAL: ['stim', 'rad'],
   CHEMS: ['buff', 'mint'],
