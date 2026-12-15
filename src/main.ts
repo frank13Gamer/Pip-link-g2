@@ -285,6 +285,33 @@ function addTask(qid: number, text: string) {
   if (!q || !text) return
   q.tasks.push({ id: S.nextId++, text: text.slice(0, 40), done: false }); settleQuest(q); changed()
 }
+function editQuestTitle(id: number) {
+  const q = S.quests.find(x => x.id === id); if (!q) return
+  const value = window.prompt('Edit quest title', q.title)
+  if (value == null) return
+  const title = value.trim()
+  if (!title) { say('hazardStatus', 'Quest title cannot be empty.'); return }
+  q.title = title.slice(0, 40); changed()
+}
+function editTaskText(qid: number, tid: number) {
+  const t = S.quests.find(x => x.id === qid)?.tasks.find(x => x.id === tid); if (!t) return
+  const value = window.prompt('Edit task', t.text)
+  if (value == null) return
+  const text = value.trim()
+  if (!text) { say('hazardStatus', 'Task text cannot be empty.'); return }
+  t.text = text.slice(0, 40); changed()
+}
+function localDateTimeValue(ms: number | null) {
+  if (ms == null) return ''
+  const d = new Date(ms)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+function editQuestDue(id: number, value: string) {
+  const q = S.quests.find(x => x.id === id); if (!q) return
+  const due = value ? new Date(value).getTime() : null
+  if (value && !Number.isFinite(due)) { say('hazardStatus', 'Invalid quest date/time.'); return }
+  q.due = due; changed()
+}
 function deleteTask(qid: number, tid: number) {
   const q = S.quests.find(x => x.id === qid); if (!q) return
   q.tasks = q.tasks.filter(t => t.id !== tid); settleQuest(q); changed()
@@ -2762,9 +2789,17 @@ function questRow(q: Quest) {
   const pct = questPct(q)
   const dueTxt = (q.due ? ` · ${isDue(q) ? 'OVERDUE ' : 'due '}${fmtDue(q.due)}` : '') + (q.done ? ` · deletes in ${keepLabel(q)}` : '')
   const li = row(`${q.main ? '★ ' : ''}${q.title}${q.tasks.length ? ` (${pct}%)` : ''}${dueTxt}`, q.done,
+    btn('EDIT TITLE', () => editQuestTitle(q.id)),
     ...(q.tasks.length ? [] : [btn(q.done ? 'UNDO' : 'DONE', () => toggleQuest(q.id))]),
     btn('X', () => deleteQuest(q.id)))
   li.classList.add('quest')
+  const dueEditor = document.createElement('input')
+  dueEditor.type = 'datetime-local'
+  dueEditor.value = localDateTimeValue(q.due)
+  dueEditor.setAttribute('aria-label', 'Quest due date and time')
+  dueEditor.title = 'Edit quest due date and time'
+  dueEditor.addEventListener('change', () => editQuestDue(q.id, dueEditor.value))
+  li.append(dueEditor, btn(q.due == null ? 'SET DATE' : 'CLEAR DATE', () => editQuestDue(q.id, '')))
   if (q.tasks.length) {
     const meter = document.createElement('meter')
     meter.max = 100; meter.value = pct
@@ -2773,7 +2808,7 @@ function questRow(q: Quest) {
   }
   const sub = document.createElement('div'); sub.className = 'sub-tasks'
   for (const t of q.tasks) {
-    const tl = row(t.text, t.done, btn(t.done ? 'UNDO' : 'DONE', () => toggleTask(q.id, t.id)), btn('X', () => deleteTask(q.id, t.id)))
+    const tl = row(t.text, t.done, btn('EDIT', () => editTaskText(q.id, t.id)), btn(t.done ? 'UNDO' : 'DONE', () => toggleTask(q.id, t.id)), btn('X', () => deleteTask(q.id, t.id)))
     sub.append(tl)
   }
   sub.append(entryRow(`task-${q.id}`, 'Add task', text => addTask(q.id, text)))
