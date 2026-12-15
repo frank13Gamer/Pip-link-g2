@@ -238,7 +238,9 @@ function completionRisk(record: Task | Quest) {
   const apply = () => {
     const event = applyHazard(wallet(), name, hit)
     if (event) {
-      const msg = event.name + ' · HP ' + event.deltaHP + ' · RAD +' + event.deltaRAD
+      const drop = hit.loot ? grant(wallet(), hit.loot, 1) : undefined
+      if (drop) Object.assign(wallet(), drop)
+      const msg = event.name + ' · HP ' + event.deltaHP + ' · RAD +' + event.deltaRAD + (drop ? ' · ITEM ' + (item(hit.loot!)?.name ?? hit.loot) : '')
       say('hazardStatus', msg)
       voiceSay(msg)
     }
@@ -1524,7 +1526,7 @@ function invText(): string {
 function gearText(): string {
   const t = gearTotals()
   const stat = `CARRY ${fmtWt(t.packedOz)}  PACKED ${t.nPacked}/${t.n}  ALL ${fmtWt(t.totalOz)}`
-  const rows = plainRows([nextInvLabel(), ...S.gear.map(g => fit(`${g.packed ? '■' : '□'} `, g.name, ` ${fmtWt(g.oz)}`, BODY_PX - CUR_W))], icur[0], 4)
+  const rows = plainRows(['UNPACK ALL', nextInvLabel(), ...S.gear.map(g => fit(`${g.packed ? '■' : '□'} `, g.name, ` ${fmtWt(g.oz)}`, BODY_PX - CUR_W))], icur[0], 4)
   if (!S.gear.length) rows.push('  ADD GEAR ON YOUR PHONE')
   return [invStrip(), stat, ...rows].join('\n')
 }
@@ -1574,8 +1576,8 @@ function holoText(): string {
   }
   if (holo === 'utils') {
     const flash = torchBusy ? 'FLASHLIGHT  …' : `FLASHLIGHT  ${torch ? '■ ON' : '□ OFF'}`
-    const rows = plainRows([nextInvLabel(), flash, 'FIND PHONE', 'OPEN CAMERA'], hcur.utils, 4)
-    const msg = hcur.utils >= 3 ? ['KEEP VIEWFINDER OPEN'] : hcur.utils === 2 ? [S.helperKey ? 'PRESS TO SOUND ALARM' : 'PAIR ROB-CO LINK ON PHONE'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
+    const rows = plainRows([nextInvLabel(), flash, 'CLOCK', 'FIND PHONE', 'OPEN CAMERA'], hcur.utils, 5)
+    const msg = hcur.utils >= 4 ? ['KEEP VIEWFINDER OPEN'] : hcur.utils === 3 ? [S.helperKey ? 'PRESS TO SOUND ALARM' : 'PAIR ROB-CO LINK ON PHONE'] : hcur.utils === 2 ? ['TIMER · STOPWATCH · FOCUS'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
     return [invStrip(), ...rows, ...msg].join('\n')
   }
   return libraryText()
@@ -2128,8 +2130,8 @@ const hudObjects = () => [
 const hiddenObjects = () => [
   mk(C.ovl, 416, 0, 160, 104, overlayText(), { paddingLength: 4, isEventCapture: 1 }),
 ]
-// Keep the VOICE menu action at ID 6 for existing hosts.
-const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'VOICE', 'SYSTEM', 'MSG'] as const
+// Voice is deliberately last in the context menu for quick access without displacing core tabs.
+const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'SYSTEM', 'MSG', 'VOICE'] as const
 const menuObj = () => new MenuContainerProperty({ menuItems: MENU_ITEMS.map((n, i) => new MenuItemProperty({ itemName: n, itemID: i + 1 })) })
 
 const imageObjectsFor = (l: Layout) => (l==='map'?[new ImageContainerProperty({
@@ -2563,19 +2565,21 @@ const nextInv = () => { invSec = (invSec + 1) % INV_SECTIONS.length; holo = invS
 
 function handleInv(act: Act) {
   if (invSec === 1) { // APPAREL: swipe = page, press = next section
-    if (act === 'up') apPage = Math.max(0, apPage - 1)
-    if (act === 'down') apPage = Math.min(2, apPage + 1)
+    if (act === 'up') apPage = (apPage + 2) % 3
+    if (act === 'down') apPage = (apPage + 1) % 3
     if (act === 'select') nextInv()
     return
   }
   if (invSec === 0 || invSec === 2) { // WEAPONS (gear) and AID: row 0 = next section
     const list = invSec === 0 ? S.gear : S.aid
-    icur[invSec] = nav(act, icur[invSec], 1 + list.length)
+    const offset = invSec === 0 ? 2 : 1
+    icur[invSec] = nav(act, icur[invSec], offset + list.length)
     if (act !== 'select') return
     const c = icur[invSec]
-    if (c === 0) nextInv()
-    else if (invSec === 0) toggleGear(S.gear[c - 1].id)
-    else bumpAid(S.aid[c - 1].id)
+    if (invSec === 0 && c === 0) { S.gear.forEach(g => g.packed = false); changed() }
+    else if (c === (invSec === 0 ? 1 : 0)) nextInv()
+    else if (invSec === 0) toggleGear(S.gear[c - offset].id)
+    else bumpAid(S.aid[c - offset].id)
     return
   }
   if(holo==='shop') return shopInput(act)
@@ -2588,15 +2592,12 @@ function handleInv(act: Act) {
     return
   }
   if (holo === 'utils') {
-    hcur.utils = nav(act, hcur.utils, 4)
+    hcur.utils = nav(act, hcur.utils, 5)
     if (act !== 'select') return
     if (hcur.utils === 0) nextInv()
-    else if (hcur.utils === 2) void findPhone()
-    else if (hcur.utils === 3) {
-      holo = 'camera'
-      hcur.camera = 1
-      void cameraAction('open')
-    }
+    else if (hcur.utils === 2) { holo = 'clock'; hcur.clock = 0 }
+    else if (hcur.utils === 3) void findPhone()
+    else if (hcur.utils === 4) { holo = 'camera'; hcur.camera = 1; void cameraAction('open') }
     else void setTorch(!torch)
     return
   }
@@ -2831,7 +2832,7 @@ function refreshClocks() {
 
 const hazardSwitch=$<HTMLInputElement>('questHazards')
 hazardSwitch.checked=!!S.hazards
-const hazardLabel=()=>say('hazardStatus',S.hazards?'QUEST HAZARDS ON · 20% RISK · DATA / FIELD':'')
+const hazardLabel=()=>say('hazardStatus',S.hazards?'QUEST HAZARDS ON · 20% RISK · DAMAGE / RAD / INJURY / LOOT':'')
 hazardSwitch.onchange=()=>{S.hazards=hazardSwitch.checked;hazardLabel();changed()}
 hazardLabel()
 let selectedTrip = ''
@@ -2851,7 +2852,7 @@ function renderField() {
   say('gameStatus', (c.injury?'INJURY · '+c.injury+' · Safe rest in DATA → FIELD. ':'')+detail.slice(summary(c).length).replace(/^ · /,''))
   setKids('trips', ...outings.map(t => {
     const draft = expedition(S,t.id,e.serial)
-    const preview = draft ? summary(draft.economy.condition) : t.damage < 0 ? 'HP at maximum' : 'Rest first'
+    const preview = draft ? summary(draft.economy.condition) + (draft.reward ? ' · FIND ' + (item(draft.reward)?.name ?? draft.reward) : '') : t.damage < 0 ? 'HP at maximum' : 'Rest first'
     const active = selectedTrip === t.id
     const button = btn(active ? 'CONFIRM' : 'REVIEW', async () => {
       if (!active) { selectedTrip = t.id; say('fieldResult',''); renderField(); return }
@@ -3408,7 +3409,7 @@ if (inEven) {
     ['MAP & PLACES', 'MAP', 'MARKERS'],
     ['GEAR', 'INV', 'GEAR'],
     ['DAILY COUNTERS', 'INV', 'AID'],
-    ['CLOCK', 'DATA', 'CLOCK'],
+    ['CLOCK', 'INV', 'UTILS'],
   ]
   setKids('settingsLinks', ...targets.map(([name, tab, label]) => btn(name, () => openPhone(tab, label))))
   const timer = $<HTMLInputElement>('osTimer'),
@@ -3520,7 +3521,7 @@ function renderSupplyHistory() {
   const e = wallet()
   if (lastSupply === e.ledger[0]?.id) return
   lastSupply = e.ledger[0]?.id
-  const history = e.ledger.filter(t => t.kind === 'purchase' || t.kind === 'use').map(t =>
+  const history = e.ledger.filter(t => t.kind === 'purchase' || t.kind === 'use' || t.result === 'FIELD DROP ×1').map(t =>
     row(new Date(t.time).toLocaleString() + ' · ' + (t.kind === 'use' ? 'Used ' : 'Bought ') +
       (item(t.source)?.name ?? t.source) + ' · ' + (t.result ?? t.amount + ' Caps'),false))
   setKids('aidHistory',...history)
