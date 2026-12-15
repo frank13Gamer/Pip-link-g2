@@ -1,4 +1,4 @@
-# SYSTEM field guide · 0.21.0
+# SYSTEM field guide · 0.22.0
 
 The G2 shows the installed app version above five rows. Swipe to select a row and press once to use it.
 
@@ -25,7 +25,8 @@ Double press to hide the main HUD. With OVERLAY on, the top right can still show
 ## Phone controls
 
 - **SYSTEM → DISPLAY** shows version, GPS and storage. SAVE NOW retries writes unless loading failed. HIDE or SHOW GLASSES DISPLAY changes HUD visibility. The two checkboxes mirror compass and overlay. Battery notes report phone availability and any supplied glasses or other-device percentages. The extra reading cannot identify an accessory model.
-- **SYSTEM → KEYS** keeps Maps, OpenAI and Groq keys separate in the local Even save. A previously saved speech key stays with its original provider. SAVE replaces one entry. REMOVE clears only that entry. Changing the Maps key ends the current route. Check storage status before closing. Standalone browser storage excludes keys. The pairing code stays in INV → UTILS.
+- **SYSTEM → MAPS** selects the [navigation source](navigation.md). New history and automatic rerouting are opt-in. Mapbox supports session tokens and optional encrypted storage.
+- **SYSTEM → KEYS** keeps Google Maps, OpenAI and Groq keys separate in the local Even save. A previously saved speech key stays with its original provider. SAVE replaces one entry. REMOVE clears only that entry. Stop active Google guidance before changing its key. Check storage status before closing. Standalone browser storage excludes these three keys. The pairing code stays in INV → UTILS.
 
 <img src="images/keys-browser.png" width="320" alt="Chromium editor showing the three disabled API key rows">
 

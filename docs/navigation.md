@@ -1,32 +1,53 @@
-# MAP field guide · experimental
+# MAP field guide · 0.22.0 test build
 
-Set up before moving. Check the destination, route warnings and local conditions. Walking directions can miss safe paths. Follow posted signs. Have a passenger operate the display during driving tests.
+**SYSTEM → MAPS → Map Provider** selects the source. New installs use Mapbox. An older save with a Google Maps key starts on Google. An explicit choice always wins. Switching providers clears the preview and keeps your destination. Stop active guidance before switching. No automatic provider fallback occurs.
 
-## Select a page
+| Source | Phone | G2 and limits |
+| --- | --- | --- |
+| Mapbox | GL JS street map, address lookup, walking or traffic-aware driving, route options when returned | Phone guidance only. G2 shows the user-entered destination and speed. Online, token required. |
+| OpenStreetMap | Local road extract and optional local OSRM routing by coordinate | Road names, heading, route and turns. Without local streets, OSRM provides a route-only plot. No traffic or address service. |
+| Google Maps Platform | Separate Google map and Routes integration via SYSTEM → KEYS | Text cues only. Optional Android Google Maps notification sharing is limited to this source. |
+| TomTom | Unavailable pending a licensed map renderer and routing integration | No requests or fallback |
+| MapTiler | Unavailable pending style, credentials and a compatible routing configuration | No requests or fallback |
 
-Open MAP on G2, swipe to NAVIGATOR or MAP MARKERS and press. Choose VIEW GUIDANCE under NAVIGATOR. Press on the guidance screen to return to NAVIGATOR, then use BACK TO MAP. Choose MAP MENU above MARK HERE in the marker list to return. Switching pages keeps the route. The phone has independent Navigator and Markers tabs. Tap the star on a recent destination to save it.
+## Pick a destination
 
-FAVORITES and RECENT on G2 follow the phone order. Select a destination to replace the current route without sending a request. Verify the destination, press to return to NAVIGATOR and select START / RECALCULATE. STOP NAVIGATION also unloads the phone map. These actions are available by voice, including “Use favorite home”, “Preview route” and “Recalculate route”.
+1. Select CAR or WALK. Type an address or coordinates, use SPEAK, or select PREVIEW in MARKERS or USE under FAVORITES or RECENT. On G2 press a marker or choose a list under NAVIGATOR. Saved markers use their own ID and coordinates. Favorites and recents use the full address or coordinate string. TRACK remains available on the phone.
+2. Selecting a saved destination opens NAVIGATOR and requests a preview when ready. This can send precise location and destination to the selected service and incur charges. In standalone Chromium supply an explicit start coordinate to plan without GPS. Check errors below the route controls. Edit the destination to retry or use BACK on the phone or RETURN TO LIST on G2. New history is opt-in under SYSTEM → MAPS. Existing history stays until removed.
+3. Review the route and any alternatives. Only **START / RECALCULATE** or an explicit start command begins guidance. Mapbox and local OSRM have optional automatic rerouting after eight seconds off route, limited to once per minute. On failure the previous route is marked stale. Recheck before proceeding. STOP ends guidance and unloads the vendor map.
+4. For local roads choose STREETS or HIGHWAYS, use the 2D or tilted 3D setting, or turn off the G2 plot for text alone. The local view tightens within 75 m of a turn. GPS older than 15 seconds or less accurate than 60 m pauses matching. Speed and heading can be unavailable. ETA is an estimate. Road signs and conditions always take priority over directions. Walking routes can omit safe paths. Test driving only as a passenger.
 
-With the optional Google road map loaded, use STREETS for local roads or HIGHWAYS for a wider area. These adjust zoom, without changing the route. Road coverage and labels depend on the provider. Google street imagery stays in the phone renderer. G2 shows the route schematic pending a permitted road renderer and attribution checks. Switch G2 MAP off under NAVIGATOR or tap G2 · ROUTE + TURNS on the phone for turns alone. This preference survives restart.
+## Provider setup and data handling
 
-<img src="images/navigator-browser.png" alt="Green Navigator page in the browser editor with car, walking and voice controls" width="320">
+- **Mapbox** uses [GL JS](https://docs.mapbox.com/mapbox-gl-js/), [temporary forward geocoding](https://docs.mapbox.com/api/search/geocoding/) and [Directions](https://docs.mapbox.com/api/navigation/directions/). Enter a restricted public token in SYSTEM → MAPS. APPLY without a passphrase keeps it in memory. To persist it, enter a passphrase of at least 12 characters. Unlock after restart. REMOVE clears the saved ciphertext. AES-GCM and PBKDF2 require Web Crypto. The running client has access to the unlocked public token. Never enter a secret token. Keep the SDK logo, attribution and feedback controls visible. Under [product terms](https://www.mapbox.com/legal/product-terms) §§1.4, 2.7 and 2.10, temporary search results and navigation responses stay in the current phone session. No Mapbox route data is exported to G2 or another provider. No offline packs. Confirm [terms](https://www.mapbox.com/legal/tos), attribution and billing before deployment.
+- **Google** requires a separate restricted browser key for Maps JavaScript and Routes. The existing Even key store is unencrypted. Remove the key under SYSTEM → KEYS. Review [Routes policies](https://developers.google.com/maps/documentation/routes/policies) and [service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) before distributing. Google content stays separate from local road rendering. OPEN GOOGLE MAPS is an explicit external handoff independent of the provider selector.
+- Use low quotas and billing alerts. Requests are user initiated except for opt-in rerouting and map updates. The sandbox may omit a referrer. Keep restrictions in place if loading fails. Confirm WebGL and permitted origins in Even. Neither paid service has been device-tested here.
 
-*Browser editor at 390 px. Device actions are disabled. The screen shows no live location or route.*
+## Local OpenStreetMap setup
 
-## Choose a source
+<img src="images/monaco.png" width="320" alt="Chromium editor showing local streets and two OSRM driving alternatives in Monaco">
 
-- **No key** — Save markers, check speed or use OPEN GOOGLE MAPS. With ROB-CO Link 3.9, tap the Android notification. Try the browser link if needed. Optional navigation notification sharing supplies fallback text when no in-app route is running.
-- **Phone roads** — Enable Maps JavaScript API and Routes API with billing. Use a separate browser key restricted to these APIs and the approved website referrer. Save the key in SYSTEM → KEYS. Choose LOAD ROAD MAP in NAVIGATOR, or load it with PREVIEW or START. ROB-CO Link 3.9 no longer requests a separate key. The sandbox may omit the referrer. If restrictions fail, leave them in place and use another source. The phone needs a compatible WebView, allowed Google origins and WebGL for vector tilt. Check actual tilt in the status line. Raster rendering may stay flat.
+*Chromium at 390 CSS pixels, manual planning coordinates, no GPS. Data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), via [Geofabrik](https://download.geofabrik.de/europe/monaco.html).*
 
-The current build supports driving and walking. It does not request live traffic, Places search, individual map tiles or Google Cloud speech. SPEAK uses the Android offline recognizer. Set quotas and billing alerts before testing. Browser keys are visible to clients. Never commit or share keys. Loading the phone map sends location to Google. New routes send precise origin and destination and can incur charges. The route stays in memory. The browser key stays in the Even save until replaced or removed in SYSTEM → KEYS. Pip-Link does not encrypt that save. Favorites and recents persist separately. Use STOP to drop the route and unload the phone map.
+Use a small, licensed OSM extract. Keep contributor credit visible and meet ODbL requirements if sharing a database or derived data. No public tile server or tile caching is involved. Select a GeoJSON FeatureCollection of highway LineStrings under SYSTEM → MAPS (6 MB, 100,000 points maximum). Streets stay in memory until unload or restart. To reproduce the test, download monaco-latest.osm.pbf from Geofabrik, install the Python osmium package and run the following from the repo.
 
-## Follow a route
+```sh
+python scripts/osm-roads.py monaco-latest.osm.pbf > roads.geojson
+```
 
-1. Obtain a fresh outdoor position. Select walking or driving and enter a destination by voice, text or saved place. Check what was heard.
-2. PREVIEW requests a route. START / RECALCULATE starts that preview or requests a new route. Progress uses the nearest route geometry and step durations. ETA is an estimate. Crossings and parallel roads can give a wrong step. If off course, stop safely and recalculate manually. There is no automatic paid polling.
-3. SHOW ON G2 displays guidance. With G2 MAP enabled, numbered circles mark the next two instructions when space allows on the schematic. Switch between north-up 2D and tilted 3D using the phone selector or swipe up and down on the plot. The tilt follows available heading. The square marks a nearby destination. The upper area shows the next turn and, when available, the following instruction. Speed, remaining distance, duration, arrival and local time sit to the left of the route. Without an active route or preview there is no circular compass plot. RECENTER resumes following after panning the phone map.
-4. Check GPS when updates stop. MAP rejects positions older than 15 seconds or less accurate than 60 m. Missing speed appears as dashes. Even may suspend updates when hidden. STOP ends guidance.
+For directions, run [OSRM](https://project-osrm.org/) with car on 127.0.0.1 port 5000 and foot on 5001. These endpoints must use matching profiles and coverage. For desktop testing with Docker, run this in a new directory containing the PBF. Stop and remove the two containers after testing.
+
+```sh
+for profile in car foot; do
+  port=5000
+  if [ "$profile" = foot ]; then port=5001; fi
+  cp monaco-latest.osm.pbf "$profile.osm.pbf"
+  docker run --rm -v "$PWD:/data" osrm/osrm-backend:v5.25.0 sh -c "osrm-extract -t 2 -p /opt/$profile.lua /data/$profile.osm.pbf && osrm-contract -t 2 /data/$profile.osrm"
+  docker run --rm -d --name "pip-$profile" -p "127.0.0.1:$port:5000" -v "$PWD:/data:ro" osrm/osrm-backend:v5.25.0 osrm-routed --algorithm ch "/data/$profile.osrm"
+done
+```
+
+After building, run `python tests/local_maps.py /path/to/roads.geojson`. The test needs real servers and a Monaco extract. On a phone, loopback means the phone itself. The app does not include OSRM or a map downloader. Local routing works without internet only while a suitable local router and dataset are available.
 
 ## RADIO while navigating
 
@@ -37,5 +58,3 @@ Both views use the standalone player connection. Disconnection leaves BACK avail
 ## Feasibility and release checks
 
 The [Even display guide](https://hub.evenrealities.com/docs/build/display) describes a 576 × 288 display, 4-bit grayscale and image containers up to 288 × 144. Pip-Link uses a 288 × 144 PNG, serializes image updates and throttles changed frames to at most one per 1.4 seconds. Text can update independently. Phone timing measures the SDK call, not delivery. Measure visible lag on G2. Check the [network allowlist](https://hub.evenrealities.com/docs/build/networking) against actual requests. Even requires explicit origins. WebView sandbox, provider access, billing and hardware behavior remain unverified.
-
-The phone uses the [vector map](https://developers.google.com/maps/documentation/javascript/vector-map) and [Routes library](https://developers.google.com/maps/documentation/javascript/routes/get-a-route). G2 draws standalone route geometry without copying Google road pixels or caching tiles. Before distribution, confirm this specific schematic, legibility, third-party credits and Google Maps attribution on both displays against [Routes policies](https://developers.google.com/maps/documentation/routes/policies) and [applicable service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) for the account and territory. Do not combine Google routes with a non-Google basemap. Publish compliant terms and privacy disclosures referencing Google's terms and privacy policy. Complete the [physical checklist](device-checks.md) before claiming support.

@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.21.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.22.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -30,7 +30,7 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 | Tab | What you can do |
 | --- | --- |
 | **STAT** | Check XP, caps, open quests and daily habits. STATUS starts with phone and G2 batteries. Tap to alternate between CHARACTER STATUS (HP/RAD) and DEVICES STATUS. Swipe to review S.P.E.C.I.A.L. and edit scores on the phone. |
-| **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and log daily counters. Open [HOLO](docs/holo.md) for Signal Lock, faction archives, clocks and the Quartermaster. UTILITIES has its own section. |
+| **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and [use AID supplies or log daily counters](docs/economy.md#inv--aid). Open [HOLO](docs/holo.md) for Signal Lock, faction archives, clocks and the Quartermaster. UTILITIES has its own section. |
 | **DATA** | Manage quests, track daily streaks under OBJECTIVES, browse the calendar, and manage LISTS and NOTES. Select **NEXT SECTION** to cycle through them. |
 | **MAP** | Track markers, check GPS speed and prepare a walking or driving route. |
 | **RADIO** | Control playback, tracks and volume in the active Android media player through ROB-CO Link, included in the optional phone helper. Enable RADIO in SYSTEM after pairing. |
@@ -39,7 +39,7 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 
 ## Character progression
 
-Swipe on the STAT home screen for condition, character perks, milestones, statistics, active effects and progress. Press to return home. On the phone, open **DATA → FIELD** to preview an expedition or rest. Only confirmed game actions and recovery items change HP and RAD. Nothing here measures health.
+Swipe on the STAT home screen for condition, character perks, milestones, statistics, active effects and progress. Press to return home. On the phone, open **DATA → FIELD** to preview an expedition or rest. Expeditions, optional quest hazards and recovery affect game HP and RAD. Nothing here measures health.
 
 ![STAT home with character and quest counters around the owner-supplied figure with outstretched arms](docs/images/condition.png)
 
@@ -56,15 +56,17 @@ Quest progress, settings, tracked markers, timers and focus countdowns use the E
 
 ## STAT wardrobe
 
-| Dustline Ranger | Reactor Mechanic | Radio Scout | Mojave Courier |
+| NCR Ranger | Power Armor | NCR Grunt | Regulator |
 | --- | --- | --- | --- |
-| ![Wide hat and duster](docs/images/Dustline.png) | ![Work helmet and bolt](docs/images/Reactor.png) | ![Headset and field radio](docs/images/Radio.png) | ![Cap and mail satchel](docs/images/Mojave.png) |
+| ![NCR Ranger](docs/images/dust.png) | ![Power Armor](docs/images/coil.png) | ![NCR Grunt](docs/images/relaySuit.png) | ![Regulator](docs/images/post.png) |
 
-*These are [browser editor captures](docs/images/wardrobe.png) at 144 × 144 pixels. The G2 display still needs a physical check.*
+*Chromium editor captures using saved outfits from [Frankie’s artwork](https://github.com/frank13Gamer/Pip-link-g2/issues/22#issuecomment-7717753673). G2 contrast still needs checking.*
+
+Enable **DATA → FIELD → QUEST HAZARDS** to add fictional HP and RAD risk to first completions. Rare injuries display dotted outlines until **Safe rest**. [Rules and recovery](docs/economy.md#quest-hazards).
 
 Choose **VISIT BOS** under the STAT figure. Each outfit costs 25 Caps. Select an owned outfit under **STAT → STATUS** or choose **Standard** to remove it. The choice carries over between sessions. Outfits are cosmetic and separate from the weather recommendations in INV → APPAREL.
 
-In the Even phone app, **SYSTEM → OVERSEER** opens [settings and item grants](docs/system.md#overseer). It can issue any catalog item, including all four outfits, without spending Caps.
+In the Even phone app, **SYSTEM → OVERSEER** opens [settings and item grants](docs/system.md#overseer). It can issue any catalog item, including all 24 outfits, without spending Caps.
 
 ## Spend Caps offline
 
@@ -100,9 +102,7 @@ On the phone, select **MAP → NAVIGATOR**, choose **WALK** or **CAR**, type a p
 
 With ROB-CO Link 3.9 paired, tap the Android notification to open Maps. On G2, choose **MAP → NAVIGATOR** for favorites, recents, start, stop and the G2 map switch. Select **VIEW GUIDANCE** to follow the route and press to return. Choose **BACK TO MAP** to reach MAP MARKERS.
 
-[Experimental guidance](docs/navigation.md) adds step-based turns, distance and ETA, plus optional Google road maps on the phone. Try **PREVIEW** and **START / RECALCULATE**. G2 shows route geometry in 2D or tilted perspective. Google requests share location and can incur charges. Hardware checks are pending. See [compass sources](docs/system.md) for heading limits.
-
-Save a restricted Google Maps browser key in **SYSTEM → KEYS** for the phone road map. STOP unloads the map and keeps your key. REMOVE deletes the selected key. G2 offers route geometry with numbered turns or text alone. Full street imagery remains phone-only.
+[MAP setup and preview guide](docs/navigation.md) covers the new **SYSTEM → MAPS** selector. Mapbox is the default on new installs. A saved Google key preserves the Google setup. Local OpenStreetMap roads support a dedicated G2 plot and optional OSRM routing. TomTom and MapTiler are listed as unavailable. Selecting a saved place requests a preview, which may share your location and incur charges. Choose START separately. New recents require opt-in.
 
 For the flashlight, finder and native camera, pair ROB-CO Link 3.9 in **INV → UTILS**. Loud finder is opt-in. Turn off the flashlight before capture.
 
@@ -127,7 +127,7 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 | “Add gear camping mat”, “Mark gear camping mat”, “Unpack gear camping mat” | Add a zero-ounce packing entry and change its packed state. The WEAPONS tab name also works as an alias for gear. |
 | “Add aid stretch”, “Mark aid stretch” | Create a daily counter with target one. Voice stops at the target. |
 | “Add compass marker called camp” | Save the current location if GPS is available. |
-| “Open favorites”, “Use favorite home”, “Start navigation”, “Show 3D map”, “Stop navigation” | Choose a saved place and control guidance. New route requests can share precise location with Google and incur charges. |
+| “Open favorites”, “Use favorite home”, “Start navigation”, “Show 3D map”, “Stop navigation” | Choose a saved place and control guidance. New route requests can share precise location with the selected provider and incur charges. |
 | “Close app” | Request exit from Even. Finish saving and close the viewfinder and flashlight first. |
 | “Add quest pack lunch” | Add Pack lunch to DATA. |
 | “Complete quest pack lunch” | Mark the matching quest complete. |
@@ -144,7 +144,7 @@ If recognition fails, check permission, language pack, pairing and the running h
 
 ### Optional online services
 
-To use the glasses microphone or cloud phone audio, enable **Use cloud transcription**, choose OpenAI or Groq and a microphone, tap **SAVE** and add that provider’s key in **SYSTEM → KEYS**. Existing keys alone do not enable cloud mode. Even bridge storage holds the key with your app data. The selected provider receives the key and recorded WAV audio and may charge for transcription. Pip-Link does not save raw audio. Switching providers retains each provider’s key separately. Use **REMOVE** beside a key to forget it. Pip-Link does not encrypt keys in the Even save. For microphone errors check Even permissions and the G2 connection. Check the phone sample rate if phone audio sounds incorrect.
+To use the glasses microphone or cloud phone audio, enable **Use cloud transcription**, choose OpenAI or Groq and a microphone, tap **SAVE** and add that provider’s key in **SYSTEM → KEYS**. Existing keys alone do not enable cloud mode. Even bridge storage holds the key with your app data. The selected provider receives the key and recorded WAV audio and may charge for transcription. Pip-Link does not save raw audio. Switching providers retains each provider’s key separately. Use **REMOVE** beside a key to forget it. The speech keys are unencrypted in the Even save. For microphone errors check Even permissions and the G2 connection. Check the phone sample rate if phone audio sounds incorrect.
 
 **Optional WebView speech** and keyboard dictation use the phone’s own services and may transmit audio online. Use typed input if you need offline entry on an unsupported device.
 

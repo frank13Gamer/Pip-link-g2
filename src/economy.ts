@@ -1,6 +1,6 @@
 import { archives, result, type Channel, type Round } from './holo.ts'
 import { outfits } from './wardrobe.ts'
-import { applyCondition, ceiling, initialCondition, outings, rules, validateCondition, type Condition } from './condition.ts'
+import { summary, applyCondition, ceiling, initialCondition, outings, rules, validateCondition, type Condition } from './condition.ts'
 // All prices and effects come from the installed catalog, never from a save.
 const boosts = { STR:['STR'], INT:['INT'], buff:['STR','END'], mint:['INT','CHA'] } as const
 type Effect = keyof typeof boosts | 'collect' | 'heal' | 'clean'
@@ -26,6 +26,8 @@ export const shop = [
   supply('rad', 'RadAway', 'Medical Supplies', 50, 'clean'),
   supply('buff', 'Buffout', 'Medical Supplies', 100, 'buff'),
   supply('mint', 'Mentats', 'Medical Supplies', 100, 'mint'),
+  supply('cram', 'Cram', 'Field Equipment', 10, 'collect'),
+  supply('water', 'Purified Water', 'Field Equipment', 10, 'collect'),
   supply('kit', 'Repair Kit', 'Field Equipment', 35, 'collect'),
   supply('seal', 'Knight Insignia', 'Special Orders', 75, 'collect', 'Rare'),
   ...outfits.map((i) => supply(i.id, i.name, 'Apparel', 25, 'collect', 'Rare')),
@@ -46,11 +48,19 @@ export const pool = [
   supply('flag', 'Outpost Flag', 'Exchange', 40, 'collect', 'Rare'),
 ]
 export const item = (id: string) => [...shop, ...pool].find((i) => i.id === id)
+export const aidGroups = {
+  MEDICAL: ['stim', 'rad'],
+  CHEMS: ['buff', 'mint'],
+  FOOD: ['ration', 'bar', 'cram'],
+  DRINKS: ['brew', 'water'],
+  'SURVIVAL TRACKERS': [],
+} as const
 type Entry = {
+  result?: string
   id: string
   time: number
   day: string
-  kind: 'reward' | 'undo' | 'purchase'
+  kind: 'reward' | 'undo' | 'purchase' | 'use'
   amount: number
   source: string
   balance: number
@@ -149,12 +159,12 @@ export function expedition(w: Wallet, id: string, serial: number, now = Date.now
   const live = migrate(w)
   if (!event || live.serial !== serial || (!live.condition.hp && event.damage > 0)) return
   const economy = JSON.parse(JSON.stringify(live)) as Economy
-  if (!applyCondition(economy.condition, ++economy.serial, now, event.name, -event.damage, event.radiation)) return
+  if (!applyCondition(economy.condition, ++economy.serial, now, event.name, -event.damage, event.radiation, event.id==='rest')) return
   return { caps:w.caps, economy }
 }
 export function post(
   w: Wallet,
-  kind: Entry['kind'],
+  kind: Exclude<Entry['kind'], 'use'>,
   amount: number,
   source: string,
   id: string,
@@ -216,6 +226,10 @@ export function prepare(w: Wallet, id: string, use: boolean, serial: number, wee
       e.effects.push({ id, start:now, end:now + rules.duration })
     }
     o.quantity--
+    const result = stats(i.effect).length ? i.description : summary(e.condition)
+    e.ledger.unshift({ kind:'use', id:'use:' + e.serial, time:now, day:local(new Date(now)),
+      source:id, amount:0, balance:draft.caps, result })
+    e.ledger.length = Math.min(100, e.ledger.length)
   } else {
     if (!post(draft, 'purchase', i.price, id, 'buy:' + e.serial, now)) return
     if (o) o.quantity++

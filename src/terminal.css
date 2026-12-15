@@ -184,3 +184,10 @@ input[type=number] { width:76px; flex:0 1 76px }
 .frequencies { grid-template-columns:repeat(2,minmax(0,1fr)) }
 .frequencies strong,.frequencies p { grid-column:1/-1 }
 .frequencies p { padding:6px; background:#123b24 }
+
+#providerShortcut { color:var(--lit); border-left:5px double; letter-spacing:.04em }
+#providerNotice,#providerStatus,#sourceLimit,#chosen { overflow-wrap:anywhere }
+#providerNotice { color:var(--warn) }
+#boxConfig input,#provider,#atlas { width:100%; min-width:0; margin:5px 0 }
+#localRoad { width:100%; background:#020b06; border:1px solid var(--rule); filter:sepia(1) hue-rotate(70deg) saturate(2) }
+#alternatives:empty {display:none}

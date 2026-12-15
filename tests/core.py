@@ -162,7 +162,39 @@ def run(browser, url):
     expect(page.locator("#speed")).to_have_text("-- MPH")
     expect(page.locator("#connectRoad")).to_be_disabled()
     page.select_option("#projection","3d")
+    # The default never silently falls through to Google or sends a destination without a token.
+    expect(page.locator("#providerShortcut")).to_contain_text("Mapbox")
+    expect(page.locator("#routeStatus")).to_contain_text("Mapbox")
+    page.click("#returnPlace")
+    expect(page.locator("#favorites")).to_be_visible()
+    select("#sections","MARKERS")
+    for coord in ("43.7384,7.4246","43.739,7.427"):
+        page.fill("#wpName","Port")
+        page.fill("#wpCoords",coord)
+        page.click("#wpAdd")
+    ids = set()
+    for coord in ("43.7384,7.4246","43.739,7.427"):
+        page.locator("#wpList li").filter(has_text=coord).get_by_text("PREVIEW").click()
+        expect(page.locator("#destination")).to_have_value(coord)
+        expect(page.locator("#chosen")).to_have_text("Port")
+        ids.add(page.get_attribute("#chosen","data-place"))
+        expect(page.locator("#routeRadio")).to_be_hidden()
+        page.click("#returnPlace")
+        expect(page.locator("#wpList")).to_be_visible()
+    assert len(ids)==2
+    select("#sections","NAVIGATOR")
+    page.click("#providerShortcut")
+    expect(page.locator("#provider")).to_have_value("mapbox")
+    for name in ("tomtom","maptiler"):
+        page.select_option("#provider",name)
+        expect(page.locator("#providerStatus")).to_contain_text("Unavailable")
+        expect(page.locator("#routePreview")).to_be_disabled()
+    page.select_option("#provider","osm")
+    page.click("#toNavigator")
+    page.locator("#favorites button").first.click()
+    expect(page.locator("#routeStatus")).to_contain_text("OSRM needs")
     page.click("#mapMode")
+    expect(page.locator("#providerShortcut")).to_contain_text("OpenStreetMap")
     expect(page.locator("#mapMode")).to_have_text("G2 · TURNS ONLY")
     page.reload()
     select("#tabs","MAP")
@@ -171,6 +203,7 @@ def run(browser, url):
     expect(page.locator("#road")).to_be_hidden()
     expect(page.locator("#roadScale")).to_be_hidden()
     expect(page.locator("#routeRadio")).to_be_hidden()
+    expect(page.locator("#providerShortcut")).to_contain_text("OpenStreetMap")
     expect(page.locator("#mapMode")).to_have_text("G2 · TURNS ONLY")
     page.click("#mapSetup")
     expect(page.locator("#mapsKey")).to_be_visible()
@@ -223,8 +256,17 @@ def run(browser, url):
     expect(page.locator("#receipt")).to_contain_text("SAVE FAILED")
     expect(page.locator("#boosts")).not_to_contain_text("+2 STR")
     page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('fill')).forEach(k=>localStorage.removeItem(k))")
-    inspect("Buffout")
-    select("#supplies","CONFIRM USE")
+    select("#tabs","INV")
+    select("#sections","AID")
+    select("#aidCategories","SURVIVAL TRACKERS")
+    counters = page.locator("#aidList").text_content()
+    select("#aidCategories","CHEMS")
+    select("#aidOwned","REVIEW")
+    page.locator("#aidOwned").get_by_text("CONFIRM USE").evaluate("b=>{b.click();b.click()}")
+    expect(page.locator("#aidStatus")).to_contain_text("+2 STR")
+    expect(page.locator("#aidHistory li").filter(has_text="Used Buffout")).to_have_count(1)
+    assert page.locator("#aidList").text_content() == counters
+    page.click("#caps")
     expect(page.locator("#boosts")).to_contain_text("+2 STR")
     select("#shelves","EXCHANGE")
     expect(page.locator("#supplies li")).to_have_count(6)
@@ -276,7 +318,7 @@ def run(browser, url):
         page.click("#questAdd")
         command("Complete " + title)
     page.click("#caps")
-    outfits = ["Dustline Ranger","Reactor Mechanic","Radio Scout","Mojave Courier"]
+    outfits = ["NCR Ranger","Power Armor","NCR Grunt","Regulator"]
     for suit in outfits:
         inspect(suit)
         select("#supplies","CONFIRM BUY")
@@ -286,11 +328,38 @@ def run(browser, url):
     frames=set()
     for suit in outfits:
         select("#wardrobe",suit)
+        page.wait_for_function("document.querySelector('#suit').dataset.loaded===document.querySelector('#suit').dataset.outfit")
         frames.add(page.locator("#suit").evaluate("c=>c.toDataURL()"))
     assert len(frames)==4
     page.reload()
     select("#tabs","STAT")
-    expect(page.locator("#wardrobe [aria-pressed=true]")).to_have_text("Mojave Courier")
+    expect(page.locator("#wardrobe [aria-pressed=true]")).to_have_text("Regulator")
+    # Restore a saved injury over an equipped outfit and recover without spending Caps.
+    page.evaluate("""() => {
+      const data=JSON.parse(localStorage.getItem('piplink.browser.v1'))
+      data.economy.condition.injury='Both legs'
+      data.recentPlaces=['43.739,7.427']
+      localStorage.setItem('piplink.browser.v1',JSON.stringify(data))
+    }""")
+    page.reload()
+    select("#tabs","STAT")
+    expect(page.locator("#suit")).to_have_attribute("data-loaded","Both legs")
+    select("#tabs","DATA")
+    select("#sections","FIELD")
+    expect(page.locator("#questHazards")).not_to_be_checked()
+    page.check("#questHazards")
+    page.locator("#trips li").filter(has_text="Safe rest").get_by_text("REVIEW").click()
+    select("#trips","CONFIRM")
+    expect(page.locator("#suit")).to_have_attribute("data-loaded","post")
+    page.reload()
+    expect(page.locator("#questHazards")).to_be_checked()
+    expect(page.locator("#suit")).to_have_attribute("data-loaded","post")
+    select("#tabs","MAP")
+    page.locator("#recentPlaces").get_by_text("USE").click()
+    expect(page.locator("#destination")).to_have_value("43.739,7.427")
+    expect(page.locator("#returnPlace")).to_contain_text("RECENT")
+    expect(page.locator("#routeRadio")).to_be_hidden()
+    select("#tabs","STAT")
     select("#wardrobe","Standard")
     expect(page.locator("#suit")).to_have_attribute("data-outfit","")
     # Verify migrations and that unreadable saves stay byte-for-byte intact.
@@ -310,6 +379,7 @@ def run(browser, url):
     for populated in [False, True]:
         old = saved()
         old.pop("recordsVersion")
+        old.pop("aidVersion")
         old["lists"] = []
         old["notes"] = []
         if populated:
@@ -323,7 +393,8 @@ def run(browser, url):
             page.reload()
             expect(page.locator("#caps")).to_have_text("20 CAPS")
             assert saved()["recordsVersion"] == 1
-            for key in ["lists","notes","nextId"]:
+            assert saved()["aidVersion"] == 1
+            for key in ["lists","notes","nextId","aid"]:
                 assert saved()[key] == old[key]
 
     command("Open list")

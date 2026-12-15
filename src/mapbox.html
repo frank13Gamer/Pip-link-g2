@@ -1,0 +1,101 @@
+<!doctype html>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.15.0/mapbox-gl.css" />
+<style>
+  body,
+  #map {
+    margin: 0;
+    height: 100vh;
+    background: #061609;
+  }
+</style>
+<div id="map"></div>
+<script>
+  addEventListener(
+    'message',
+    (event) => {
+      if (event.source !== parent || !event.ports[0]) return
+      const port = event.ports[0]
+      const script = document.createElement('script')
+      const fail = () =>
+        port.postMessage({ error: 'Mapbox unavailable · check WebGL, network and token restrictions.' })
+      script.onerror = fail
+      script.onload = () => {
+        try {
+          const gl = mapboxgl
+          gl.accessToken = event.data.key
+          const map = new gl.Map({
+            container: 'map',
+            center: event.data.center,
+            style: 'mapbox://styles/mapbox/streets-v12',
+            zoom: 16,
+          })
+          map.addControl(new gl.NavigationControl())
+          let ready = false,
+            follow = true,
+            last
+          const here = new gl.Marker({ color: '#007845' }),
+            end = new gl.Marker({ color: '#c53a00' })
+          map.on('dragstart', () => (follow = false))
+          map.on('error', () =>
+            ready ? port.postMessage({ warning: 'Mapbox layer unavailable. Check connection.' }) : fail(),
+          )
+          map.on('load', () => {
+            const empty = { type: 'FeatureCollection', features: [] }
+            map.addSource('trip', { type: 'geojson', data: empty })
+            map.addLayer({
+              id: 'trip',
+              type: 'line',
+              source: 'trip',
+              paint: { 'line-color': '#006a46', 'line-width': 6 },
+            })
+            const move = (camera) => {
+              last = camera
+              if (!camera.center) {
+                here.remove()
+                return
+              }
+              here.setLngLat(camera.center).addTo(map)
+              if (follow) map.jumpTo({ center: camera.center, pitch: camera.tilt, bearing: camera.heading })
+            }
+            port.onmessage = ({ data }) => {
+              if (data.clear) {
+                end.remove()
+                map.getSource('trip').setData(empty)
+              }
+              if (data.path) {
+                const coordinates = data.path.map((p) => [p.lng, p.lat])
+                map
+                  .getSource('trip')
+                  .setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } })
+                end.setLngLat(coordinates.at(-1)).addTo(map)
+                if (data.preview) {
+                  follow = false
+                  const bounds = new gl.LngLatBounds()
+                  for (const p of coordinates) bounds.extend(p)
+                  map.fitBounds(bounds, { padding: 48, maxZoom: 17, duration: 0 })
+                } else {
+                  follow = true
+                  if (last) move(last)
+                }
+              }
+              if (data.camera) move(data.camera)
+              if (data.zoom) map.setZoom(data.zoom)
+              if (data.recenter) {
+                follow = true
+                if (last) move(last)
+              }
+            }
+            ready = true
+            port.postMessage({ ready: true })
+          })
+        } catch {
+          fail()
+        }
+      }
+      script.src = 'https://api.mapbox.com/mapbox-gl-js/v3.15.0/mapbox-gl.js'
+      document.head.append(script)
+    },
+    { once: true },
+  )
+</script>
