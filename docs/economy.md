@@ -79,3 +79,11 @@ Buy supplies at the Quartermaster. Open **INV → AID** on the phone to see what
 Cram and Purified Water cost 10 Caps each for this playtest. FOOD and DRINKS also show your existing manual trackers. Logging and missing goals have no game consequences. Using supplies never logs a meal or drink. The first tracker migration keeps the existing array in place, including empty lists. Unsupported versions lock saving.
 
 **DATA → FIELD → SUPPLY HISTORY** shows purchases and uses from the shared 100-entry ledger. Uses record the result and leave Caps unchanged. On G2, AID shows game condition and the active boost count above your trackers. Check actual device telemetry in SYSTEM.
+
+## Finding supplies in the field
+
+Each non-rest FIELD mission has a 35% chance of finding Cram, Purified Water or a Repair Kit. Reopening the review keeps the same result. Confirm once to collect the reward.
+
+With QUEST HAZARDS enabled, the first eligible completion of a task or standalone quest has a 20% chance of a hazard. A hit can also cause injury (5%) and has a separate 25% chance of finding a supply. Undoing and completing again cannot earn another roll. Editing a title, task or due date keeps completion and reward history intact.
+
+Check FIELD SUPPLIES in INV → AID under FOOD, DRINKS or MEDICAL respectively. Each stack holds nine. Review awards in DATA → FIELD → SUPPLY HISTORY.

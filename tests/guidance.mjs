@@ -118,3 +118,41 @@ test('street layer accepts only independently sourced local geometry', () => {
     assert.equal(streetRoute(route),source === 'osm' ? route : undefined)
   }
 })
+
+import { powerPolicy, profiles, locationChange, profile } from '../src/power.ts'
+import { changedFields } from '../src/frameQueue.ts'
+
+test('power profiles share one GPS demand and preserve navigation across lifecycle changes', () => {
+  const idle = {foreground:true,connected:true,hudMap:false,phoneMap:false,navigation:false,stationary:false,compass:true}
+  assert.equal(profile('invalid'),'STANDARD')
+  for (const p of profiles) {
+    const policy = overrides => powerPolicy(p,{...idle,...overrides})
+    assert.equal(policy({}).interval,0)
+    assert.equal(policy({}).heading,0)
+    const map = policy({hudMap:true})
+    assert.ok(map.interval > 0 && map.heading > 0 && !map.high)
+    assert.equal(locationChange(map.interval,false,policy({hudMap:true,phoneMap:true})),false)
+    assert.equal(locationChange(map.interval,false,policy({})),true)
+    assert.ok(policy({phoneMap:true,stationary:true}).interval > map.interval)
+    assert.equal(policy({hudMap:true,compass:false}).heading,0)
+    assert.equal(policy({hudMap:true,connected:false}).interval,0)
+    assert.equal(policy({phoneMap:true,foreground:false}).interval,0)
+    for (const extra of [{}, {connected:false}, {foreground:false}]) {
+      const nav = policy({...extra,navigation:true})
+      assert.ok(nav.high && nav.interval === 1000)
+      assert.equal(nav.heading,0)
+      assert.equal(nav.viewing,false)
+    }
+    assert.equal(policy({connected:false}).display,false)
+    assert.equal(policy({foreground:false}).animate,false)
+    assert.equal(policy({connected:true}).display,true)
+    assert.equal(map.animate,p !== 'POWER SAVER')
+  }
+})
+
+test('HUD diff skips identical text and retries fields missing from the successful snapshot', () => {
+  const last = {1:'MAP',2:'LEFT'}
+  assert.deepEqual(changedFields(last,{...last}),[])
+  assert.deepEqual(changedFields(last,{1:'MAP',2:'RIGHT',3:'ETA'}),[2,3])
+  assert.deepEqual(changedFields({...last,2:'RIGHT'},{1:'MAP',2:'RIGHT',3:'ETA'}),[3])
+})

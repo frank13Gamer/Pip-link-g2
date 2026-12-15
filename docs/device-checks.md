@@ -1,12 +1,12 @@
-# G2 test sheet · Pip-Link 0.22.2
+# G2 test sheet · Pip-Link 0.23.0
 
-**Status** — v0.22.2 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
+**Status** — v0.23.0 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
 
 Record the Even app version, G2 firmware, phone model and OS, input device, package hash, and any failing steps. Never include keys, pairing codes, raw saves or precise coordinates in issue reports.
 
 ## 1 · Startup and controls
 
-- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.22.2. Repeat with a press during boot.
+- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.23.0. Repeat with a press during boot.
 - [ ] Try swipes, press, double press and long press from the temple and ring if available. While hidden, swipes and single presses should do nothing. Double press should restore the same tab.
 - [ ] Check long quest names, dates, media titles, menus and the overlay for clipping. Note delays or dropped inputs, especially during quick tab switches.
 - [ ] Cycle all seven tabs. Confirm every label stays visible without scrolling, the selection moves and the right-hand date and clock fit.
@@ -22,7 +22,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 - [ ] On the phone change a S.P.E.C.I.A.L. score and verify it on G2. Check gear in INV, then a shopping item and a note in DATA. Verify each change on the phone.
 - [ ] In DATA add a quest and two tasks, check one off on the glasses, then finish it on the phone. Check the final reward, completion and undo. Browse a calendar event, import an ICS file and verify its date.
-- [ ] Toggle compass and overlay in SYSTEM and confirm both phone controls follow. Try MAP with location denied, grant access, move outdoors and save a marker. Confirm distance and heading after moving. Verify GPS stops when the HUD is hidden.
+- [ ] Toggle compass and overlay in SYSTEM and confirm both phone controls follow. Try MAP with location denied, grant access, move outdoors and save a marker. Confirm distance and heading after moving. Verify GPS stops after STOP with both MAP views closed.
 - [ ] Start a timer, wait for SAVED, restart the app and verify the timer, marker tracking and quest progress. Test a paused countdown too. Try empty lists.
 - [ ] Start a focus timer and close the app. Reopen after expiry. Confirm one reward and no duplicate after a second restart. Background alerts are not guaranteed.
 
@@ -47,6 +47,17 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 - [ ] As a passenger or pedestrian, try both route modes, spoken places, favorites, recents and speed. Compare HUD turns with live Google Maps notifications with sharing off and on. Check for stale directions after stopping navigation.
 - [ ] Test camera denial, then unlock and open the preview. Use the ring and voice for photo, start and stop. Verify saved files, orientation, silent playback and stopping on exit. Test both the WebView torch and helper fallback where supported.
 - [ ] Verify manual off, two-minute shutoff and stopping the Android helper while its LED is on. Check behavior with the camera busy and with the helper absent.
+
+## 0.23.0 · [FIELD and inventory](https://github.com/frank13Gamer/Pip-link-g2/issues/47)
+
+- [ ] Compare a mission preview with the confirmed drop, AID stack and supply history. Enable hazards and retry a completed task after undo. Check for duplicate awards and test a full stack.
+- [ ] Edit a rewarded quest and its task, change then clear the deadline and restart. Check completion and Caps.
+- [ ] Open CLOCK from UTIL on G2 and UTILS on phone. Wrap APPAREL both ways, try UNPACK ALL on test gear and check VOICE appears last.
+
+## 0.23.0 · [Power management](https://github.com/frank13Gamer/Pip-link-g2/issues/48)
+
+- [ ] Cycle all profiles during guidance, leave MAP, background and restore, disconnect and reconnect G2. Check fresh instructions, timer, notifications, media controls and profile persistence. Confirm location ends after STOP and leaving both MAP views.
+- [ ] Compare 0.22.2 with each new profile over equal idle, MAP, guidance and background periods under matching conditions. Record Android battery usage or capture `adb shell dumpsys batterystats` before and after each run. Compare GPS time, wakeups, Bluetooth activity and missed turns. Note other Even app activity that could affect attribution.
 
 ## 0.22.2 · Independent G2 map
 
@@ -130,12 +141,12 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ### Local build record
 
-Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. All 54 Node tests passed, including local geometry isolation, inbox visibility, AID transaction replay and collectible restrictions, provider preference, identity, token encryption, wardrobe coverage, injury recovery, Signal Lock, idempotent archive awards, message review, privacy, navigation control availability, key migration, menu placement, status toggling, turn marker spacing, image queue handling, condition migration, recovery, speech confidence safeguards, route geometry, Friday rollover, DST, timezones and delayed rewards. With Mapbox selected, Chromium rendered a local OSRM preview from Monaco roads and verified street and route pixels and zoom changes without calling Mapbox. Chromium checked deferred panels and inbox reopening without a bridge. A ten-quest browser run counted 645 added DOM nodes versus 2,370 on 0.22.0. This measures editor work only. Chromium also checked tracker migration, double confirmation of Buffout through AID, unchanged counters, duplicate marker names, list selection, saved injury recovery and real OSRM car and foot previews with a Monaco road extract. In 0.21.0 Chromium retained a bought list item and completed note across a 0.20.0 → 0.21.0 upgrade and a second reload. Checks also covered HOLO purchases, challenge results, immediate reload after editing, empty saves, storage exhaustion during purchase and consumption, double confirmation, migration, corrupt-save protection and buying, equipping and restoring outfits. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. The Android helper is unchanged. In the previous build ROB-CO Link compiled against Android SDK 34. APK signatures v1, v2 and v3 verified. The signing certificate matches the 3.8 test APK. Previously a real Lisbon Open-Meteo response was used to check browser rendering of all three panels. Beeper queries and sends, hardware, live speech, media sessions, Mapbox and Google Maps remain unchecked.
+Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. Chromium checked quest editing and profile persistence. All 59 Node tests passed, including power transitions, HUD changes, supply awards, local geometry isolation, inbox visibility, AID transaction replay and collectible restrictions, provider preference, identity, token encryption, wardrobe coverage, injury recovery, Signal Lock, idempotent archive awards, message review, privacy, navigation control availability, key migration, menu placement, status toggling, turn marker spacing, image queue handling, condition migration, recovery, speech confidence safeguards, route geometry, Friday rollover, DST, timezones and delayed rewards. With Mapbox selected, Chromium rendered a local OSRM preview from Monaco roads and verified street and route pixels and zoom changes without calling Mapbox. Chromium checked deferred panels and inbox reopening without a bridge. A ten-quest browser run counted 645 added DOM nodes versus 2,370 on 0.22.0. This measures editor work only. Chromium also checked tracker migration, double confirmation of Buffout through AID, unchanged counters, duplicate marker names, list selection, saved injury recovery and real OSRM car and foot previews with a Monaco road extract. In 0.21.0 Chromium retained a bought list item and completed note across a 0.20.0 → 0.21.0 upgrade and a second reload. Checks also covered HOLO purchases, challenge results, immediate reload after editing, empty saves, storage exhaustion during purchase and consumption, double confirmation, migration, corrupt-save protection and buying, equipping and restoring outfits. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. The Android helper is unchanged. In the previous build ROB-CO Link compiled against Android SDK 34. APK signatures v1, v2 and v3 verified. The signing certificate matches the 3.8 test APK. Previously a real Lisbon Open-Meteo response was used to check browser rendering of all three panels. Beeper queries and sends, hardware, live speech, media sessions, Mapbox and Google Maps remain unchecked.
 
 SHA-256
 
 ```text
-9cc0a3c91325b5e0d2b08f52a77bab8495b3c5f8fe361da706d040191dbb3399  pipboy-task-io.ehpk
+e7d9a23674d422a295b4c922ff1a422f4c5f2b4a537f880490fe2f4dc7f9a466  pipboy-task-io.ehpk
 e1181f82a2fb6889944b71d6f584e66209ece4c9ed1d384ab9e051bc4848112d  android-torchbridge/ROB-CO-Link-3.9-test.apk
 ```
 

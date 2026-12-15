@@ -1,3 +1,4 @@
+import { locationChange, powerPolicy, profile, profiles, type Profile } from './power'
 import { aidGroups } from './economy'
 import { providers, preference, router, destination, coordinates, type Source, type Provider } from './providers'
 import { lockToken, unlockToken, type LockedToken } from './mapToken'
@@ -35,12 +36,12 @@ import { RoadMap } from './road'
 import { geometry,locate,streetRoute,schematic,smooth,validFix,type Route,type View } from './guidance'
 import { directionsUrl, remember, mph, turnArrow, type Mode as TravelMode } from './navigation'
 import { setupTerminal } from './terminal'
-import { latestFrame } from './frameQueue'
+import { latestFrame, changedFields } from './frameQueue'
 import { drawFieldPanel, type FieldHour, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
 import {sections as INV_SECTIONS,mapMenu,navigationMenu,navigationActions,toggleStatus,migrateKeys,type Keys,type Service,type Status} from './console'
 import {artwork,dress,outfits} from './wardrobe'
-import {pool,grant,equipped} from './economy'
+import {pool,grant,equipped,awardSupply} from './economy'
 import { drawCondition } from './scoutReference'
 import { BOOT_FRAMES } from './bootFrames'
 import { getTextWidth } from '@evenrealities/pretext'
@@ -64,6 +65,7 @@ type ShopItem = { id: number; text: string; state: 'open' | 'bought' | 'missing'
 type ShopList = { id: number; name: string; items: ShopItem[] }
 type AidItem = { id: number; name: string; target: number; count: number; day: string }
 type Save = {
+  power?: Profile
   mapProvider?:Provider
   lockedBox?:LockedToken
   rememberPlaces?:boolean
@@ -166,6 +168,7 @@ async function load(): Promise<Save> {
   return seed()
 }
 const S: Save = await load()
+S.power = profile(S.power)
 S.keys = inEven ? migrateKeys(S.keys, S.voice.preset, S.voice.key) : {}
 S.voice.key = ''
 const speechKey = () => S.keys?.[S.voice.preset] || ''
@@ -238,7 +241,8 @@ function completionRisk(record: Task | Quest) {
   const apply = () => {
     const event = applyHazard(wallet(), name, hit)
     if (event) {
-      const msg = event.name + ' · HP ' + event.deltaHP + ' · RAD +' + event.deltaRAD
+      const drop = hit.loot && awardSupply(wallet(), S.caps, hit.loot)
+      const msg = event.name + ' · HP ' + event.deltaHP + ' · RAD +' + event.deltaRAD + (drop ? ' · ITEM ' + (item(hit.loot!)?.name ?? hit.loot) : '')
       say('hazardStatus', msg)
       voiceSay(msg)
     }
@@ -282,6 +286,17 @@ function addTask(qid: number, text: string) {
   const q = S.quests.find(x => x.id === qid); text = text.trim()
   if (!q || !text) return
   q.tasks.push({ id: S.nextId++, text: text.slice(0, 40), done: false }); settleQuest(q); changed()
+}
+function localDateTimeValue(ms: number | null) {
+  if (ms == null) return ''
+  const d = new Date(ms)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+function editQuestDue(id: number, value: string) {
+  const q = S.quests.find(x => x.id === id); if (!q) return
+  const due = value ? new Date(value).getTime() : null
+  if (value && (due == null || !Number.isFinite(due))) { say('hazardStatus', 'Invalid quest date/time.'); return }
+  q.due = due; changed()
 }
 function deleteTask(qid: number, tid: number) {
   const q = S.quests.find(x => x.id === qid); if (!q) return
@@ -707,12 +722,17 @@ const magnetic = () => fieldFresh() && S.compass ? phoneHeading : null
 const currentCourse = () => magnetic() ?? (Date.now() - courseTime <= 30000 ? course : null)
 async function pollField() {
   if (!wantsGPS() || !S.helperKey || polling || voiceState !== 'idle') return
+  const demand = power()
+  const notification = demand.viewing && selectedProvider()==='google' && !route
+  if ((!demand.heading && !notification) || Date.now() < nextHeading) return
+  nextHeading = Date.now() + (demand.heading || 3000)
   polling = true
   const key = S.helperKey
-  const map = tab === T.MAP && !stopped && selectedProvider()==='google'
+  const map = notification
   try {
     const result = await helper(map ? '/map' : '/heading', key)
-    if (!wantsGPS() || S.helperKey !== key) return
+    if (!power().viewing || S.helperKey !== key) return
+    if (!result) { nextHeading = Date.now()+10000; return }
     fieldTime = Date.now()
     phoneHeading = typeof result?.heading === 'number' && result.heading >= 0 && result.heading < 360 ? smooth(magnetic(),result.heading) : null
     directions = map && tab === T.MAP && typeof result?.directions === 'string' ? result.directions.replace(/\s+/g,' ') : ''
@@ -721,13 +741,27 @@ async function pollField() {
 }
 
 let locOn = false
-let fastLocation = false
+let highLocation = false
+let locationInterval = 0
+let stillSince = 0
+let nextHeading = 0
 let locating = false
 let gpsError = false
 let fixTime = 0
 const staleFix = () => Date.now() - fixTime > 30000
 const gpsStatus = () => locating ? 'WAIT' : gpsError ? 'UNAVAILABLE' : !locOn ? 'OFF' : !fix ? 'SEARCH' : staleFix() ? 'STALE' : 'FIX'
-const wantsGPS = () => inEven && !hidden && !document.hidden && (S.compass || tab === T.MAP && !stopped)
+const linked = () => !['disconnected','connectionFailed','connecting'].includes(deviceLink)
+function power() {
+  return powerPolicy(profile(S.power), {
+    foreground: !document.hidden, connected: linked(),
+    hudMap: tab === T.MAP && !hidden && !stopped,
+    phoneMap: phoneMapOpen && !stopped,
+    navigation: liveRoute(), stationary: !!stillSince && Date.now()-stillSince >= 20000,
+    compass: S.compass,
+  })
+}
+let phoneMapOpen = false
+const wantsGPS = () => inEven && power().interval > 0
 
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 const compass = (deg: number) => DIRS[Math.round(((deg % 360) + 360) % 360 / 45) % 8]
@@ -739,6 +773,7 @@ function noteFix(l: AppLocation) {
   if (staleFix()) { anchor = null; course = null }
   fixTime = l.timestamp == null ? Date.now() : l.timestamp < 1e11 ? l.timestamp*1000 : l.timestamp
   fix = l
+  stillSince = l.speed != null && l.speed >= 0 && l.speed < 0.5 ? stillSince || Date.now() : 0
   if(pendingPreview && tab===T.MAP && !hidden && !document.hidden)void requestRoute(routeInput.value,travelMode,true)
   updateMatch()
   if (typeof l.heading === 'number' && Number.isFinite(l.heading) && l.heading >= 0 && l.heading < 360 && l.speed !== 0) {
@@ -818,13 +853,18 @@ async function markHere(name = ''): Promise<boolean> {
 }
 
 bridge.onAppLocationChanged(l => {
-  if (wantsGPS()) { noteFix(l); void render(); renderMapPanel() }
+  if (!wantsGPS()) return
+  noteFix(l)
+  if (!gpsError) void syncLocation()
+  if (power().viewing) { void render(); renderMapPanel() }
 })
 
 // Serialize transitions. The user can hide the HUD during a slow permission prompt.
 async function syncLocation() {
-  const fast = tab === T.MAP && !stopped
-  if (locating || (wantsGPS() === locOn && (!locOn || fast === fastLocation))) return
+  const next = power()
+  if (!next.viewing) { fieldTime = 0; phoneHeading = null; directions = '' }
+  if (!inEven || locating || !locationChange(locOn ? locationInterval : 0, highLocation, next)) return
+  const accuracy = next.high ? AppLocationAccuracy.High : AppLocationAccuracy.Medium
   locating = true
   gpsError = false
   const start = wantsGPS()
@@ -836,18 +876,20 @@ async function syncLocation() {
           return
         }
         locOn = false
+        if (!wantsGPS()) return
       }
       if (!fresh()) {
         const f = await bridge
-          .getAppLocation({ accuracy: AppLocationAccuracy.High, timeoutMs: 4000 })
+          .getAppLocation({ accuracy, timeoutMs: 4000 })
           .catch(() => null)
         if (!wantsGPS()) return
         if (f) noteFix(f)
       }
-      fastLocation = fast
+      highLocation = next.high
+      locationInterval = next.interval
       locOn = await bridge.startAppLocationUpdates({
-        accuracy: AppLocationAccuracy.High,
-        intervalMs: fast ? 1000 : 4000,
+        accuracy,
+        intervalMs: next.interval,
         distanceFilter: 0,
       })
       gpsError = !locOn
@@ -860,13 +902,15 @@ async function syncLocation() {
   } finally {
     locating = false
     if (!wantsGPS()) {
+      stillSince = fieldTime = 0
+      phoneHeading = null
       fix = null
       course = null
       anchor = null
     }
     render()
     renderPhone()
-    if (start !== wantsGPS() || (!gpsError && locOn && fast !== (tab === T.MAP && !stopped))) void syncLocation()
+    if (start !== wantsGPS() || (!gpsError && locationChange(locOn ? locationInterval : 0,highLocation,power()))) void syncLocation()
   }
 }
 
@@ -989,6 +1033,7 @@ let media: Media | null = null
 let ws: WebSocket | null = null
 let wsState: 'connecting' | 'open' | 'closed' = 'closed'
 let wsRetryAt = 0
+let retryDelay = 5000
 let sentVisible: boolean | null = null
 let lastCmd = ''
 let bridgeProblem = ''
@@ -1017,10 +1062,11 @@ function enableRadio(enabled: boolean) {
 }
 
 function connectBridge() {
-  if (!inEven || !S.radio) return
+  if (!inEven || !S.radio || document.hidden) return
   if (!mediaBridgeKeyAccepted(S.helperKey)) { wsState = 'closed'; return }
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
-  wsRetryAt = Date.now() + 5000
+  wsRetryAt = Date.now() + retryDelay
+  retryDelay = Math.min(60000,retryDelay*2)
   let sock: WebSocket
   const protocols = mediaHandshakeProtocols(S.helperKey)
   try { sock = new WebSocket(BRIDGE_URL, protocols) } catch (e) { wsState = 'closed'; bridgeProblem = `WebSocket setup failed: ${(e as Error).message}`; return }
@@ -1040,6 +1086,7 @@ function connectBridge() {
       sock.close()
       return
     }
+    retryDelay = 5000
     wsState = 'open'; bridgeProblem = ''; sentVisible = null; syncBridgeVisibility(); render(); renderPhone()
   }
   sock.onmessage = ev => {
@@ -1082,7 +1129,7 @@ function connectBridge() {
 /** Request a fresh player snapshot on visibility changes. */
 function syncBridgeVisibility() {
   if (!ws || wsState !== 'open' || ws.readyState !== WebSocket.OPEN) return
-  const want = !hidden
+  const want = !document.hidden && ((!hidden && linked() && (tab===T.RADIO || panelOpen)) || !$('radioState').closest('section')?.hidden)
   if (sentVisible === want) return
   const mapped = mediaWireCommand(want ? 'ui_visible' : 'ui_hidden')
   if (mapped) { ws.send(JSON.stringify(mapped)); sentVisible = want }
@@ -1196,7 +1243,7 @@ let swElapsed = 0
 let swLaps: number[] = []
 const swNow = () => (swState === 'run' ? Date.now() - swStart : swElapsed)
 
-let battTick = 0
+
 const bar = (v: number, max: number, w = 14) => {
   const n = Math.max(0, Math.min(w, Math.round((v / max) * w)))
   return '━'.repeat(n) + '─'.repeat(w - n)
@@ -1288,6 +1335,7 @@ function systemOptions() {
     `RADIO ${S.radio ? wsState.toUpperCase() : 'OFF'}`,
     !S.voice.cloud ? 'VOICE OFFLINE · PHONE' : `VOICE ${S.voice.source.toUpperCase()}  ${speechKey() ? S.voice.preset.toUpperCase() : 'NO KEY'}`,
     `STORAGE ${storage}`,
+    'POWER · ' + S.power,
   ]
 }
 
@@ -1524,7 +1572,7 @@ function invText(): string {
 function gearText(): string {
   const t = gearTotals()
   const stat = `CARRY ${fmtWt(t.packedOz)}  PACKED ${t.nPacked}/${t.n}  ALL ${fmtWt(t.totalOz)}`
-  const rows = plainRows([nextInvLabel(), ...S.gear.map(g => fit(`${g.packed ? '■' : '□'} `, g.name, ` ${fmtWt(g.oz)}`, BODY_PX - CUR_W))], icur[0], 4)
+  const rows = plainRows(['UNPACK ALL', nextInvLabel(), ...S.gear.map(g => fit(`${g.packed ? '■' : '□'} `, g.name, ` ${fmtWt(g.oz)}`, BODY_PX - CUR_W))], icur[0], 4)
   if (!S.gear.length) rows.push('  ADD GEAR ON YOUR PHONE')
   return [invStrip(), stat, ...rows].join('\n')
 }
@@ -1567,15 +1615,15 @@ function aidText(): string {
 
 function holoText(): string {
   if(holo==='shop') return shopText()
-  if (holo === 'clock') return timeScreen('HOLOTAPE: CLOCK', '◀ BACK', hcur.clock)
+  if (holo === 'clock') return timeScreen('UTIL · CLOCK', '◀ BACK', hcur.clock)
   if (holo === 'camera') {
     const rows = plainRows(['◀ BACK', 'TAKE PHOTO', 'START VIDEO', 'STOP VIDEO', 'FLIP CAMERA'], hcur.camera, 5)
     return ['ROB-CO  //  CAMERA', ...rows].join('\n')
   }
   if (holo === 'utils') {
     const flash = torchBusy ? 'FLASHLIGHT  …' : `FLASHLIGHT  ${torch ? '■ ON' : '□ OFF'}`
-    const rows = plainRows([nextInvLabel(), flash, 'FIND PHONE', 'OPEN CAMERA'], hcur.utils, 4)
-    const msg = hcur.utils >= 3 ? ['KEEP VIEWFINDER OPEN'] : hcur.utils === 2 ? [S.helperKey ? 'PRESS TO SOUND ALARM' : 'PAIR ROB-CO LINK ON PHONE'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
+    const rows = plainRows([nextInvLabel(), flash, 'CLOCK', 'FIND PHONE', 'OPEN CAMERA'], hcur.utils, 5)
+    const msg = hcur.utils >= 4 ? ['KEEP VIEWFINDER OPEN'] : hcur.utils === 3 ? [S.helperKey ? 'PRESS TO SOUND ALARM' : 'PAIR ROB-CO LINK ON PHONE'] : hcur.utils === 2 ? ['TIMER · STOPWATCH · FOCUS'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
     return [invStrip(), ...rows, ...msg].join('\n')
   }
   return libraryText()
@@ -1768,7 +1816,7 @@ function resetPlot() {
   say('plotStatus',plotNotice)
 }
 function matchPlot() {
-  companionMatch = companion && navigating && fix && fresh() && tab === T.MAP
+  companionMatch = companion && navigating && fix && fresh()
     ? locate(companion,origin(fix),fix.accuracy ?? 25,companionMatch?.progress)
     : undefined
 }
@@ -1835,7 +1883,7 @@ function frameKey(pos: AppLocation) {
 }
 function updateMatch() {
   matchPlot()
-  if (!route || !fix || !fresh() || !navigating || tab !== T.MAP) {
+  if (!route || !fix || !fresh() || !navigating) {
     progress = undefined
     return
   }
@@ -1844,7 +1892,7 @@ function updateMatch() {
   if (progress) previousProgress = progress.progress
 }
 function guide() {
-  if (hidden || tab!==T.MAP) return ['PAUSED · SHOW MAP ON G2']
+  if (!power().viewing) return ['GUIDANCE ACTIVE · OPEN MAP']
   if (!fresh()) return [weakFix ? 'GPS WEAK · PAUSED' : 'WAITING FOR GPS']
   if (!progress) return ['OFF ROUTE', 'Recalculate on phone']
   if (progress.arrived) return ['ARRIVED', activePlace]
@@ -1878,6 +1926,7 @@ function clearRoute() {
   previousProgress = undefined
   activePlace = ''
   navigating = arrived = panelOpen = false
+  void syncLocation()
   renderRouteRadio()
   say('routeStatus', '')
   renderMapPanel()
@@ -1900,6 +1949,7 @@ function activatePlan(plan: Plan, destination: string, preview: boolean, start: 
   navigating = !preview
   arrived = false
   activePlace = destination
+  void syncLocation()
   lostSince = 0
   if (independent() && plotEnabled()) void planPlot(start,destination,preview)
   road.plot(plan, preview)
@@ -2139,6 +2189,7 @@ const centerLine = (t: string) => ' '.repeat(Math.max(0, Math.round((INNER_W - t
 
 /** Fallout-style heading tape. The bracketed centre token (exact heading) sits on the strip's centre line. */
 function compassText(): string {
+  if (!power().viewing) return centerLine(liveRoute() ? 'GUIDANCE ACTIVE · OPEN MAP' : 'COMPASS STANDBY · OPEN MAP')
   if (!S.compass) return centerLine('COMPASS OFF  (ENABLE ON PHONE)')
   if (magnetic() == null && gpsError) return centerLine('CHECK LOCATION ACCESS')
   if (magnetic() == null && fix && staleFix()) return centerLine('WAITING FOR FRESH GPS')
@@ -2223,8 +2274,8 @@ const hudObjects = () => [
 const hiddenObjects = () => [
   mk(C.ovl, 416, 0, 160, 104, overlayText(), { paddingLength: 4, isEventCapture: 1 }),
 ]
-// Keep the VOICE menu action at ID 6 for existing hosts.
-const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'VOICE', 'SYSTEM', 'MSG'] as const
+// Voice is deliberately last in the context menu for quick access without displacing core tabs.
+const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'SYSTEM', 'MSG', 'VOICE'] as const
 const menuObj = () => new MenuContainerProperty({ menuItems: MENU_ITEMS.map((n, i) => new MenuItemProperty({ itemName: n, itemID: i + 1 })) })
 
 const imageObjectsFor = (l: Layout) => (l==='map'?[new ImageContainerProperty({
@@ -2289,7 +2340,10 @@ if (inEven && created !== 0) console.error('createStartUpPageContainer failed wi
 
 let last: Record<number, string> = hudContent()
 let laidOut: Layout = 'boot'
-let rendering = false
+const requestHud = latestFrame(async () => {
+  dirty = false
+  if (power().display) await push()
+}, () => console.error('HUD update failed'))
 let dirty = false
 
 async function push() {
@@ -2313,9 +2367,8 @@ async function push() {
     return
   }
   const next = hidden ? { [C.ovl]: overlayText() } : want === 'map' ? navContent() : hudContent()
-  for (const key of Object.keys(next)) {
-    const id = Number(key) as CId
-    if (last[id] === next[id]) continue
+  for (const id of changedFields(last,next) as CId[]) {
+    if (!power().display) return
     const updated = await bridge.textContainerUpgrade(new TextContainerUpgrade({
       containerID: id, containerName: NAME[id], content: next[id],
     }))
@@ -2344,6 +2397,7 @@ async function pngBytes(w: number, h: number, draw?: (c: CanvasRenderingContext2
 let imgChain: Promise<unknown> = Promise.resolve()
 function sendImage(id: number, name: string, bytes: Uint8Array): Promise<boolean> {
   const run = async () => {
+    if (!power().display) return false
     try {
       const r = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: id, containerName: name, imageData: bytes }))
       if (r !== ImageRawDataUpdateResult.success) { console.error('image update failed:', r); return false }
@@ -2397,12 +2451,12 @@ let panelReport: Weather | undefined
 const panelFrames = new Map<number, Uint8Array>()
 async function syncImages() {
   const layout = laidOut, epoch = layoutEpoch
-  const current = () => epoch === layoutEpoch && layout === wantLayout() && !document.hidden
+  const current = () => epoch === layoutEpoch && layout === wantLayout() && power().display
   if (!current()) return
   if (laidOut === 'map' && fix) {
     const pos = fix
     const key = frameKey(pos)
-    if (imageBusy || document.hidden || !hasPlot() || imgSent[11] === key || Date.now() - lastMapSend < 1400)
+    if (imageBusy || document.hidden || !hasPlot() || imgSent[11] === key || Date.now() - lastMapSend < power().frame)
       return
     lastMapSend = Date.now()
     imageBusy = true
@@ -2460,10 +2514,9 @@ async function syncImages() {
 async function render() {
   if (created !== 0) return
   if (mail && !mailVisible() && !sending) closeInbox()
+  if (!power().display) return
   dirty = true
-  if (rendering) return
-  rendering = true
-  try { while (dirty) { dirty = false; await push() } } catch (e) { console.error('HUD update failed') } finally { rendering = false }
+  await requestHud()
 }
 
 /* ───────────────────────── input ───────────────────────── */
@@ -2508,6 +2561,7 @@ function setTab(i: number) {
   panelOpen = false
   mapPage = 'menu'; directions = ''
   if(tab===T.MAP){stopped=false;updateMatch()}
+  scheduleTick(0)
   characterPage = 0; statusTitle = 'STATUS'; qOpen = null; holo = invSec === 4 ? 'utils' : 'menu'; calEdit = false; calView = 'main'
 }
 function switchTab(delta: number) { setTab(tab + delta) }
@@ -2533,6 +2587,7 @@ function handle(act: Act) {
     if (c === 1) S.overlay = !S.overlay
     if (c === 2) return enableRadio(!S.radio)
     if (c === 3) return voiceSay('CONFIGURE VOICE ON PHONE')
+    if (c === 5) return setPower(profiles[(profiles.indexOf(profile(S.power))+1)%profiles.length])
     if (c === 4 && storage === 'LOAD FAILED') return voiceSay('RESTART TO RETRY LOADING')
     changed()
     return
@@ -2665,19 +2720,21 @@ const nextInv = () => { invSec = (invSec + 1) % INV_SECTIONS.length; holo = invS
 
 function handleInv(act: Act) {
   if (invSec === 1) { // APPAREL: swipe = page, press = next section
-    if (act === 'up') apPage = Math.max(0, apPage - 1)
-    if (act === 'down') apPage = Math.min(2, apPage + 1)
+    if (act === 'up') apPage = (apPage + 2) % 3
+    if (act === 'down') apPage = (apPage + 1) % 3
     if (act === 'select') nextInv()
     return
   }
   if (invSec === 0 || invSec === 2) { // WEAPONS (gear) and AID: row 0 = next section
     const list = invSec === 0 ? S.gear : S.aid
-    icur[invSec] = nav(act, icur[invSec], 1 + list.length)
+    const offset = invSec === 0 ? 2 : 1
+    icur[invSec] = nav(act, icur[invSec], offset + list.length)
     if (act !== 'select') return
     const c = icur[invSec]
-    if (c === 0) nextInv()
-    else if (invSec === 0) toggleGear(S.gear[c - 1].id)
-    else bumpAid(S.aid[c - 1].id)
+    if (invSec === 0 && c === 0) { S.gear.forEach(g => g.packed = false); changed() }
+    else if (c === (invSec === 0 ? 1 : 0)) nextInv()
+    else if (invSec === 0) toggleGear(S.gear[c - offset].id)
+    else bumpAid(S.aid[c - offset].id)
     return
   }
   if(holo==='shop') return shopInput(act)
@@ -2685,20 +2742,17 @@ function handleInv(act: Act) {
   if (holo === 'clock') {
     hcur.clock = nav(act, hcur.clock, timeItems('').length)
     if (act !== 'select') return
-    if (hcur.clock === 0) holo = 'menu'
+    if (hcur.clock === 0) holo = 'utils'
     else timePress(hcur.clock)
     return
   }
   if (holo === 'utils') {
-    hcur.utils = nav(act, hcur.utils, 4)
+    hcur.utils = nav(act, hcur.utils, 5)
     if (act !== 'select') return
     if (hcur.utils === 0) nextInv()
-    else if (hcur.utils === 2) void findPhone()
-    else if (hcur.utils === 3) {
-      holo = 'camera'
-      hcur.camera = 1
-      void cameraAction('open')
-    }
+    else if (hcur.utils === 2) { holo = 'clock'; hcur.clock = 0 }
+    else if (hcur.utils === 3) void findPhone()
+    else if (hcur.utils === 4) { holo = 'camera'; hcur.camera = 1; void cameraAction('open') }
     else void setTorch(!torch)
     return
   }
@@ -2781,7 +2835,15 @@ async function subscribeDevice() {
   glassesWearing = info?.status?.isWearing
   bridge.onDeviceStatusChanged(s => {
     if (info?.sn && s.sn === info.sn) {
+      const before = linked()
       deviceLink = s.connectType
+      if (linked() !== before) {
+        layoutEpoch++
+        if (linked()) { laidOut = 'boot'; last = {} }
+        else { bootSkip = true; void stopMotion() }
+        void syncLocation()
+        syncBridgeVisibility()
+      }
       glassesBattery = s.batteryLevel; glassesCharging = !!s.isCharging; glassesWearing = s.isWearing
     } else {
       accessory = { battery: s.batteryLevel, charging: !!s.isCharging }
@@ -2863,9 +2925,18 @@ function questRow(q: Quest) {
   const pct = questPct(q)
   const dueTxt = (q.due ? ` · ${isDue(q) ? 'OVERDUE ' : 'due '}${fmtDue(q.due)}` : '') + (q.done ? ` · deletes in ${keepLabel(q)}` : '')
   const li = row(`${q.main ? '★ ' : ''}${q.title}${q.tasks.length ? ` (${pct}%)` : ''}${dueTxt}`, q.done,
+    editText(q.title,40,v => q.title = v,'EDIT TITLE'),
     ...(q.tasks.length ? [] : [btn(q.done ? 'UNDO' : 'DONE', () => toggleQuest(q.id))]),
     btn('X', () => deleteQuest(q.id)))
   li.classList.add('quest')
+  const dueEditor = document.createElement('input')
+  dueEditor.type = 'datetime-local'
+  dueEditor.value = localDateTimeValue(q.due)
+  dueEditor.setAttribute('aria-label', 'Quest due date and time')
+  dueEditor.title = 'Edit quest due date and time'
+  dueEditor.addEventListener('change', () => editQuestDue(q.id, dueEditor.value))
+  li.append(dueEditor)
+  if (q.due != null) li.append(btn('CLEAR DATE', () => editQuestDue(q.id, '')))
   if (q.tasks.length) {
     const meter = document.createElement('meter')
     meter.max = 100; meter.value = pct
@@ -2874,7 +2945,7 @@ function questRow(q: Quest) {
   }
   const sub = document.createElement('div'); sub.className = 'sub-tasks'
   for (const t of q.tasks) {
-    const tl = row(t.text, t.done, btn(t.done ? 'UNDO' : 'DONE', () => toggleTask(q.id, t.id)), btn('X', () => deleteTask(q.id, t.id)))
+    const tl = row(t.text, t.done, btn(t.done ? 'UNDO' : 'DONE', () => toggleTask(q.id, t.id)), editText(t.text,40,v => t.text = v), btn('X', () => deleteTask(q.id, t.id)))
     sub.append(tl)
   }
   sub.append(entryRow(`task-${q.id}`, 'Add task', text => addTask(q.id, text)))
@@ -2933,7 +3004,7 @@ function refreshClocks() {
 
 const hazardSwitch=$<HTMLInputElement>('questHazards')
 hazardSwitch.checked=!!S.hazards
-const hazardLabel=()=>say('hazardStatus',S.hazards?'QUEST HAZARDS ON · 20% RISK · DATA / FIELD':'')
+const hazardLabel=()=>say('hazardStatus',S.hazards?'QUEST HAZARDS ON · 20% RISK · DAMAGE / RAD / INJURY / LOOT':'')
 hazardSwitch.onchange=()=>{S.hazards=hazardSwitch.checked;hazardLabel();changed()}
 hazardLabel()
 let selectedTrip = ''
@@ -2953,7 +3024,7 @@ function renderField() {
   say('gameStatus', (c.injury?'INJURY · '+c.injury+' · Safe rest in DATA → FIELD. ':'')+detail.slice(summary(c).length).replace(/^ · /,''))
   setKids('trips', ...outings.map(t => {
     const draft = expedition(S,t.id,e.serial)
-    const preview = draft ? summary(draft.economy.condition) : t.damage < 0 ? 'HP at maximum' : 'Rest first'
+    const preview = draft ? summary(draft.economy.condition) + (draft.reward ? ' · FIND ' + (item(draft.reward)?.name ?? draft.reward) : '') : t.damage < 0 ? 'HP at maximum' : 'Rest first'
     const active = selectedTrip === t.id
     const button = btn(active ? 'CONFIRM' : 'REVIEW', async () => {
       if (!active) { selectedTrip = t.id; say('fieldResult',''); renderField(); return }
@@ -2962,7 +3033,7 @@ function renderField() {
       if (!next || selectedTrip !== t.id) return
       selectedTrip = ''
       say('fieldResult','Saving…')
-      await commitPack(next,t.name)
+      await commitPack(next,t.name + (next.reward ? ' · FOUND ' + (item(next.reward)?.name ?? next.reward) : ''))
       say('fieldResult',receipt)
     })
     button.disabled = !draft || busy || storage === 'LOAD FAILED'
@@ -3170,17 +3241,9 @@ function libraryView(bay: Bay) {
     actions.push([
       tool.name,
       () => {
-        if (tool.id === 'clock') {
-          if (phone) openPhone('DATA', 'CLOCK')
-          else {
-            holo = 'clock'
-            hcur.clock = 0
-          }
-        } else {
-          if (phone) openPhone('INV', 'BOS')
-          else holo = 'shop'
-          changeShelf('QUARTERMASTER')
-        }
+        if (phone) openPhone('INV', 'BOS')
+        else holo = 'shop'
+        changeShelf('QUARTERMASTER')
       },
       tool.description,
     ])
@@ -3510,7 +3573,7 @@ if (inEven) {
     ['MAP & PLACES', 'MAP', 'MARKERS'],
     ['GEAR', 'INV', 'GEAR'],
     ['DAILY COUNTERS', 'INV', 'AID'],
-    ['CLOCK', 'DATA', 'CLOCK'],
+    ['CLOCK', 'INV', 'UTILS'],
   ]
   setKids('settingsLinks', ...targets.map(([name, tab, label]) => btn(name, () => openPhone(tab, label))))
   const timer = $<HTMLInputElement>('osTimer'),
@@ -3545,8 +3608,8 @@ if (inEven) {
   }
 }
 
-function editText(value: string, limit: number, apply: (text:string) => void) {
-  return btn('EDIT', () => {
+function editText(value: string, limit: number, apply: (text:string) => void, label = 'EDIT') {
+  return btn(label, () => {
     const dialog = $('recordEdit') as HTMLDialogElement
     const input = $('recordText') as HTMLInputElement
     input.maxLength = Math.max(limit, value.length)
@@ -3622,8 +3685,8 @@ function renderSupplyHistory() {
   const e = wallet()
   if (lastSupply === e.ledger[0]?.id) return
   lastSupply = e.ledger[0]?.id
-  const history = e.ledger.filter(t => t.kind === 'purchase' || t.kind === 'use').map(t =>
-    row(new Date(t.time).toLocaleString() + ' · ' + (t.kind === 'use' ? 'Used ' : 'Bought ') +
+  const history = e.ledger.filter(t => t.kind === 'purchase' || t.kind === 'use' || t.result === 'FIELD DROP ×1').map(t =>
+    row(new Date(t.time).toLocaleString() + ' · ' + (t.result === 'FIELD DROP ×1' ? 'Found ' : t.kind === 'use' ? 'Used ' : 'Bought ') +
       (item(t.source)?.name ?? t.source) + ' · ' + (t.result ?? t.amount + ' Caps'),false))
   setKids('aidHistory',...history)
 }
@@ -4170,17 +4233,22 @@ $('mapHud').onclick = showMap
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pendingPreview=false
+    bootSkip=true
+    void stopMotion()
     routeRequest?.abort()
-    fix = null
-    progress = undefined
+    if (!liveRoute()) { fix = null; progress = undefined }
     phoneHeading = null
     course = null
     phoneFrame = ''
   }
+  syncBridgeVisibility()
   void syncLocation()
+  scheduleTick(0)
   renderMapPanel()
+  void render()
 })
 
+let imuStarting = false
 let imuActive = false
 let imuTimeout = 0
 async function stopMotion() {
@@ -4190,9 +4258,12 @@ async function stopMotion() {
   try { await bridge.imuControl(false) } catch { say('motion','Unable to stop IMU. Close the app.') }
 }
 $('testMotion').onclick = async () => {
-  if (imuActive || !inEven) return
+  if (imuActive || imuStarting || !inEven || !power().display) return
+  imuStarting = true
   say('motion','Waiting for G2 motion data…')
   try { imuActive = await bridge.imuControl(true, ImuReportPace.P500) } catch { imuActive = false }
+  imuStarting = false
+  if (!power().display || $('testMotion').closest('section')?.hidden) return stopMotion()
   if (!imuActive) return say('motion','G2 motion stream unavailable.')
   imuTimeout = window.setTimeout(() => { void stopMotion() }, 10000)
 }
@@ -4641,10 +4712,10 @@ function execVoice(c: VoiceCmd, exact = false): string {
       } else {
         setTab(T.INV)
         const index = ['gear','apparel','aid'].indexOf(name)
-        invSec = name === 'utilities' ? 4 : index >= 0 ? index : 3
-        holo = invSec === 4 ? 'utils' : invSec === 3 ? name as Holo : 'menu'
-        if (name === 'clock') openPhone('DATA','CLOCK')
-        else openPhone('INV', name === 'utilities' ? 'UTILS' : name.toUpperCase())
+        invSec = name === 'utilities' || name === 'clock' ? 4 : index >= 0 ? index : 3
+        holo = name === 'clock' ? 'clock' : invSec === 4 ? 'utils' : invSec === 3 ? name as Holo : 'menu'
+        openPhone('INV', name === 'utilities' || name === 'clock' ? 'UTILS' : name.toUpperCase())
+        if (name === 'clock') $('focusClock').scrollIntoView()
       }
       return name.toUpperCase()
     }
@@ -4759,7 +4830,7 @@ function runVoiceText(text: string, uncertain = false) {
 let mail: Inbox | undefined
 let mailTimer: number | undefined
 let mailRowsCache: MailRow[] | undefined
-const mailVisible = () => inboxVisible(document.hidden, !$('mailPage').hidden, inEven && !hidden && tab === T.MSG)
+const mailVisible = () => inboxVisible(document.hidden, !$('mailPage').hidden, inEven && linked() && !hidden && tab === T.MSG)
 function openInbox() {
   if (!mailVisible()) return
   mail ??= new Inbox(TORCH_HELPER,()=>inEven ? S.helperKey : '',drawMail)
@@ -4969,6 +5040,12 @@ window.addEventListener('pagehide',forgetMail)
 document.addEventListener('visibilitychange',syncMail)
 document.addEventListener('terminalshow', event => {
   const page = event.target as HTMLElement
+  phoneMapOpen = page.dataset.tab === 'MAP'
+  if (phoneMapOpen) stopped = false
+  if ($('testMotion').closest('section')?.hidden) void stopMotion()
+  void syncLocation()
+  syncBridgeVisibility()
+  scheduleTick(0)
   if (page.id === 'mailPage') drawMail()
   else {
     if ($('mailList').childElementCount) $('mailList').replaceChildren()
@@ -4978,13 +5055,14 @@ document.addEventListener('terminalshow', event => {
     case 'AID': renderAid(); break
     case 'HOLO': renderLibrary(); break
     case 'BOS': renderShop(); break
-    case 'CLOCK': refreshClocks(); break
+    case 'UTILS': refreshClocks(); break
   }
 })
 
 function changed() {
+  scheduleTick(1000)
   evVersion++
-  icur[0] = Math.min(icur[0], S.gear.length)
+  icur[0] = Math.min(icur[0], S.gear.length+1)
   icur[2] = Math.min(icur[2], S.aid.length)
   hcur.lists = Math.min(hcur.lists, S.lists.length)
   const ol = S.lists.find(x => x.id === openList)
@@ -5009,10 +5087,38 @@ if (!inEven) {
   }
   $('system').after(Object.assign(document.createElement('p'), { textContent: 'This browser stores its own entries. Open in Even for glasses and phone services.' }))
 }
-window.setInterval(() => {
+const powerSelect = $<HTMLSelectElement>('powerProfile')
+for (const p of profiles) powerSelect.add(new Option(p,p))
+function showPower() {
+  powerSelect.value = profile(S.power)
+  say('powerDetail', S.power === 'POWER SAVER' ? 'Slower map browsing · skip boot animation'
+    : S.power === 'MAX PERFORMANCE' ? 'Faster navigation and map frames' : 'Balanced map and display updates')
+}
+function setPower(p: Profile) {
+  S.power = p
+  showPower()
+  changed()
+  void syncLocation()
+  scheduleTick(0)
+}
+showPower()
+powerSelect.onchange = () => setPower(profile(powerSelect.value))
+
+let tickTimer = 0
+let lastMinute = Math.floor(Date.now()/60000)
+function scheduleTick(ms: number) {
+  clearTimeout(tickTimer)
+  tickTimer = window.setTimeout(tick,ms)
+}
+function tick() {
+  const policy = power()
+  const running = cdTimer.state === 'run' || cdFocus.state === 'run' || swState === 'run'
+  const radioVisible = !$('radioState').closest('section')?.hidden || policy.display && !hidden && (tab === T.RADIO || panelOpen)
+  const dynamic = running || policy.viewing || !!voiceLog || (radioVisible && media?.isPlaying)
+  scheduleTick(document.hidden ? 30000 : dynamic ? 1000 : policy.idle)
   if (voiceLog && voiceState === 'idle' && Date.now() >= voiceUntil) { voiceLog = ''; $('voiceMsgPhone').textContent = '' }
-  checkReroute()
-  checkStock()
+  if (policy.viewing) checkReroute()
+  if (!document.hidden) checkStock()
   let finished = false
   for (const [cd, isFocus] of [[cdTimer, false], [cdFocus, true]] as const) {
     if (cd.state === 'run' && cd.end - Date.now() <= 0) {
@@ -5021,18 +5127,24 @@ window.setInterval(() => {
     }
   }
   if (finished) { save(); renderPhone() }
-  refreshClocks()
-  if (gpsError && locOn && !wantsGPS() && battTick % 10 === 0) void syncLocation()
-  if (S.radio && S.helperKey && wsState === 'closed' && Date.now() >= wsRetryAt) connectBridge()
+  if (gpsError && locOn && !wantsGPS()) void syncLocation()
+  if (document.hidden) return
+  if (running || finished) refreshClocks()
+  if (S.radio && radioVisible && S.helperKey && wsState === 'closed' && Date.now() >= wsRetryAt) connectBridge()
   syncBridgeVisibility()
-  void pollField()
-  renderMapPanel()
-  if (media?.isPlaying) renderRadioPhone()
-  if (tab === T.INV && invSec === 1 && !hidden && wxState !== 'loading'
+  if (policy.viewing) { void pollField(); renderMapPanel() }
+  if (media?.isPlaying && !$('radioState').closest('section')?.hidden) renderRadioPhone()
+  if (policy.display && tab === T.INV && invSec === 1 && !hidden && wxState !== 'loading'
       && (!weather || Date.now() - weather.at > WX_STALE_MS) && Date.now() - wxTried > 60000) void fetchWeather()
-  if (++battTick % 60 === 0) { if (purgeDoneQuests()) changed(); else renderPhone() }
-  render() // diffed against the last frame, so only changed containers (countdown, clock, compass) are sent
-}, 1000)
+  const minute = Math.floor(Date.now()/60000)
+  if (minute !== lastMinute) {
+    lastMinute = minute
+    if (purgeDoneQuests()) changed()
+    else renderPhone()
+  }
+  void render()
+}
+scheduleTick(1000)
 
 const migratingMaps=S.mapProvider===undefined
 S.mapProvider=selectedProvider()
@@ -5080,5 +5192,5 @@ async function playBoot() {
   booting = false
   void render()
 }
-if (created === 0) void playBoot()
-else booting = false
+if (created === 0 && power().animate) void playBoot()
+else { booting = false; void render() }

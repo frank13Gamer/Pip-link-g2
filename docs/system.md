@@ -1,18 +1,33 @@
-# SYSTEM field guide · 0.22.2
+# SYSTEM field guide · 0.23.0
 
-The G2 shows the installed app version above five rows. Swipe to select a row and press once to use it.
+The G2 shows the installed app version above six scrollable options. Swipe to select a row and press once to use it.
 
 | Row | What it reports | Press |
 | --- | --- | --- |
 | COMPASS | Course strip setting, phone GPS state and, with a fresh fix and compass enabled, a direction or MOVE | Toggle the strip. MAP still requests location while visible. |
 | OVERLAY | ON or OFF | Toggle the compact readout explained below. |
-| RADIO | OFF, CONNECTING, OPEN or CLOSED for the ROB-CO Link socket | Toggle the connection. Enabled clients retry after disconnection. OPEN confirms a connection only. |
+| RADIO | OFF, CONNECTING, OPEN or CLOSED for the ROB-CO Link socket | Toggle the connection. Retries back off from 5 to 60 seconds while RADIO is in use. OPEN confirms a connection only. |
 | VOICE | OFFLINE · PHONE or the saved cloud microphone and provider, with NO KEY if missing | Show the phone setup hint. Start listening from the G2 menu or phone. The mode label cannot confirm microphone or helper availability. |
 | STORAGE | READY before a write, SAVING during a write, SAVED on success, SAVE FAILED or LOAD FAILED | Save again. If loading failed, writes are blocked to protect the unreadable save. Restart before editing. |
+| POWER | Saved profile | Cycle profiles immediately. |
+
+## POWER MANAGEMENT
+
+Select a profile on the phone or use POWER on G2. The choice survives restart. These are requested intervals, subject to Android, Bluetooth, device settings and G2 firmware.
+
+| Profile | MAP browsing | Paired compass while browsing | High accuracy during guidance |
+| --- | --- | --- | --- |
+| STANDARD (default) | 4 s | 2 s | 1 s |
+| POWER SAVER | 6 s | 3 s | 1 s |
+| MAX PERFORMANCE | 2 s | 1 s | 750 ms on MAP, otherwise 1 s |
+
+After 20 seconds below 0.5 m/s, browsing intervals double up to 10 seconds. Guidance retains location when you leave MAP, including in the background while the host permits it. Android can suspend the app. Compass requests require a visible MAP and enabled strip, with one-second requests during guidance. Google notification guidance can still query the shared helper on MAP. Weather and marker actions can request a single fix.
+
+Previously the compass could keep GPS running outside MAP and browsing used high accuracy. Now both displays share one location session. Idle checks move from every second to every five seconds (ten in POWER SAVER), with a 30-second background interval. Active foreground timers still tick every second. POWER SAVER skips boot animation. The display queue combines pending changes, skips unchanged text and resumes with fresh content after reconnection. Background and disconnected displays pause sends. Battery impact awaits measurement.
 
 ## Why GPS FIX can appear without rotation
 
-FIX means a position arrived in the past 30 seconds. STALE means no newer position arrived. WAIT indicates a location request in progress, SEARCH means updates started without a position, OFF means stopped and UNAVAILABLE indicates a failed location operation. Check phone location access and move outdoors. The app requests updates every four seconds for compass alone and every second at high accuracy in MAP, which can increase battery use. [MAP guidance](navigation.md) uses a stricter 15-second freshness limit. Standing still can leave the last position stale.
+FIX means a position arrived in the past 30 seconds. STALE means no newer position arrived. WAIT indicates a location request in progress, SEARCH means updates started without a position, OFF means stopped and UNAVAILABLE indicates a failed location operation. Check phone location access and move outdoors. [MAP guidance](navigation.md) uses a stricter 15-second freshness limit. Standing still can leave the last position stale.
 
 **MAG** uses the paired Android phone’s magnetic heading when available. Aim the top edge of a flat phone, or point the rear camera forward in an upright portrait mount. Nearby metal and magnetic declination can affect the reading. In SYSTEM → DISPLAY, CHECK G2 MOTION requests ten seconds of real motion samples. The [SDK](https://hub.evenrealities.com/docs/build/device-apis) documents three motion axes without a north-referenced head bearing.
 
@@ -20,7 +35,7 @@ Without MAG the tape shows **travel direction**. Turning your head or rotating a
 
 ## What OVERLAY does
 
-Double press to hide the main HUD. With OVERLAY on, the top right can still show **! n DUE** for unfinished quests past their due time, **T** for countdown, **S** for stopwatch and **F** for focus. **(P)** means paused and **DONE** means expired. With nothing due and all clocks idle the corner stays blank. Turn OVERLAY off to hide the readout too. Double press again to restore the HUD. Hiding requests GPS shutdown. The overlay runs inside the app and cannot guarantee a background alarm.
+Double press to hide the main HUD. With OVERLAY on, the top right can still show **! n DUE** for unfinished quests past their due time, **T** for countdown, **S** for stopwatch and **F** for focus. **(P)** means paused and **DONE** means expired. With nothing due and all clocks idle the corner stays blank. Turn OVERLAY off to hide the readout too. Double press again to restore the HUD. GPS stops when neither screen shows MAP and guidance is stopped. The overlay runs inside the app and cannot guarantee a background alarm.
 
 ## Phone controls
 

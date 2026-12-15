@@ -1,6 +1,6 @@
 # HOLO field guide
 
-Open **INV → HOLO**. CLOCK and BOS QUARTERMASTER use your existing timers and Caps balance. Choose **ROBCO / SIGNAL LOCK** to play offline, even with zero Caps.
+Open **INV → HOLO**. BOS QUARTERMASTER uses your Caps balance. Find CLOCK in INV → UTIL on G2 or INV → UTILS on the phone. Choose **ROBCO / SIGNAL LOCK** to play offline, even with zero Caps.
 
 <img src="images/holo.png" width="320" alt="HOLO with two utilities, Signal Lock and three locked faction archives">
 

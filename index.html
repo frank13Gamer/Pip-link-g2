@@ -132,6 +132,16 @@
       <div class="msg" id="torchMsg"></div>
       <div class="msg" id="utilMsg"></div>
       <div class="sub">The flashlight shuts off after two minutes.</div>
+      <h2>CLOCK</h2>
+      <h2>FOCUS SESSION</h2>
+      <div class="sub">Finish a session for 15 XP and 15 Caps. Complete a quest and a habit today for 5 extra XP.</div>
+      <div id="focusClock"></div>
+      <h2>COUNTDOWN</h2>
+      <div id="timerClock"></div>
+      <h2>STOPWATCH</h2>
+      <output id="elapsed"></output>
+      <div class="row"><button id="swGo">START</button><button id="lap">LAP</button><button id="swReset">RESET</button></div>
+      <div id="lapTimes" class="sub"></div>
     </section>
     <section data-tab="DATA" data-label="QUESTS" hidden>
       <h2>QUEST LOG <span id="questCount"></span></h2>
@@ -202,23 +212,12 @@
       <div class="row"><button id="icsImport">IMPORT CALENDAR FILE</button><button id="icsClear">CLEAR IMPORTED</button></div>
       <div class="msg" id="icsMsg"></div>
     </section>
-    <section data-tab="DATA" data-label="CLOCK" hidden>
-      <h2>FOCUS SESSION</h2>
-      <div class="sub">Finish a session for 15 XP and 15 Caps. Complete a quest and a habit today for 5 extra XP.</div>
-      <div id="focusClock"></div>
-      <h2>COUNTDOWN</h2>
-      <div id="timerClock"></div>
-      <h2>STOPWATCH</h2>
-      <output id="elapsed"></output>
-      <div class="row"><button id="swGo">START</button><button id="lap">LAP</button><button id="swReset">RESET</button></div>
-      <div id="lapTimes" class="sub"></div>
-    </section>
     <section data-tab="DATA" data-label="FIELD" hidden>
       <h2>FIELD LOG · GAME ONLY</h2>
       <strong id="fieldStatus"></strong>
       <label><input id="questHazards" type="checkbox"> QUEST HAZARDS · OPTIONAL</label>
-      <p class="sub">First completions have a 20% chance of −5 game HP and +5 RAD. One in 20 hits can cause an injury. Safe rest clears it. Undo does not reroll.</p>
-      <p>Choose a fictional expedition or rest. Review the resulting HP and RAD before confirming. Battery readings and movement never affect these values.</p>
+      <p class="sub">When enabled, a first quest/task completion has a 20% hazard chance that deals −5 game HP and +5 RAD; a hit may also cause a broken-limb injury or award a random field supply. Undo does not reroll. Safe rest clears injuries.</p>
+      <p>FIELD missions can also award a random Cram, Purified Water, or Repair Kit. Review the mission result before confirming. These are fictional game effects; battery readings and movement never affect HP or RAD.</p>
       <ul id="trips"></ul>
       <div role="status" id="fieldResult"></div>
       <h2>SUPPLY HISTORY</h2>
@@ -316,10 +315,16 @@
       <div class="row"><button id="retrySave">SAVE NOW</button></div>
       <div class="row"><button id="hideBtn">HIDE GLASSES DISPLAY</button></div>
       <label class="main"><input type="checkbox" id="overlayChk" /> show running timers and due reminders in the corner while hidden</label>
-      <label class="main"><input type="checkbox" id="compassChk" /> compass strip (keeps GPS on while the display is visible)</label>
+      <label class="main"><input type="checkbox" id="compassChk" /> compass strip during MAP use</label>
       <button id="testMotion">CHECK G2 MOTION · 10S</button>
       <div class="sub" id="motion">Raw motion axes do not indicate north.</div>
       <div class="sub" id="battNote"></div>
+    </section>
+    <section data-tab="SYSTEM" data-label="POWER MANAGEMENT" hidden>
+      <h2>POWER MANAGEMENT</h2>
+      <label>Profile <select id="powerProfile"></select></label>
+      <p id="powerDetail"></p>
+      <p class="sub">Active guidance keeps high accuracy even off MAP. STOP ends navigation. Battery life varies with Android settings, Bluetooth and G2 firmware.</p>
     </section>
     <section data-tab="SYSTEM" data-label="VOICE" hidden>
       <h2>VOICE CONTROL</h2>
