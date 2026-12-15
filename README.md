@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.23.1 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.10 Android APK](android-torchbridge/ROB-CO-Link-3.10-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.24.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.10 Android APK](android-torchbridge/ROB-CO-Link-3.10-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -102,7 +102,7 @@ On the phone, select **MAP → NAVIGATOR**, choose **WALK** or **CAR**, type a p
 
 With ROB-CO Link 3.10 paired, tap the Android notification to open Maps. On G2, choose **MAP → NAVIGATOR** for favorites, recents, start, stop and the G2 map switch. Select **VIEW GUIDANCE** to follow the route and press to return. Choose **BACK TO MAP** to reach MAP MARKERS.
 
-[MAP setup and preview guide](docs/navigation.md) covers the new **SYSTEM → MAPS** selector. Mapbox is the default on new installs. A saved Google key preserves the Google setup. Mapbox streets and guidance stay on the phone. Select OpenStreetMap for G2 streets and turns using a local road extract and OSRM. TomTom and MapTiler are listed as unavailable. Selecting a saved place requests a preview, which may share your location and incur charges. Choose START separately. New recents require opt-in.
+[MAP setup and preview guide](docs/navigation.md) covers the new **SYSTEM → MAPS** selector. Mapbox is the default on new installs. A saved Google key preserves the Google setup. Mapbox directions stay on the phone. To see nearby streets on G2, opt into the local OSM layer in MAPS and load a licensed extract. Select OpenStreetMap for G2 streets and turns using a local road extract and OSRM. TomTom and MapTiler are listed as unavailable. Selecting a saved place requests a preview, which may share your location and incur charges. Choose START separately. New recents require opt-in.
 
 For the flashlight, finder and native camera, pair ROB-CO Link 3.10 in **INV → UTILS**. Loud finder is opt-in. Turn off the flashlight before capture.
 
@@ -144,7 +144,7 @@ If recognition fails, check permission, language pack, pairing and the running h
 
 ### Optional online services
 
-To use the glasses microphone or cloud phone audio, enable **Use cloud transcription**, choose OpenAI or Groq and a microphone, tap **SAVE** and add that provider’s key in **SYSTEM → KEYS**. Existing keys alone do not enable cloud mode. Even bridge storage holds the key with your app data. The selected provider receives the key and recorded WAV audio and may charge for transcription. Pip-Link does not save raw audio. Switching providers retains each provider’s key separately. Use **REMOVE** beside a key to forget it. The speech keys are unencrypted in the Even save. For microphone errors check Even permissions and the G2 connection. Check the phone sample rate if phone audio sounds incorrect.
+To use the glasses microphone or cloud phone audio, enable **Use cloud transcription**, choose OpenAI or Groq and a microphone, tap **SAVE** and add that provider’s key in **SYSTEM → API MANAGER**. Existing keys alone do not enable cloud mode. Even bridge storage holds the key with your app data. The selected provider receives the key and recorded WAV audio and may charge for transcription. Pip-Link does not save raw audio. Switching providers retains each provider’s key separately. Use **REMOVE** beside a key to forget it. Choose ENCRYPT to protect each legacy key. [API Manager setup and recovery](docs/services.md) explains how to unlock after restarting. For microphone errors check Even permissions and the G2 connection. Check the phone sample rate if phone audio sounds incorrect.
 
 **Optional WebView speech** and keyboard dictation use the phone’s own services and may transmit audio online. Use typed input if you need offline entry on an unsupported device.
 

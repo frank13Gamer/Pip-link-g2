@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pip-Boy TASK.IO</title>
   <link rel="icon" href="./icon.png">
-  <script type="module" crossorigin src="./assets/index-DA2lHvge.js"></script>
+  <script type="module" crossorigin src="./assets/index-BozA-8Bf.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-8CNgRKhW.css">
 </head>
 <body>
@@ -278,7 +278,7 @@
       <h2>RECENT</h2><ul id="recentPlaces"></ul><button id="clearRecent">CLEAR RECENT</button>
       <div class="row"><button id="mapHud">SHOW ON G2</button><button id="mapMode">G2 · ROUTE + TURNS</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · TILTED</option></select></div>
       <div class="sub">Set up before travel. Opening Maps shares the destination. Selecting a saved place requests a preview. Routes share origin and destination with the selected service and may incur charges. Walking routes may omit safe paths. Follow posted signs.</div>
-      <div class="row"><button id="connectRoad">LOAD ROAD MAP</button><button id="mapSetup">API KEYS</button></div>
+      <div class="row"><button id="connectRoad">LOAD ROAD MAP</button><button id="mapSetup">API MANAGER</button></div>
       <div class="sub">STOP unloads the map. Road signs and conditions take priority over directions.</div>
       <div id="roadStatus" role="status"></div>
     </section>
@@ -333,7 +333,7 @@
       <label><input type="checkbox" id="cloudOptIn"> Use cloud transcription</label>
       <div id="offlineSetup" class="sub">Android 12+ · Enable offline voice in ROB-CO Link and allow the phone mic. Pair under INV → UTILS. Requires an on-device US English speech pack. No key required.</div>
       <div id="cloudSettings" hidden>
-      <div class="sub">Audio and your saved key go to the chosen provider. Each provider uses its own key in SYSTEM → KEYS. Sample rate applies to phone audio only.</div>
+      <div class="sub">Audio and your saved key go to the chosen provider. Each provider uses its own key in SYSTEM → API MANAGER. Sample rate applies to phone audio only.</div>
       <div class="row">
         <select id="voiceProv"><option value="openai">OpenAI (whisper-1)</option><option value="groq">Groq (whisper-large-v3-turbo)</option></select>
         <select id="voiceSrc"><option value="glasses">Glasses mic</option><option value="phone">Phone mic</option></select>
@@ -347,39 +347,49 @@
         <button id="voiceWeb">USE PHONE SERVICE</button>
       </details>
       <details><summary>Command reference</summary><p>“Open quests” · “How many quests do I have?” · “Show my status” · “Go to inventory” · “Complete laundry” · “Add quest patch the roof” · “Start a timer for ten minutes” · “Log water” · “Next song” · “Flashlight on”</p></details>
-      <button id="voiceSetup">API KEYS</button>
+      <button id="voiceSetup">API MANAGER</button>
     </section>
     <section data-tab="SYSTEM" data-label="MAPS" hidden>
       <h2>MAPS // SIGNAL SOURCE</h2>
       <label>Map Provider <select id="provider"></select></label>
       <p id="providerStatus" role="status"></p>
-      <div id="boxConfig">
-        <h2>MAPBOX · PUBLIC TOKEN</h2>
-        <p class="sub">Use a restricted pk. token. Session only unless you supply a passphrase to encrypt it on this phone. Unlock after restarting.</p>
-        <input type="password" autocomplete="off" id="boxToken" placeholder="Mapbox public token">
-        <input type="password" autocomplete="off" id="boxPass" placeholder="Passphrase · 12+ characters">
-        <div class="row"><button id="boxSet">APPLY</button><button id="boxUnlock">UNLOCK</button><button id="boxRemove">REMOVE</button></div>
-      </div>
+      <label id="atlasOpt"><input type="checkbox" id="useAtlas"> G2 · local OSM streets with Mapbox phone guidance</label>
       <div id="osmConfig">
         <h2>FIELD ATLAS · LOCAL DATA</h2>
         <p>Load an OSM road extract for this session. GeoJSON LineStrings with highway tags, up to 6 MB. Only import data licensed for this use.</p>
         <input type="file" id="atlas" accept=".json,.geojson"><button id="dropAtlas">UNLOAD</button>
         <p id="atlasState"></p>
-        <p class="sub">Run OSRM separately on this phone. Driving uses port 5000 and walking uses 5001. Neither service is included. No public tile server.</p>
+        <div id="atlasProof" hidden>
+          <p>G2 FORMAT · first road in file · no live GPS or route</p>
+          <canvas id="atlasSample" width="288" height="144" style="max-width:100%;background:black"></canvas>
+        </div>
+        <p id="osrmHelp" class="sub">Run OSRM separately on this phone. Driving uses port 5000 and walking uses 5001. Neither service is included. No public tile server.</p>
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors · ODbL</a>
       </div>
-      <button id="googleSetup">GOOGLE KEY</button>
+      <button id="googleSetup">API MANAGER</button>
       <p id="providerNotice" role="status"></p>
       <label><input type="checkbox" id="historyOpt"> Remember new destinations on this phone</label>
       <label><input type="checkbox" id="rerouteOpt"> Auto-reroute when off course (may incur charges)</label>
       <button id="toNavigator">OPEN NAVIGATOR</button>
     </section>
-    <section data-tab="SYSTEM" data-label="KEYS" hidden>
-      <h2>API KEYS · LOCAL STORAGE</h2>
-      <p class="sub">Even saves keys on this phone until replaced or removed. Storage is not encrypted by Pip-Link. Use a restricted browser key for Maps JavaScript and Routes. Cloud speech uses only the selected provider. Keep pairing codes in INV → UTILS.</p>
+    <section data-tab="SYSTEM" data-label="API MANAGER" hidden>
+      <h2>API MANAGER // MAPS</h2>
+      <p class="sub">TEST checks one capability and may incur charges. Stop guidance before changing map access.</p>
+      <div id="boxConfig">
+        <h2>MAPBOX · PUBLIC TOKEN · <span id="boxState"></span></h2>
+        <p class="sub">Use a restricted pk. token. Session only unless you supply a passphrase to encrypt it on this phone. Unlock after restarting.</p>
+        <input type="password" autocomplete="off" id="boxToken" placeholder="Mapbox public token">
+        <input type="password" autocomplete="off" id="boxPass" placeholder="Passphrase · 12+ characters">
+        <div class="row"><button id="boxSet">APPLY</button><button id="boxUnlock">UNLOCK</button><button id="boxRemove">REMOVE</button></div>
+      </div>
+      <p id="boxResult" role="status"></p>
+      <p class="sub">Google needs a restricted browser key for Maps JavaScript and Routes. For Google and cloud voice, enter a passphrase before SAVE, ENCRYPT or UNLOCK. Use 12+ characters and keep it safe. Legacy keys remain unencrypted until you choose ENCRYPT.</p>
+      <input type="password" autocomplete="off" id="keyPass" placeholder="Passphrase for next action">
       <h2>GOOGLE MAPS · <span id="mapsState"></span></h2>
       <div class="row"><input type="password" autocomplete="off" id="mapsKey" placeholder="GOOGLE MAPS key">
         <button id="mapsSave">SAVE</button><button id="mapsRemove">REMOVE</button></div>
+      <h2>VOICE // OPTIONAL CLOUD</h2>
+      <p>Offline Android speech needs no key. Cloud mode sends recordings to the selected service.</p>
       <h2>OPENAI · <span id="openaiState"></span></h2>
       <div class="row"><input type="password" autocomplete="off" id="openaiKey" placeholder="OPENAI key">
         <button id="openaiSave">SAVE</button><button id="openaiRemove">REMOVE</button></div>
@@ -387,6 +397,12 @@
       <div class="row"><input type="password" autocomplete="off" id="groqKey" placeholder="GROQ key">
         <button id="groqSave">SAVE</button><button id="groqRemove">REMOVE</button></div>
       <p id="keyResult" role="status"></p>
+      <button id="removeApis">REMOVE ALL API KEYS</button>
+      <h2>LOCAL DATA // INTEGRATIONS</h2>
+      <div id="integrationList"></div>
+      <button id="manageAtlas">MAPS · LOCAL DATA</button>
+      <button id="checkHelper">CHECK BEEPER ACCESS</button>
+      <p id="helperTest" role="status"></p>
     </section>
     <section data-tab="SYSTEM" data-label="OVERSEER" id="overseer" hidden>
       <h2>OVERSEER · LOCAL CONTROL</h2>
@@ -409,7 +425,7 @@
       <h2>MESSAGES · BEEPER</h2>
       <div class="sub" id="mailNote" role="status"></div>
       <details><summary>SETTINGS · EXPERIMENTAL</summary>
-        <p>Enable Beeper in ROB-CO Link 3.9, grant read and send access and pair under INV → UTILS. Check permissions in Android settings. Voice uses your selected speech provider.</p>
+        <p>Enable Beeper in ROB-CO Link 3.10, grant read and send access and pair under INV → UTILS. Check permissions in Android settings. Voice uses your selected speech provider.</p>
         <label>Preview <select id="privacy"><option>PRIVATE</option><option>OFF</option><option>FULL</option></select></label>
         <label><input type="checkbox" id="mailObserve"> Check for chat changes every 30 seconds</label>
         <label for="quickText">Quick replies · up to 8 lines, 120 characters each</label>

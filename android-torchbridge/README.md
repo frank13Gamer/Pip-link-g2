@@ -42,4 +42,4 @@ The helper reports the current media session package and its Android label when 
 
 Start the bridge, pair with Even and allow notifications. Choose a destination in Pip-Link MAP, tap OPEN GOOGLE MAPS and tap the Android notification. The helper targets Google Maps when installed and otherwise uses the system URL handler. This handoff needs no API key.
 
-Set up optional [road maps and route previews](../docs/navigation.md) in Pip-Link → SYSTEM → KEYS. ROB-CO Link 3.10 removes the temporary Routes key and preview endpoint. Upgrade both apps together. A previous session-only key cannot be migrated. Use a restricted browser key for Maps JavaScript and Routes. Google requests may incur charges.
+Set up optional [road maps and route previews](../docs/navigation.md) in Pip-Link → SYSTEM → API MANAGER. ROB-CO Link 3.9 removed the temporary Routes key and preview endpoint. Upgrade both apps together. A previous session-only key cannot be migrated. Use a restricted browser key for Maps JavaScript and Routes. Google requests may incur charges.

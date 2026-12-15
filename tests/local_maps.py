@@ -34,6 +34,14 @@ def run(browser, url, extract):
     expect(page.locator("#routeStatus")).to_contain_text("token")
     assert not requests
     page.click("#providerShortcut")
+    page.check("#useAtlas")
+    page.set_input_files("#atlas", extract)
+    expect(page.locator("#atlasProof")).to_be_visible()
+    assert page.locator("#atlasSample").evaluate("""c=>{
+        const p=c.getContext('2d').getImageData(0,0,288,115).data
+        return c.toDataURL().startsWith('data:image/png') && p.some((v,i)=> i%4===3 && v>0)
+    }""")
+    assert not requests
     page.select_option("#provider", "osm")
     page.set_input_files("#atlas", extract)
     expect(page.locator("#atlasState")).to_contain_text("local roads loaded")

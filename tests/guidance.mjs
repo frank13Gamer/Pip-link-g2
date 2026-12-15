@@ -164,3 +164,17 @@ test('Beeper diagnostics distinguish access, insert and receipt failures without
   assert.equal(new Set(codes.map(beeperIssue)).size, codes.length)
   assert.equal(beeperIssue('private content'), beeperIssue('PROVIDER'))
 })
+
+import { atlasMode } from '../src/providers.ts'
+import { masked, connectionStatus } from '../src/services.ts'
+test('local basemap is opt-in and only OSM provides local route guidance', () => {
+  for (const provider of Object.keys(providers)) {
+    assert.equal(atlasMode(provider,false), provider==='osm' ? 'navigation' : 'off')
+    assert.equal(atlasMode(provider,true), provider==='osm' ? 'navigation' : provider==='mapbox' ? 'streets' : 'off')
+  }
+})
+test('manager masks short values and separates permission, quota and outage states', () => {
+  assert.equal(masked('abcd'),'••••')
+  assert.equal(masked('1234567890'),'••••7890')
+  assert.equal(new Set([401,403,429,503].map(connectionStatus)).size,4)
+})

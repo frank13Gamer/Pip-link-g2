@@ -1,3 +1,5 @@
+import { atlasMode } from './providers'
+import { services as registry, masked, probe, type Credential } from './services'
 import { locationChange, powerPolicy, profile, profiles, type Profile } from './power'
 import { aidGroups } from './economy'
 import { providers, preference, router, destination, coordinates, type Source, type Provider } from './providers'
@@ -67,6 +69,8 @@ type AidItem = { id: number; name: string; target: number; count: number; day: s
 type Save = {
   power?: Profile
   mapProvider?:Provider
+  boxAtlas?: boolean
+  lockedKeys?: Partial<Record<Service,LockedToken>>
   lockedBox?:LockedToken
   rememberPlaces?:boolean
   autoReroute?:boolean
@@ -171,7 +175,9 @@ const S: Save = await load()
 S.power = profile(S.power)
 S.keys = inEven ? migrateKeys(S.keys, S.voice.preset, S.voice.key) : {}
 S.voice.key = ''
-const speechKey = () => S.keys?.[S.voice.preset] || ''
+const unlocked: Keys = {}
+const keyFor = (id: Service) => unlocked[id] || S.keys?.[id] || ''
+const speechKey = () => keyFor(S.voice.preset) || ''
 const newWallet=needsCondition || !S.economy
 migrate(S)
 async function persist(state: Save) {
@@ -1657,7 +1663,7 @@ function recordText(): string {
 let navChoice = 0
 let mapPage: 'controls' | 'menu' | 'navigator' | 'markers' | 'favorites' | 'recentPlaces' = 'menu'
 let placeCursor = 0
-const selectedProvider = () => preference(S.mapProvider, !!S.keys?.maps)
+const selectedProvider = () => preference(S.mapProvider, !!(keyFor("maps") || S.lockedKeys?.maps))
 const sourceInfo = () => providers[selectedProvider()]
 let boxToken = ''
 let atlas: Street[] = []
@@ -1669,13 +1675,13 @@ let routeRequest: AbortController | undefined
 let rerouteAt = 0
 let lostSince = 0
 const localMap = () => selectedProvider() === 'osm'
-const providerKey = () => (selectedProvider() === 'google' ? S.keys?.maps : boxToken)
+const providerKey = () => (selectedProvider() === 'google' ? keyFor("maps") : boxToken)
 function setupIssue() {
   switch (selectedProvider()) {
     case 'mapbox':
-      return boxToken ? '' : 'Mapbox · enter or unlock a token in SYSTEM → MAPS.'
+      return boxToken ? '' : 'Mapbox · enter or unlock a token in SYSTEM → API MANAGER.'
     case 'google':
-      return S.keys?.maps ? '' : 'Google Maps · add a key in SYSTEM → KEYS.'
+      return keyFor("maps") ? '' : 'Google Maps · add a key in SYSTEM → API MANAGER.'
     case 'osm':
       return ''
     default:
@@ -1787,8 +1793,9 @@ const tilted = () => S.view === '3d'
 const fresh = () => !!fix && !weakFix && Date.now() - fixTime <= 15000
 // Only the local provider owns a G2 street layer. Never start a parallel router.
 let plotRejected = false
+const layer = () => atlasMode(selectedProvider(),!!S.boxAtlas)
 const plotRoute = () => streetRoute(localMap() ? route : undefined)
-const hasPlot = () => localMap() && !S.turnsOnly && fresh() && mapPage === 'navigator' &&
+const hasPlot = () => layer() !== 'off' && !S.turnsOnly && fresh() && mapPage === 'navigator' &&
   (!!plotRoute() || atlas.length > 0) && !stopped
 const direction = () => (fresh() ? currentCourse() : null)
 const radius = () => (travelMode === 'walking' ? 140 : 420) * (progress && progress.turn < 75 ? .55 : 1)
@@ -1831,8 +1838,13 @@ function guide() {
     activePlace,
   ]
 }
+const radiusForAtlas = () => (travelMode === 'walking' ? 140 : 420) * mapScale
 const plotRadius = () => (travelMode === 'walking' ? 140 : 420) * ((progress?.turn ?? Infinity)<75 ? .55 : 1) * mapScale
 function routeStrip(c: CanvasRenderingContext2D, pos: AppLocation) {
+  if (layer() === 'streets') {
+    schematic(c, undefined, origin(pos), tilted() ? '3d' : '2d', direction(), radiusForAtlas(), undefined, atlas, true)
+    return
+  }
   schematic(c, plotRoute(), origin(pos), tilted() ? '3d' : '2d', direction(), plotRadius(), progress, atlas,true,localDestination())
 }
 function clearRoute() {
@@ -2019,7 +2031,7 @@ function mapText(): string {
   const hdg = lastHeading != null ? compass(lastHeading) : '--'
   const spd = mph(fresh() ? fix?.speed : undefined) + ' MPH'
   if (mapPage === 'controls') return ['NAVIGATOR', ...plainRows(navigationMenu(liveRoute()).map(item =>
-    item === 'G2 MAP' ? (sourceInfo().hud !== 'none' ? 'G2 MAP · ' + (S.turnsOnly ? 'OFF' : 'ON') : 'G2 MAP · OSM ONLY') : item), navChoice, 5)].join('\n')
+    item === 'G2 MAP' ? (layer() !== 'off' ? 'G2 MAP · ' + (S.turnsOnly ? 'OFF' : 'ON') : 'G2 MAP · OSM ONLY') : item), navChoice, 5)].join('\n')
   if (mapPage === 'menu') return ['MAP  //  FIELD TERMINAL', ...plainRows(mapMenu, mapChoice, 5)].join('\n')
   if (mapPage === 'favorites' || mapPage === 'recentPlaces') {
     const places = S[mapPage] ?? []
@@ -2032,7 +2044,7 @@ function mapText(): string {
     if (selectedProvider() === 'mapbox') {
       const status = stopped ? 'STOPPED' : !fresh() ? 'CHECK GPS' :
         navigating ? 'GUIDANCE ON PHONE' : route ? 'PREVIEW ON PHONE' : 'OPEN MAP ON PHONE'
-      return ['MAPBOX  //  PHONE MAP', spd, status, 'G2 STREETS REQUIRE OSM',
+      return ['MAPBOX  //  PHONE MAP', spd, status, S.boxAtlas ? !atlas.length ? 'LOAD LOCAL ATLAS' : S.turnsOnly ? 'ATLAS OFF' : 'WAITING FOR GPS' : 'OPT IN TO LOCAL ATLAS',
         'PRESS FOR NAVIGATOR', panelOpen ? playerLine() : ''].join('\n')
     }
     if (route && navigating && (!localMap() || S.turnsOnly || panelOpen)) {
@@ -2215,10 +2227,10 @@ const wantLayout = (): Layout =>
   : tab === T.INV && invSec === 1 && weather && wxState !== 'nolocation' ? 'wx' : 'hud'
 function navContent(): Record<number, string> {
   const route = plotRoute()
-  const p = navigating ? progress : undefined
+  const p = navigating && route ? progress : undefined
   const time = (ms: number) => new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
   const duration = p && Number.isFinite(p.seconds) ? Math.ceil(p.seconds / 60) : null
-  const cue = p?.instruction || (navigating ? 'Recalculate on phone' : activePlace || $('routeStatus').textContent || 'LOCAL ATLAS')
+  const cue = layer() === 'streets' ? 'OSM STREETS · SEE PHONE FOR MAPBOX' : p?.instruction || (navigating ? 'Recalculate on phone' : activePlace || $('routeStatus').textContent || 'LOCAL ATLAS')
   const then = p?.then
   return {
     [C.hdr]: fitPx((p?.arrived ? 'ARRIVED' : p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating && route ? 'OFF ROUTE' : route ? 'PREVIEW' : 'FIELD ATLAS') + (tilted() ? '     3D' : '     2D'), 560),
@@ -3478,7 +3490,7 @@ if (inEven) {
   const targets = [
     ['DISPLAY & STORAGE', 'SYSTEM', 'DISPLAY'],
     ['VOICE', 'SYSTEM', 'VOICE'],
-    ['API KEYS', 'SYSTEM', 'KEYS'],
+    ['API MANAGER', 'SYSTEM', 'API MANAGER'],
     ['RADIO', 'RADIO', 'PLAYER'],
     ['PAIRING & CAMERA', 'INV', 'UTILS'],
     ['SPECIAL', 'STAT', 'S.P.E.C.I.A.L.'],
@@ -3614,10 +3626,17 @@ function renderStorage() {
   $('voiceMsgPhone').textContent = voiceState !== 'idle' || Date.now() < voiceUntil ? voiceLog : ''
   $('voiceMode').textContent = S.voice.cloud ? 'ACTIVE · CLOUD / ' + S.voice.preset.toUpperCase() : 'ACTIVE · ANDROID OFFLINE'
   for (const name of ['maps','openai','groq'] as const) {
-    const hasKey = !!S.keys?.[name]
-    say(name + 'State', !inEven ? 'EVEN ONLY' : storage === 'SAVE FAILED' ? 'CHECK SAVE' : hasKey ? 'STORED' : 'EMPTY')
+    const hasKey = !!(S.keys?.[name] || S.lockedKeys?.[name])
+    const label = S.keys?.[name] ? 'LEGACY · '+masked(keyFor(name)) : keyFor(name) ? masked(keyFor(name)) : hasKey ? 'LOCKED' : 'EMPTY'
+    say(name + 'State', !inEven ? 'EVEN ONLY' : storage === 'SAVE FAILED' ? 'CHECK SAVE' : label)
     const locked = !inEven || storage === 'LOAD FAILED' || busy || writing || voiceState !== 'idle'
     $<HTMLInputElement>(name+'Key').disabled = locked
+    const unlock = document.getElementById(name+'Unlock') as HTMLButtonElement | null
+    if (unlock) {
+      unlock.hidden = !hasKey
+      unlock.disabled = locked
+      unlock.textContent = S.keys?.[name] ? 'ENCRYPT' : 'UNLOCK'
+    }
     $<HTMLButtonElement>(name+'Save').disabled = locked
     $<HTMLButtonElement>(name+'Remove').disabled = locked || !hasKey
   }
@@ -3636,7 +3655,7 @@ function renderPhone() {
   refreshClocks()
   renderCharacter()
   renderStorage()
-  say('mapMode',S.turnsOnly ? 'G2 · TURNS ONLY' : 'G2 · ROUTE + TURNS')
+  say('mapMode',layer() === 'streets' ? S.turnsOnly ? 'G2 · STATUS ONLY' : 'G2 · LOCAL STREETS' : S.turnsOnly ? 'G2 · TURNS ONLY' : 'G2 · ROUTE + TURNS')
   $('voiceKeyState').textContent = !inEven ? 'Open in Even for microphone access and transcription. Browser entries stay here.' : speechKey() ? 'A speech-to-text key is saved on this phone.' : 'No speech-to-text key saved yet.'
   const pairState = $('pairState')
   if (!inEven) pairState.textContent = 'Open in Even to pair ROB-CO Link.'
@@ -3865,9 +3884,13 @@ for (const [id, p] of Object.entries(providers))
 function providerUI() {
   const id = (selector.value = selectedProvider())
   const info = sourceInfo()
-  $('boxConfig').hidden = id !== 'mapbox'
-  $('osmConfig').hidden = info.hud === 'none'
-  $('googleSetup').hidden = id !== 'google'
+  say('boxState', boxToken ? masked(boxToken) : S.lockedBox ? 'LOCKED' : 'EMPTY')
+  $('atlasOpt').hidden = id !== 'mapbox'
+  $<HTMLInputElement>('useAtlas').checked = !!S.boxAtlas
+  $('atlasProof').hidden = layer() !== 'streets' || !atlas.length
+  $('osrmHelp').hidden = !localMap()
+  $('osmConfig').hidden = layer() === 'off'
+  $('googleSetup').hidden = id !== 'google' && id !== 'mapbox'
   $('boxUnlock').hidden = !S.lockedBox
   $('boxRemove').hidden = !boxToken && !S.lockedBox
   $('rerouteOpt').parentElement!.hidden = id !== 'mapbox' && id !== 'osm'
@@ -3882,11 +3905,11 @@ function providerUI() {
   )
   say('providerShortcut', info.name + ' · SETTINGS')
   say('sourceLimit', info.detail)
-  say('atlasState', atlas.length ? atlas.length + ' local roads loaded' : 'No streets loaded · route only')
-  $('mapMode').hidden = info.hud === 'none'
-  $('osmCredit').hidden = info.hud === 'none'
+  say('atlasState', atlas.length ? atlas.length + ' local roads loaded' : localMap() ? 'No streets loaded · route only' : 'Load local streets for G2')
+  $('mapMode').hidden = layer() === 'off'
+  $('osmCredit').hidden = layer() === 'off'
   $('localRoad').hidden = !localMap() || (!atlas.length && !route)
-  $('roadScale').hidden = localMap() ? !atlas.length && !route : !road.ready
+  $('roadScale').hidden = localMap() ? !atlas.length && !route : !road.ready && !(S.boxAtlas && id === 'mapbox' && atlas.length)
   $<HTMLButtonElement>('routePreview').disabled = id === 'maptiler' || id === 'tomtom'
   $<HTMLButtonElement>('startRoute').disabled = !inEven || id === 'maptiler' || id === 'tomtom'
   $<HTMLButtonElement>('connectRoad').disabled = !inEven || id === 'maptiler' || id === 'tomtom'
@@ -3908,7 +3931,7 @@ selector.onchange = () => {
 }
 $('returnPlace').onclick = returnToList
 $('providerShortcut').onclick = () => openPhone('SYSTEM', 'MAPS')
-$('googleSetup').onclick = () => openPhone('SYSTEM', 'KEYS')
+$('googleSetup').onclick = () => openPhone('SYSTEM', 'API MANAGER')
 $('manualPlan').hidden = inEven
 $('manualOrigin').oninput = clearRoute
 $('toNavigator').onclick = () => {
@@ -3928,7 +3951,8 @@ for (const [id, key] of [
 }
 let editingToken = false
 async function tokenAction(action: 'set' | 'unlock' | 'remove') {
-  if (editingToken || liveRoute()) return say('providerNotice', 'Finish the current operation first.')
+  if (editingToken || liveRoute()) return say('boxResult', 'Finish the current operation first.')
+  if (action === 'remove' && !confirm('Remove Mapbox access? Phone map, search and routes will stop.')) return
   const field = $<HTMLInputElement>('boxToken'),
     pass = $<HTMLInputElement>('boxPass')
   const secret = pass.value
@@ -3937,9 +3961,9 @@ async function tokenAction(action: 'set' | 'unlock' | 'remove') {
   editingToken = true
   try {
     if (action === 'set' && !/^pk\.[\w.-]+$/.test(token))
-      return say('providerNotice', 'Use a public pk. token only.')
+      return say('boxResult', 'Use a public pk. token only.')
     if (action === 'set' && secret && secret.length < 12)
-      return say('providerNotice', 'Use at least 12 characters.')
+      return say('boxResult', 'Use at least 12 characters.')
     const next =
       action === 'remove' ? '' : action === 'unlock' ? await unlockToken(S.lockedBox!, secret) : token
     const record =
@@ -3948,17 +3972,19 @@ async function tokenAction(action: 'set' | 'unlock' | 'remove') {
         : action === 'unlock'
           ? S.lockedBox
           : undefined
-    if (liveRoute()) return say('providerNotice', 'Stop guidance first.')
+    if (liveRoute()) return say('boxResult', 'Stop guidance first.')
     if (selectedProvider() === 'mapbox') {
       road.close()
       clearRoute()
     }
+    if (action === 'set' && S.lockedBox && !record && !confirm('Replace the encrypted token with session-only access?')) return
+    say('mapboxProbe','')
     boxToken = next
     S.lockedBox = record
     providerUI()
     await save()
     say(
-      'providerNotice',
+      'boxResult',
       storage === 'LOAD FAILED' || storage === 'SAVE FAILED'
         ? 'Storage unavailable. Check before closing.'
         : !next
@@ -3968,7 +3994,7 @@ async function tokenAction(action: 'set' | 'unlock' | 'remove') {
             : 'Session only · no saved token.',
     )
   } catch {
-    say('providerNotice', 'Check passphrase and Web Crypto availability.')
+    say('boxResult', 'Check passphrase and Web Crypto availability.')
   } finally {
     editingToken = false
   }
@@ -3976,8 +4002,17 @@ async function tokenAction(action: 'set' | 'unlock' | 'remove') {
 $('boxSet').onclick = () => void tokenAction('set')
 $('boxUnlock').onclick = () => void tokenAction('unlock')
 $('boxRemove').onclick = () => void tokenAction('remove')
+$('useAtlas').onchange = () => {
+  S.boxAtlas = $<HTMLInputElement>('useAtlas').checked
+  providerUI()
+  changed()
+}
 function loadAtlas(data: Street[]) {
   atlas = data
+  if (data.length) {
+    const canvas = $<HTMLCanvasElement>('atlasSample')
+    schematic(canvas.getContext('2d')!, undefined, data[0].path[0], '2d', null, 420, undefined, data, false)
+  }
   phoneFrame = ''
   ++atlasVersion
   providerUI()
@@ -4053,7 +4088,7 @@ function drawAtlas(pos: AppLocation | null) {
 }
 
 function togglePlot() {
-  if (sourceInfo().hud === 'none') return voiceSay('G2 MAP UNAVAILABLE')
+  if (layer() === 'off') return voiceSay('G2 MAP UNAVAILABLE')
   S.turnsOnly = !S.turnsOnly
   changed()
 }
@@ -4309,31 +4344,120 @@ for (const [id, cmd] of [['rPrev', 'prev'], ['rPlay', 'play_pause'], ['rNext', '
 $('rReconnect').onclick = () => enableRadio(true)
 $<HTMLInputElement>('radioChk').onchange = e => enableRadio((e.target as HTMLInputElement).checked)
 $('retrySave').onclick = () => { void save() }
-const services: Service[] = ['maps', 'openai', 'groq']
-for (const name of services) {
+const credentialIds = ['maps','openai','groq'] as const
+let keyBusy = false
+const keyPass = $<HTMLInputElement>('keyPass')
+const keysBlocked = () => !inEven || storage === 'LOAD FAILED' || voiceState !== 'idle' || busy || writing
+for (const name of credentialIds) {
   const input = $<HTMLInputElement>(name + 'Key')
-  const apply = (remove: boolean) => {
-    if (!inEven || storage === 'LOAD FAILED' || voiceState !== 'idle' || busy || writing)
-      return say('keyResult','Storage or service busy. Retry when idle.')
-    const value = input.value.trim()
-    if (!remove && !value) return say('keyResult','Enter a key first.')
-    if (name === 'maps' && selectedProvider()==='google') {
-      if(liveRoute())return say('keyResult','STOP NAVIGATION FIRST')
-      road.close()
-      clearRoute()
-    }
-    if (remove) delete S.keys![name]
-    else S.keys![name] = value
-    input.value = ''
-    providerUI()
-    say('keyResult','Saving…')
-    void save().then(() => say('keyResult',storage === 'SAVED' ?
-      name.toUpperCase() + (remove ? ' · REMOVED' : ' · SAVED') : 'SAVE FAILED · Retry before closing'))
+  const apply = async (action:'save'|'unlock'|'remove') => {
+    if (keysBlocked() || keyBusy) return say('keyResult','Storage or service busy. Retry when idle.')
+    const service = registry[name]
+    const remove = action === 'remove'
+    if (remove && !confirm('Remove '+service.name+' access? This disables '+service.feature+'.')) return
+    const value = action === 'unlock' ? S.keys?.[name] : input.value.trim()
+    if (action === 'save' && (!value || /\s/.test(value))) return say('keyResult','Enter a key without spaces.')
+    const pass = keyPass.value
+    keyPass.value = ''
+    if (!remove && pass.length < 12) return say('keyResult','Enter a passphrase of 12 or more characters.')
+    keyBusy = true
+    try {
+      const record = remove ? undefined : value ? await lockToken(value,pass) : S.lockedKeys?.[name]
+      const next = record ? await unlockToken(record,pass) : ''
+      if (!remove && (!next || (value && value !== next))) throw Error()
+      if (keysBlocked()) return say('keyResult','Busy · retry when idle.')
+      if (name === 'maps' && selectedProvider()==='google') {
+        if (liveRoute()) return say('keyResult','STOP NAVIGATION FIRST')
+        road.close()
+        clearRoute()
+      }
+      S.lockedKeys ??= {}
+      if (record) S.lockedKeys[name] = record
+      else delete S.lockedKeys[name]
+      delete S.keys![name]
+      unlocked[name] = next
+      input.value = ''
+      say(name+'Probe','')
+      providerUI()
+      await save()
+      say('keyResult',storage === 'SAVED' ? service.name + (remove ? ' · REMOVED' : ' · UNLOCKED') : 'SAVE FAILED · retry before closing')
+    } catch { say('keyResult','Check passphrase and Web Crypto availability.') }
+    finally { keyBusy = false }
   }
-  $(name + 'Save').onclick = () => apply(false)
-  $(name + 'Remove').onclick = () => apply(true)
+  $(name+'Save').onclick = () => void apply('save')
+  $(name+'Remove').onclick = () => void apply('remove')
+  const unlock = btn('UNLOCK',()=>void apply('unlock'))
+  unlock.id = name+'Unlock'
+  $(name+'Remove').after(unlock)
 }
-$('mapSetup').onclick = $('voiceSetup').onclick = () => openPhone('SYSTEM','KEYS')
+for (const id of ['mapbox',...credentialIds] as Credential[]) {
+  const info = registry[id]
+  const out = document.createElement('p')
+  out.id = id+'Probe'
+  out.setAttribute('role','status')
+  const read = () => id === 'mapbox' ? boxToken : keyFor(id)
+  const test = btn('TEST · '+info.test,async () => {
+    const value = read()
+    if (!value) return say(out.id,'Add or unlock '+info.name+' first.')
+    if (!confirm('Check '+info.test+' with '+info.name+'? This may use billable quota.')) return
+    test.disabled = true
+    const controller = new AbortController()
+    const timer = setTimeout(()=>controller.abort(),8000)
+    say(out.id,'Testing…')
+    try {
+      const result = await probe(id,value,controller.signal)
+      if (read() === value) say(out.id,result)
+    } catch { if (read() === value) say(out.id,'Connection unavailable · check network and restrictions') }
+    finally { clearTimeout(timer); test.disabled = false }
+  })
+  $(id === 'mapbox' ? 'boxConfig' : id+'Remove').parentElement!.insertBefore(test,
+    (id === 'mapbox' ? $('boxConfig') : $(id+'Remove')).nextSibling)
+  test.after(out)
+}
+$('removeApis').onclick = async () => {
+  if (keyBusy || editingToken || busy || writing || liveRoute() || voiceState !== 'idle' || storage === 'LOAD FAILED')
+    return say('keyResult','Stop guidance and voice and wait for storage.')
+  if (!confirm('Remove Mapbox, Google Maps, OpenAI and Groq keys? Online routing and cloud voice will stop. Offline speech, OSM and pairing stay available.')) return
+  if (!localMap()) { road.close(); clearRoute() }
+  S.keys = {}
+  S.lockedKeys = {}
+  S.lockedBox = undefined
+  boxToken = keyPass.value = ''
+  for (const id of credentialIds) {
+    delete unlocked[id]
+    $<HTMLInputElement>(id+'Key').value = ''
+    say(id+'Probe','')
+  }
+  for (const id of ['boxToken','boxPass']) $<HTMLInputElement>(id).value = ''
+  say('mapboxProbe','')
+  say('boxResult','')
+  providerUI()
+  await save()
+  say('keyResult',storage === 'SAVED' ? 'API keys removed' : 'Check storage · retry save')
+}
+for (const service of [registry.osm,registry.weather,registry.helper,registry.beeper]) {
+  const p = document.createElement('p')
+  p.textContent = service.name+' · '+service.type+' · '+service.feature
+  $('integrationList').append(p)
+}
+$('manageAtlas').onclick = () => openPhone('SYSTEM','MAPS')
+$('checkHelper').onclick = async () => {
+  const key = S.helperKey
+  if (!inEven || !key) return say('helperTest','Pair in Even under INV → UTILS.')
+  const abort = new AbortController()
+  const timer = setTimeout(()=>abort.abort(),5000)
+  say('helperTest','Testing…')
+  try {
+    const response = await fetch(TORCH_HELPER+'/beeper/status',{method:'POST',redirect:'error',credentials:'omit',
+      signal:abort.signal,headers:{'Content-Type':'application/json','X-Pip-Key':key},body:'{}'})
+    const data = await response.json()
+    if (!response.ok || data.error) throw Error()
+    if (key === S.helperKey) say('helperTest', [data.enabled?'ENABLED':'DISABLED',data.available?'AVAILABLE':'UNAVAILABLE',
+      data.read?'READ OK':'READ DENIED',data.send?'SEND OK':'SEND DENIED'].join(' · '))
+  } catch { say('helperTest','Check ROB-CO Link and pairing.') }
+  finally { clearTimeout(timer) }
+}
+$('mapSetup').onclick = $('voiceSetup').onclick = () => openPhone('SYSTEM','API MANAGER')
 
 /* ───────────────────────── voice control ───────────────────────── */
 
@@ -4385,7 +4509,7 @@ async function startVoice(reply?: (text:string)=>void) {
     finally { setVoiceState('idle') }
     return
   }
-  if (!speechKey()) { voiceSay('VOICE: ADD A SPEECH KEY IN SYSTEM / KEYS', 6000); return }
+  if (!speechKey()) { voiceSay('VOICE: ADD A SPEECH KEY IN SYSTEM / API MANAGER', 6000); return }
   voiceReply = reply
   setVoiceState('opening')
   voiceSay('OPENING MICROPHONE…')
