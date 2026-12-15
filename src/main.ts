@@ -309,7 +309,7 @@ function localDateTimeValue(ms: number | null) {
 function editQuestDue(id: number, value: string) {
   const q = S.quests.find(x => x.id === id); if (!q) return
   const due = value ? new Date(value).getTime() : null
-  if (value && !Number.isFinite(due)) { say('hazardStatus', 'Invalid quest date/time.'); return }
+  if (value && (due == null || !Number.isFinite(due))) { say('hazardStatus', 'Invalid quest date/time.'); return }
   q.due = due; changed()
 }
 function deleteTask(qid: number, tid: number) {
