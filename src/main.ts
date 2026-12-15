@@ -1,3 +1,4 @@
+import { aidGroups } from './economy'
 import { providers, preference, router, destination, coordinates, type Source, type Provider } from './providers'
 import { lockToken, unlockToken, type LockedToken } from './mapToken'
 import { streets, type Street } from './streets'
@@ -81,6 +82,7 @@ type Save = {
   timer: CD
   focus: CD
   recordsVersion: 1
+  aidVersion: 1
   quests: Quest[]; perks: Perk[]; waypoints: Waypoint[]; notes: Note[]
   gear: Gear[]; lists: ShopList[]; aid: AidItem[]; events: CalEvent[]
   special: number[]; trackedId: number | null
@@ -100,7 +102,7 @@ const ROWS = 5 // list rows under the title line. Lower this if text clips on yo
 const DEBUG = import.meta.env.DEV // shows the last input event in the footer during `npm run dev`
 
 const seed = (): Save => ({
-  recordsVersion: 1, progress: newProgress(), radio: false, helperKey: '',
+  recordsVersion: 1, aidVersion: 1, progress: newProgress(), radio: false, helperKey: '',
   timer: { state: 'idle', end: 0, left: 0 }, focus: { state: 'idle', end: 0, left: 0 },
   quests: [], perks: [],
   waypoints: [], notes: [], gear: [], events: [],
@@ -141,7 +143,13 @@ async function load(): Promise<Save> {
         for (const t of q.tasks) if (t.done) t.checkedRisk = true
       }
       // INV always stored these arrays at the root. Keep them in place for DATA.
-      needsRecords = parsed.recordsVersion === undefined
+      needsRecords = parsed.recordsVersion === undefined || parsed.aidVersion === undefined
+      // Version 1 retains the original counter array, including intentionally empty lists.
+      if (s.aidVersion !== 1 || !Array.isArray(s.aid) || (parsed.aidVersion && !parsed.aid)
+        || new Set(s.aid.map(a => a.id)).size !== s.aid.length
+        || s.aid.some(a => !Number.isSafeInteger(a.id) || typeof a.name !== 'string'
+          || !Number.isInteger(a.target) || a.target < 1 || a.target > 99
+          || !Number.isSafeInteger(a.count) || a.count < 0 || typeof a.day !== 'string')) throw Error('Invalid trackers')
       if (s.recordsVersion !== 1 || !Array.isArray(s.notes) || !Array.isArray(s.lists)) throw Error('Invalid records')
       // reminders used to live in INV: they are quests with a due time now
       type OldNote = { id: number; text: string; done: boolean; kind?: string; due?: number | null }
@@ -1549,10 +1557,10 @@ function apparelText(): string {
 }
 
 function aidText(): string {
-  const g = glassesBattery == null ? 'GLASSES --' : `GLASSES ${glassesBattery}%${glassesCharging ? ' CHG' : glassesWearing ? ' ON' : ''}`
-  const r = accessory ? `AUX ${accessory.battery ?? '--'}%${accessory.charging ? ' CHG' : ''}` : ''
+  const active = wallet().effects.filter(b => b.start <= Date.now() && b.end > Date.now())
+  const game = fit('GAME ', summary(wallet().condition), ' · ' + active.length + ' BOOSTS', BODY_PX)
   const items = [nextInvLabel(), ...S.aid.map(a => fit('', a.name, `  ${aidCount(a)}/${a.target}  ${bar(aidCount(a), a.target, 6)}`, BODY_PX - CUR_W))]
-  return [invStrip(), `${g}   ${r}`, ...plainRows(items, icur[2], 4)].join('\n')
+  return [invStrip(), game, ...plainRows(items, icur[2], 4)].join('\n')
 }
 
 function holoText(): string {
@@ -3240,11 +3248,10 @@ function renderShop() {
       row(
         t.day +
           ' · ' +
-          (t.kind === 'undo' ? 'Undo ' : '') +
+          (t.kind === 'undo' ? 'Undo ' : t.kind === 'use' ? 'Used ' : '') +
           (item(t.source)?.name ?? labels[t.source] ?? t.source) +
           ' ' +
-          (t.kind === 'reward' ? '+' : '−') +
-          t.amount +
+          (t.kind === 'use' ? '' : (t.kind === 'reward' ? '+' : '−') + t.amount) +
           ' → ' +
           t.balance,
         false,
@@ -3441,6 +3448,67 @@ function editText(value: string, limit: number, apply: (text:string) => void) {
   })
 }
 
+type AidGroup = keyof typeof aidGroups
+let aidGroup: AidGroup = 'MEDICAL'
+let reviewing = ''
+function aidStatus() {
+  const now = Date.now()
+  const active = wallet().effects.filter(b => b.start <= now && now < b.end && item(b.id))
+    .map(b => {
+      const i = item(b.id)!
+      return i.name + ' +' + rules.modifier + ' ' + stats(i.effect).join('/') + ' · ' + Math.ceil((b.end-now)/60000) + ' min'
+    })
+  say('aidStatus',[summary(wallet().condition), ...active].join(' · '))
+}
+window.setInterval(() => { if (!$('aidGame').closest('[hidden]')) aidStatus() }, 30000)
+function renderAid() {
+  const e = wallet()
+  aidStatus()
+  $('trackers').hidden = aidGroup === 'MEDICAL' || aidGroup === 'CHEMS'
+  $('aidGame').hidden = aidGroup === 'SURVIVAL TRACKERS'
+  setKids('aidCategories', ...(Object.keys(aidGroups) as AidGroup[]).map(group => {
+    const tab = btn(group, () => {
+      aidGroup = group
+      reviewing = ''
+      say('aidResult','')
+      renderAid()
+    })
+    tab.setAttribute('aria-pressed',String(group === aidGroup))
+    return tab
+  }))
+  const rows = aidGroups[aidGroup].filter(id => countOf(id)).map(id => {
+    const i = item(id)!
+    const detail = i.name + ' × ' + countOf(id) + ' · ' + i.description
+    const reason = available(S,id,true)
+    if (reason) return row(detail + ' · ' + reason,false)
+    if (reviewing !== id) return row(detail,false,btn('REVIEW',() => {
+      reviewing = id
+      say('aidResult','')
+      renderAid()
+    }))
+    const {serial, stock:{week}} = e
+    const preview = prepare(S,id,true,serial,week)
+    const confirm = btn('CONFIRM USE',async () => {
+      if (reviewing !== id || busy || storage === 'LOAD FAILED') return
+      if (writing) return say('aidResult','SAVE BUSY · RETRY')
+      reviewing = ''
+      const draft = prepare(S,id,true,serial,week)
+      if (!draft) { renderAid(); say('aidResult','Inventory changed. Review again.'); return }
+      say('aidResult','SAVING…')
+      await commitPack(draft,'USED ' + i.name)
+      say('aidResult',receipt)
+    })
+    confirm.disabled = busy || !preview || storage === 'LOAD FAILED'
+    const after = stats(i.effect).length ? 'Refreshes without stacking' : preview && summary(preview.economy.condition)
+    return row(detail + ' → ' + (after || 'Refresh inventory'),false,confirm,btn('CANCEL',() => { reviewing = ''; renderAid() }))
+  })
+  setKids('aidOwned', ...(rows.length ? rows : [row('No supplies here. Visit the Quartermaster.',false)]))
+  const history = e.ledger.filter(t => t.kind === 'purchase' || t.kind === 'use').map(t =>
+    row(new Date(t.time).toLocaleString() + ' · ' + (t.kind === 'use' ? 'Used ' : 'Bought ') +
+      (item(t.source)?.name ?? t.source) + ' · ' + (t.result ?? t.amount + ' Caps'),false))
+  setKids('aidHistory',...history)
+}
+
 function renderPhone() {
   renderLibrary()
   renderSuit()
@@ -3483,7 +3551,7 @@ function renderPhone() {
   $('hideBtn').textContent = hidden ? 'SHOW GLASSES DISPLAY' : 'HIDE GLASSES DISPLAY'
   $<HTMLInputElement>('overlayChk').checked = S.overlay
   $<HTMLInputElement>('compassChk').checked = S.compass
-  $('battNote').textContent = `${phoneBatteryNote}${glassesBattery != null ? ` · Glasses: ${glassesBattery}%` : ''}${accessory ? ` · Other device: ${accessory.battery ?? '--'}%` : ''}`
+  $('battNote').textContent = `${phoneBatteryNote}${glassesBattery != null ? ` · Glasses: ${glassesBattery}%${glassesCharging ? " CHG" : glassesWearing ? " ON" : ""}` : ''}${accessory ? ` · Other device: ${accessory.battery ?? '--'}%` : ''}`
   $('build').textContent = 'v' + version
   $('deviceState').textContent = !inEven ? 'BROWSER ONLY' : created !== 0 ? 'HUD UNAVAILABLE'
     : deviceLink === 'connected' ? 'G2 CONNECTED' : deviceLink === 'disconnected' ? 'G2 OFFLINE'
@@ -3530,8 +3598,12 @@ function renderPhone() {
     return box
   }))
 
+  renderAid()
   setKids('aidList', ...S.aid.map(a =>
     row(`${a.name} · ${aidCount(a)}/${a.target} today`, aidCount(a) >= a.target,
+      editText(a.name,24,v => a.name = v),
+      btn('GOAL −', () => { a.target = Math.max(1,a.target-1); changed() }),
+      btn('GOAL +', () => { a.target = Math.min(99,a.target+1); changed() }),
       btn('+1', () => bumpAid(a.id)), btn('X', () => deleteAid(a.id)))))
 
   if (weather && $('forecastPanels').dataset.at !== String(weather.at)) {

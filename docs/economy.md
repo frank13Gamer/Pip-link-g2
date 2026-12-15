@@ -63,3 +63,19 @@ Local calendar dates handle 23- and 25-hour days. Crossing Friday eastbound adva
 - Add new catalog rows with permanent IDs and an existing typed effect. Extend the effect type, allowlist and tests before adding another bonus. Saved item IDs never execute code. Unknown owned IDs stay visible and cannot be consumed.
 
 The phone-only [OVERSEER](system.md#overseer) menu can grant any catalog entry without a purchase. Grants use the same ownership limits and save checks.
+
+## INV → AID
+
+Buy supplies at the Quartermaster. Open **INV → AID** on the phone to see what you own. Choose REVIEW, check the effect and confirm once. A failed save leaves the supply in your pack. Wait for SAVED before closing the app.
+
+| Category | What you can do |
+| --- | --- |
+| MEDICAL | Restore up to 35 game HP with a Stimpak or remove up to 50 RAD with RadAway. Full HP and zero RAD block wasted doses. |
+| CHEMS | Buffout adds 2 STR and END. Mentats adds 2 INT and CHA. Each lasts 30 minutes. A second dose refreshes the timer without increasing the bonus. |
+| FOOD | Trail Ration and Caravan Bar retain their STR bonus. Cram is collectible only. |
+| DRINKS | Scribe Brew retains its INT bonus. Purified Water is collectible only. |
+| SURVIVAL TRACKERS | Edit names and daily goals. Press +1 to log, then press again at the goal to reset. Counters start fresh each local day. |
+
+Cram and Purified Water cost 10 Caps each for this playtest. FOOD and DRINKS also show your existing manual trackers. Logging and missing goals have no game consequences. Using supplies never logs a meal or drink. The first tracker migration keeps the existing array in place, including empty lists. Unsupported versions lock saving.
+
+**DATA → FIELD → SUPPLY HISTORY** shows purchases and uses from the shared 100-entry ledger. Uses record the result and leave Caps unchanged. On G2, AID shows game condition and the active boost count above your trackers. Check actual device telemetry in SYSTEM.

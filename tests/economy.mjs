@@ -366,3 +366,18 @@ test('optional first completion rolls only once and injuries persist until free 
   assert.equal(draft.economy.condition.history.length, 3)
   assert.equal(expedition(draft, 'rest', draft.economy.serial), undefined)
 })
+
+test('AID logs one use, rejects stale retries and keeps collectibles inert', () => {
+  const w = player(120)
+  migrate(w)
+  for (const id of ['cram','water','buff']) Object.assign(w,trade(w,id))
+  for (const id of ['cram','water']) assert.equal(trade(w,id,true),undefined)
+  const {serial,stock} = w.economy
+  Object.assign(w,trade(w,'buff',true))
+  assert.equal(prepare(w,'buff',true,serial,stock.week),undefined)
+  const e = migrate(structuredClone(w))
+  assert.equal(e.ledger.filter(t => t.kind === 'use').length,1)
+  assert.match(e.ledger[0].result,/STR\/END/)
+  assert.equal(e.ledger[0].balance,0)
+  assert.equal(e.spent,120)
+})

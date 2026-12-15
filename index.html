@@ -91,7 +91,15 @@
       <div class="sub">Weather comes from Open-Meteo. Your location is rounded to about 1 km before it is sent.</div>
     </section>
     <section data-tab="INV" data-label="AID" hidden>
-      <h2>DAILY COUNTERS</h2>
+      <div class="row" id="aidCategories"></div>
+      <div id="aidGame">
+        <h2>FIELD SUPPLIES · GAME</h2>
+        <div id="aidStatus"></div>
+        <ul id="aidOwned"></ul>
+        <div role="status" id="aidResult"></div>
+      </div>
+      <div id="trackers">
+      <h2>SURVIVAL TRACKERS · DAILY COUNTERS</h2>
       <div class="row">
         <input type="text" id="aidName" placeholder="Name (water, vitamins…)" maxlength="24" />
         <input type="text" id="aidTarget" inputmode="numeric" placeholder="Per day" style="max-width:80px" />
@@ -99,6 +107,7 @@
       </div>
       <div class="sub">Entered by hand. The Even SDK does not expose R1 ring or health-app data.</div>
       <ul id="aidList"></ul>
+      </div>
     </section>
     <section data-tab="INV" data-label="HOLO" hidden>
       <h2>HOLO // CARTRIDGE BAY</h2>
@@ -212,6 +221,8 @@
       <p>Choose a fictional expedition or rest. Review the resulting HP and RAD before confirming. Battery readings and movement never affect these values.</p>
       <ul id="trips"></ul>
       <div role="status" id="fieldResult"></div>
+      <h2>SUPPLY HISTORY</h2>
+      <ul id="aidHistory"></ul>
       <h2>CONDITION HISTORY</h2>
       <ul id="fieldHistory"></ul>
     </section>

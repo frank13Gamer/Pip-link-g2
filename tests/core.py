@@ -256,8 +256,17 @@ def run(browser, url):
     expect(page.locator("#receipt")).to_contain_text("SAVE FAILED")
     expect(page.locator("#boosts")).not_to_contain_text("+2 STR")
     page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('fill')).forEach(k=>localStorage.removeItem(k))")
-    inspect("Buffout")
-    select("#supplies","CONFIRM USE")
+    select("#tabs","INV")
+    select("#sections","AID")
+    select("#aidCategories","SURVIVAL TRACKERS")
+    counters = page.locator("#aidList").text_content()
+    select("#aidCategories","CHEMS")
+    select("#aidOwned","REVIEW")
+    page.locator("#aidOwned").get_by_text("CONFIRM USE").evaluate("b=>{b.click();b.click()}")
+    expect(page.locator("#aidStatus")).to_contain_text("+2 STR")
+    expect(page.locator("#aidHistory li").filter(has_text="Used Buffout")).to_have_count(1)
+    assert page.locator("#aidList").text_content() == counters
+    page.click("#caps")
     expect(page.locator("#boosts")).to_contain_text("+2 STR")
     select("#shelves","EXCHANGE")
     expect(page.locator("#supplies li")).to_have_count(6)
@@ -370,6 +379,7 @@ def run(browser, url):
     for populated in [False, True]:
         old = saved()
         old.pop("recordsVersion")
+        old.pop("aidVersion")
         old["lists"] = []
         old["notes"] = []
         if populated:
@@ -383,7 +393,8 @@ def run(browser, url):
             page.reload()
             expect(page.locator("#caps")).to_have_text("20 CAPS")
             assert saved()["recordsVersion"] == 1
-            for key in ["lists","notes","nextId"]:
+            assert saved()["aidVersion"] == 1
+            for key in ["lists","notes","nextId","aid"]:
                 assert saved()[key] == old[key]
 
     command("Open list")

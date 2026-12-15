@@ -30,7 +30,7 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 | Tab | What you can do |
 | --- | --- |
 | **STAT** | Check XP, caps, open quests and daily habits. STATUS starts with phone and G2 batteries. Tap to alternate between CHARACTER STATUS (HP/RAD) and DEVICES STATUS. Swipe to review S.P.E.C.I.A.L. and edit scores on the phone. |
-| **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and log daily counters. Open [HOLO](docs/holo.md) for Signal Lock, faction archives, clocks and the Quartermaster. UTILITIES has its own section. |
+| **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and [use AID supplies or log daily counters](docs/economy.md#inv--aid). Open [HOLO](docs/holo.md) for Signal Lock, faction archives, clocks and the Quartermaster. UTILITIES has its own section. |
 | **DATA** | Manage quests, track daily streaks under OBJECTIVES, browse the calendar, and manage LISTS and NOTES. Select **NEXT SECTION** to cycle through them. |
 | **MAP** | Track markers, check GPS speed and prepare a walking or driving route. |
 | **RADIO** | Control playback, tracks and volume in the active Android media player through ROB-CO Link, included in the optional phone helper. Enable RADIO in SYSTEM after pairing. |
