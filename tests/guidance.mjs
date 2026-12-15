@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { geometry, locate, project, smooth, validFix } from '../src/guidance.ts'
+import { geometry, streetRoute, locate, project, smooth, validFix } from '../src/guidance.ts'
 
 test('line projection advances only along matched geometry and estimates remaining time', () => {
   const a = { lat: 0, lng: 0 },
@@ -73,12 +73,14 @@ import { lockToken, unlockToken } from '../src/mapToken.ts'
 import { streets } from '../src/streets.ts'
 
 test('new installs choose Mapbox, existing selections and legacy Google credentials survive upgrades', () => {
+  assert.equal(providers.mapbox.hud,'independent')
+  assert.equal(providers.google.hud,'none')
   assert.equal(preference(undefined, false), 'mapbox')
   assert.equal(preference(undefined, true), 'google')
   for (const id of Object.keys(providers)) assert.equal(preference(id, true), id)
   assert.equal(preference('__proto__', false), 'mapbox')
   assert.deepEqual(
-    Object.keys(providers).filter((id) => providers[id].hud),
+    Object.keys(providers).filter((id) => providers[id].hud === 'local'),
     ['osm'],
   )
 })
@@ -107,4 +109,12 @@ test('map credential encryption authenticates the passphrase and detects damage'
   await assert.rejects(unlockToken(blob, crypto.randomUUID()))
   blob.cipher[0] ^= 1
   await assert.rejects(unlockToken(blob, pass))
+})
+
+test('street layer accepts only independently sourced local geometry', () => {
+  const steps = [{path:[{lat:1,lng:1},{lat:1,lng:1.001}],instruction:'East'}]
+  for (const source of ['mapbox','google',undefined,'osm']) {
+    const route = geometry({source,steps,warnings:[]})
+    assert.equal(streetRoute(route),source === 'osm' ? route : undefined)
+  }
 })

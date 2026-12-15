@@ -5,31 +5,31 @@ export const providers = {
   mapbox: {
     name: 'Mapbox',
     credit: '© Mapbox · © OpenStreetMap',
-    hud: false,
-    detail: 'Online · GL JS, address search, walking and traffic-aware driving. Phone guidance only.',
+    hud: 'independent',
+    detail: 'Mapbox on phone · G2 uses independent local OSM roads and OSRM. Routes may differ.',
   },
   osm: {
     name: 'OpenStreetMap',
     credit: '© OpenStreetMap contributors',
-    hud: true,
+    hud: 'local',
     detail: 'Local GeoJSON roads · OSRM on this phone required for routes. Coordinates only. No traffic.',
   },
   tomtom: {
     name: 'TomTom',
     credit: 'TomTom',
-    hud: false,
+    hud: 'none',
     detail: 'Unavailable · TomTom Maps and routing are not integrated.',
   },
   maptiler: {
     name: 'MapTiler',
     credit: 'MapTiler',
-    hud: false,
+    hud: 'none',
     detail: 'Unavailable · needs a licensed style and compatible routing service.',
   },
   google: {
     name: 'Google Maps Platform',
     credit: 'Google Maps',
-    hud: false,
+    hud: 'none',
     detail: 'Online · Google Maps JavaScript and Routes. Phone map, G2 text only.',
   },
 } as const

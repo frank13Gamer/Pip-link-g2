@@ -21,7 +21,35 @@ def run(browser, url, extract):
 
     button("SYSTEM")
     button("MAPS")
+    expect(page.locator("#provider")).to_have_value("mapbox")
+    page.set_input_files("#atlas", extract)
+    expect(page.locator("#atlasState")).to_contain_text("local roads loaded")
+    button("OPEN NAVIGATOR")
+    page.fill("#manualOrigin","43.7384,7.4246")
+    page.fill("#destination","Monaco")
+    button("PREVIEW G2 ROUTE")
+    expect(page.locator("#plotStatus")).to_contain_text("marker or coordinates")
+    page.fill("#destination","43.739,7.427")
+    with page.expect_response(lambda r: ":5000/route/" in r.url) as local:
+        button("PREVIEW G2 ROUTE")
+    assert local.value.ok
+    expect(page.locator("#plotPreview")).to_be_visible()
+    expect(page.locator("#providerShortcut")).to_contain_text("Mapbox")
+    # Inspect the actual local canvas, excluding the attribution bar.
+    canvas = page.locator("#plotPreview")
+    assert canvas.evaluate("""c=>{
+        const px=c.getContext('2d').getImageData(0,0,288,120).data
+        const colors = new Set()
+        for(let i=0;i<px.length;i+=4) if(px[i+3]>200) colors.add(px[i])
+        return colors.has(255) && (colors.has(102)||colors.has(153))
+    }""")
+    image = canvas.evaluate("c=>c.toDataURL()")
+    page.click("#highways")
+    assert image != canvas.evaluate("c=>c.toDataURL()")
+    page.click("#cityRoads")
+    page.click("#providerShortcut")
     page.select_option("#provider", "osm")
+    expect(canvas).to_be_hidden()
     page.set_input_files("#atlas", extract)
     expect(page.locator("#atlasState")).to_contain_text("local roads loaded")
     button("OPEN NAVIGATOR")

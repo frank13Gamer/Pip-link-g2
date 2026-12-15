@@ -32,7 +32,7 @@ import { version } from '../app.json'
 import { TABS, TAB_WIDTH, CLOCK_X, CLOCK_WIDTH, tabStrip, clockStrip, calendarDirection } from './hudHeader'
 import { listenOffline } from './offlineSpeech'
 import { RoadMap } from './road'
-import { geometry,locate,schematic,smooth,validFix,type Route,type View } from './guidance'
+import { geometry,locate,streetRoute,schematic,smooth,validFix,type Route,type View } from './guidance'
 import { directionsUrl, remember, mph, turnArrow, type Mode as TravelMode } from './navigation'
 import { setupTerminal } from './terminal'
 import { latestFrame } from './frameQueue'
@@ -1737,7 +1737,84 @@ let previousProgress: number | undefined
 let weakFix = false
 const tilted = () => S.view === '3d'
 const fresh = () => !!fix && !weakFix && Date.now() - fixTime <= 15000
-const hasPlot = () => sourceInfo().hud && !S.turnsOnly && fresh() && mapPage === 'navigator' && (!!route || atlas.length>0) && !stopped
+// Independent local route and progress. No vendor response enters this layer.
+let companionOrigin: Point | undefined
+let companion: Route | undefined
+let companionMatch: ReturnType<typeof locate>
+let companionRequest: AbortController | undefined
+let plotVersion = 0
+let plotRejected = false
+let plotNotice = ''
+let plotLost = 0
+let plotRetry = 0
+const independent = () => sourceInfo().hud === 'independent'
+const plotRoute = () => streetRoute(localMap() ? route : independent() ? companion : undefined)
+const plotMatch = () => localMap() ? progress : companionMatch
+const plotEnabled = () => sourceInfo().hud !== 'none' && !S.turnsOnly
+const hasPlot = () => plotEnabled() && fresh() && mapPage === 'navigator' && (!!plotRoute() || atlas.length>0) && !stopped
+function plotStatus(text: string) {
+  plotNotice = text
+  say('plotStatus', text)
+  void render()
+}
+function resetPlot() {
+  companionRequest?.abort()
+  companionRequest = companion = companionMatch = undefined
+  plotLost = 0
+  companionOrigin = undefined
+  ++plotVersion
+  $('plotPreview').hidden = true
+  plotNotice = atlas.length ? 'G2 · local roads ready' : 'G2 unavailable · load roads in SYSTEM → MAPS'
+  say('plotStatus',plotNotice)
+}
+function matchPlot() {
+  companionMatch = companion && navigating && fix && fresh() && tab === T.MAP
+    ? locate(companion,origin(fix),fix.accuracy ?? 25,companionMatch?.progress)
+    : undefined
+}
+async function planPlot(start: Point | undefined, target: string, preview = false) {
+  resetPlot()
+  if (!independent() || !atlas.length) return
+  if (!start) return plotStatus('G2 · need GPS or preview origin')
+  const end = coordinatesSafe(target)
+  if (!end) return plotStatus('G2 · use marker or coordinates')
+  const request = companionRequest = new AbortController()
+  const timer = setTimeout(() => request.abort(), 12000)
+  plotStatus('G2 · requesting local OSRM')
+  try {
+    const service = router('osm','',async () => { throw Error('Local only') })
+    const [plan] = await service.routes(start,target,travelMode,request.signal)
+    if (request !== companionRequest) return
+    if (request.signal.aborted) throw Error('Timeout')
+    const path = geometry(plan)
+    const a = path.segments[0].a, b = path.segments[path.segments.length-1].b
+    if (distanceM(start.lat,start.lng,a.lat,a.lng)>150 || distanceM(end.lat,end.lng,b.lat,b.lng)>150)
+      return plotStatus('G2 · endpoints outside local coverage')
+    companion = streetRoute(path)
+    if (!companion) throw Error('Invalid local route')
+    ++plotVersion
+    matchPlot()
+    if (preview) {
+      companionOrigin = start
+      drawCompanionPreview()
+    }
+    plotStatus('G2 · OSRM ' + fmtDist(companion.length) + ' · may differ from phone')
+  } catch {
+    if (request === companionRequest) plotStatus('G2 · check OSRM and coverage')
+  } finally {
+    clearTimeout(timer)
+    if (request === companionRequest) companionRequest = undefined
+  }
+}
+function drawCompanionPreview() {
+  if (!companionOrigin || !companion || !independent()) return
+  const canvas = $<HTMLCanvasElement>('plotPreview')
+  schematic(canvas.getContext('2d')!,companion,companionOrigin,tilted()?'3d':'2d',null,plotRadius(),undefined,atlas,false)
+  canvas.hidden = false
+}
+function coordinatesSafe(text:string) {
+  try { return coordinates(text) } catch { return undefined }
+}
 const direction = () => (fresh() ? currentCourse() : null)
 const radius = () => (travelMode === 'walking' ? 140 : 420) * (progress && progress.turn < 75 ? .55 : 1)
 const origin = (pos: AppLocation) => ({ lat: pos.latitude, lng: pos.longitude })
@@ -1749,7 +1826,7 @@ function frameKey(pos: AppLocation) {
     Math.round((pos.longitude * 111320 * Math.cos(rad(pos.latitude))) / grid),
     angle == null ? '-' : Math.round(angle / 8),
     S.view,
-    routeVersion,atlasVersion,radius(),
+    routeVersion,atlasVersion,radius(),plotRadius(),mapScale,plotVersion,plotMatch()?.index,plotMatch()?.arrived,
     route ? (navigating?'active':'preview') : 'markers',
     progress?.index,
     S.trackedId,
@@ -1757,6 +1834,7 @@ function frameKey(pos: AppLocation) {
   ].join(':')
 }
 function updateMatch() {
+  matchPlot()
   if (!route || !fix || !fresh() || !navigating || tab !== T.MAP) {
     progress = undefined
     return
@@ -1779,10 +1857,12 @@ function guide() {
     activePlace,
   ]
 }
+const plotRadius = () => (travelMode === 'walking' ? 140 : 420) * ((plotMatch()?.turn ?? Infinity)<75 ? .55 : 1) * mapScale
 function routeStrip(c: CanvasRenderingContext2D, pos: AppLocation) {
-  schematic(c, route, origin(pos), tilted() ? '3d' : '2d', direction(), radius(), progress, atlas,true,localDestination())
+  schematic(c, plotRoute(), origin(pos), tilted() ? '3d' : '2d', direction(), plotRadius(), plotMatch(), atlas,true,localDestination())
 }
 function clearRoute() {
+  resetPlot()
   routeRequest?.abort()
   routeRequest=undefined
   previewOrigin=undefined
@@ -1821,6 +1901,7 @@ function activatePlan(plan: Plan, destination: string, preview: boolean, start: 
   arrived = false
   activePlace = destination
   lostSince = 0
+  if (independent() && plotEnabled()) void planPlot(start,destination,preview)
   road.plot(plan, preview)
   if (!preview) road.recenter()
   updateMatch()
@@ -1941,6 +2022,14 @@ async function requestRoute(target: string, travel: TravelMode, previewOnly = fa
   }
 }
 function checkReroute() {
+  if (independent() && hasPlot() && liveRoute() && !hidden && !document.hidden && tab === T.MAP &&
+      S.autoReroute && !companionMatch && !companionRequest && !routeRequest && fix && coordinatesSafe(activePlace)) {
+    plotLost ||= Date.now()
+    if (Date.now()-plotLost >= 8000 && Date.now() >= plotRetry) {
+      plotRetry = Date.now()+60000
+      void planPlot(origin(fix),activePlace)
+    }
+  } else plotLost = 0
   if (!liveRoute() || !fresh() || progress || tab !== T.MAP || hidden || document.hidden) {
     lostSince = 0
     return
@@ -1964,7 +2053,7 @@ function mapText(): string {
   const hdg = lastHeading != null ? compass(lastHeading) : '--'
   const spd = mph(fresh() ? fix?.speed : undefined) + ' MPH'
   if (mapPage === 'controls') return ['NAVIGATOR', ...plainRows(navigationMenu(liveRoute()).map(item =>
-    item === 'G2 MAP' ? (localMap() ? 'G2 MAP · ' + (S.turnsOnly ? 'OFF' : 'ON') : 'G2 MAP · OSM ONLY') : item), navChoice, 5)].join('\n')
+    item === 'G2 MAP' ? (sourceInfo().hud !== 'none' ? 'G2 MAP · ' + (S.turnsOnly ? 'OFF' : 'ON') : 'G2 MAP · OSM ONLY') : item), navChoice, 5)].join('\n')
   if (mapPage === 'menu') return ['MAP  //  FIELD TERMINAL', ...plainRows(mapMenu, mapChoice, 5)].join('\n')
   if (mapPage === 'favorites' || mapPage === 'recentPlaces') {
     const places = S[mapPage] ?? []
@@ -1974,7 +2063,13 @@ function mapText(): string {
       places.length ? 'PRESS TO SET DESTINATION' : 'NO PLACES SAVED'].join('\n')
   }
   if (mapPage === 'navigator') {
-    if(selectedProvider()==='mapbox'&&route)return ['MAPBOX · PHONE GUIDANCE',spd,fitPx(routeInput.value,BODY_PX),'SEE PHONE FOR ROUTE','PRESS FOR NAVIGATOR',panelOpen?playerLine():''].join('\n')
+    if (independent()) {
+      const reason = stopped ? 'STOPPED' : S.turnsOnly ? 'MAP DISABLED' :
+        !fresh() ? 'MAP UNAVAILABLE · CHECK GPS' : plotNotice
+      return ['MAPBOX · PHONE / OSM · G2',spd,reason,
+        companionMatch ? fmtDist(companionMatch.turn)+' '+companionMatch.instruction : 'SEE PHONE FOR MAPBOX',
+        'PRESS FOR NAVIGATOR',panelOpen?playerLine():''].join('\n')
+    }
     if (route && navigating && (!localMap() || S.turnsOnly || panelOpen)) {
       const [cue,remaining] = guide()
       return [spd + '   '+sourceInfo().credit, ...wrapPx(cue,BODY_PX,2), fitPx(remaining || '', BODY_PX),
@@ -2153,18 +2248,21 @@ const wantLayout = (): Layout =>
   : !booting && tab === T.STAT && characterPage === 0 ? 'scout'
   : tab === T.INV && invSec === 1 && weather && wxState !== 'nolocation' ? 'wx' : 'hud'
 function navContent(): Record<number, string> {
-  const p = navigating ? progress : undefined
+  const route = plotRoute()
+  const p = navigating ? plotMatch() : undefined
   const time = (ms: number) => new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
   const duration = p && Number.isFinite(p.seconds) ? Math.ceil(p.seconds / 60) : null
-  const cue = p?.instruction || (navigating ? 'Recalculate on phone' : activePlace || $('routeStatus').textContent || 'LOCAL ATLAS')
+  const cue = independent()
+    ? !route ? plotNotice : p?.instruction || (navigating ? 'Recalculate on phone' : 'OSRM PREVIEW · MAY DIFFER')
+    : p?.instruction || (navigating ? 'Recalculate on phone' : activePlace || $('routeStatus').textContent || 'LOCAL ATLAS')
   const then = p?.then
   return {
-    [C.hdr]: fitPx((p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating ? 'OFF ROUTE' : route ? 'PREVIEW' : 'FIELD ATLAS') + (tilted() ? '     3D' : '     2D'), 560),
+    [C.hdr]: fitPx((p?.arrived ? 'ARRIVED' : p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating && route ? 'OFF ROUTE' : route ? 'PREVIEW' : 'FIELD ATLAS') + (tilted() ? '     3D' : '     2D'), 560),
     [C.body]: wrapPx(cue, 560, 2).join('\n'),
-    [C.cmp]: panelOpen && liveRoute() ? playerLine() : fitPx(then ? 'Then  ' + then : 'PRESS FOR NAVIGATOR', 560),
+    [C.cmp]: plotRejected ? 'MAP SEND FAILED · RETRYING' : panelOpen && liveRoute() ? playerLine() : fitPx(then ? 'Then  ' + then : 'PRESS FOR NAVIGATOR', 560),
     [C.clk]: [mph(fix?.speed) + ' MPH', (route ? fmtDist(p?.remaining ?? route.length) : 'OSM') + (duration == null ? '' : ' · ' + duration + ' MIN'),
       duration == null ? 'ETA --' : 'ETA ' + time(Date.now() + p!.seconds * 1000)].map(x=>fitPx(x,272)).join('\n'),
-    [C.foot]: time(Date.now()) + '  GPS',
+    [C.foot]: time(Date.now()) + (independent() ? '  OSRM' : '  GPS'),
   }
 }
 function navObjects() {
@@ -2209,7 +2307,7 @@ async function push() {
     // Cache the snapshot actually sent. Input can change while the bridge is busy.
     last = Object.fromEntries(text.map(t => [t.containerID, t.content ?? '']))
     for (const k of Object.keys(imgSent)) delete imgSent[Number(k)] // rebuilt image containers start empty
-    if (want==='map') lastMapSend=0
+    if (want==='map') { lastMapSend=0; plotRejected=false }
     layoutEpoch++
     scheduleImage()
     return
@@ -2312,7 +2410,11 @@ async function syncImages() {
       const bytes = await pngBytes(288, 144, (c) => routeStrip(c, pos))
       if (current() && fix && key === frameKey(fix)) {
         const accepted = await sendImage(11, 'navmap', bytes)
-        if (accepted && current()) imgSent[11] = key
+        if (current()) {
+          plotRejected = !accepted
+          if (accepted) imgSent[11] = key
+          else delete imgSent[11]
+        }
         say(
           'mapTiming',
           accepted
@@ -3778,6 +3880,7 @@ const projection = $<HTMLSelectElement>('projection')
 projection.value = tilted() ? '3d' : '2d'
 projection.onchange = () => {
   S.view = projection.value === '3d' ? '3d' : '2d'
+  drawCompanionPreview()
   changed()
   renderMapPanel()
 }
@@ -3788,7 +3891,9 @@ function providerUI() {
   const id = (selector.value = selectedProvider())
   const info = sourceInfo()
   $('boxConfig').hidden = id !== 'mapbox'
-  $('osmConfig').hidden = id !== 'osm'
+  $('osmConfig').hidden = info.hud === 'none'
+  $('dualMap').hidden = !independent()
+  say('plotStatus',plotNotice || 'G2 unavailable · load roads in SYSTEM → MAPS')
   $('googleSetup').hidden = id !== 'google'
   $('boxUnlock').hidden = !S.lockedBox
   $('boxRemove').hidden = !boxToken && !S.lockedBox
@@ -3805,10 +3910,10 @@ function providerUI() {
   say('providerShortcut', info.name + ' · SETTINGS')
   say('sourceLimit', info.detail)
   say('atlasState', atlas.length ? atlas.length + ' local roads loaded' : 'No streets loaded · route only')
-  $('mapMode').hidden = !localMap()
-  $('osmCredit').hidden = !localMap()
+  $('mapMode').hidden = info.hud === 'none'
+  $('osmCredit').hidden = info.hud === 'none'
   $('localRoad').hidden = !localMap() || (!atlas.length && !route)
-  $('roadScale').hidden = localMap() ? !atlas.length && !route : !road.ready
+  $('roadScale').hidden = localMap() ? !atlas.length && !route : !road.ready && !(independent() && atlas.length)
   $<HTMLButtonElement>('routePreview').disabled = id === 'maptiler' || id === 'tomtom'
   $<HTMLButtonElement>('startRoute').disabled = !inEven || id === 'maptiler' || id === 'tomtom'
   $<HTMLButtonElement>('connectRoad').disabled = !inEven || id === 'maptiler' || id === 'tomtom'
@@ -3902,6 +4007,8 @@ function loadAtlas(data: Street[]) {
   atlas = data
   phoneFrame = ''
   ++atlasVersion
+  resetPlot()
+  if (independent() && route && plotEnabled()) void planPlot(previewOrigin ?? (fix && fresh() ? origin(fix) : undefined),activePlace,!navigating)
   providerUI()
   renderMapPanel()
   void render()
@@ -3930,8 +4037,9 @@ $('connectRoad').onclick = () => {
   road.connect(providerKey()!, origin(fix), undefined, selectedProvider() === 'mapbox')
 }
 function zoomMap(level: 12 | 17) {
-  if (!localMap()) return road.zoom(level)
+  if (!localMap() && road.ready) road.zoom(level)
   mapScale = level === 12 ? 4 : 1
+  drawCompanionPreview()
   phoneFrame = ''
   renderMapPanel()
 }
@@ -3975,17 +4083,25 @@ function drawAtlas(pos: AppLocation | null) {
 }
 
 function togglePlot() {
-  if (!localMap()) return voiceSay('G2 PLOT REQUIRES OSM')
+  if (sourceInfo().hud === 'none') return voiceSay('G2 MAP UNAVAILABLE')
   S.turnsOnly = !S.turnsOnly
+  if (independent() && !S.turnsOnly && route && !companion)
+    void planPlot(previewOrigin ?? (fix && fresh() ? origin(fix) : undefined),activePlace,!navigating)
   changed()
 }
 
+$('checkPlot').onclick = () => {
+  if (navigating) return
+  const start = inEven ? (fix && fresh() ? origin(fix) : undefined) : coordinatesSafe($<HTMLInputElement>('manualOrigin').value)
+  void planPlot(start,routeInput.value,true)
+}
 $('mapMode').onclick = togglePlot
 $('cityRoads').onclick = () => zoomMap(17)
 $('highways').onclick = () => zoomMap(12)
 $('recenter').onclick = () => {
   showMap()
   mapScale=1
+  drawCompanionPreview()
   road.recenter()
   phoneFrame = ''
 }
@@ -3994,6 +4110,7 @@ for (const [name,command] of navigationActions(true,true).slice(1))
   $('routeActions').append(btn(name,()=>routeCommand(command)))
 function renderMapPanel() {
   renderRouteRadio()
+  $<HTMLButtonElement>('checkPlot').disabled = navigating
   if (document.hidden || routeInput.closest('section')?.hidden) return
   const pos = !hidden && !stopped && fresh() ? fix : null
   const heading = direction()
