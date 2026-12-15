@@ -161,7 +161,26 @@ export function expedition(w: Wallet, id: string, serial: number, now = Date.now
   if (!event || live.serial !== serial || (!live.condition.hp && event.damage > 0)) return
   const economy = JSON.parse(JSON.stringify(live)) as Economy
   if (!applyCondition(economy.condition, ++economy.serial, now, event.name, -event.damage, event.radiation, event.id==='rest')) return
-  return { caps:w.caps, economy }
+  // A mission's preview and confirmation must show the same drop. Seed from the
+  // pre-mission serial and mission ID instead of rerolling on every render.
+  let seed = (serial + 1) * 2654435761
+  for (const ch of id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0
+  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+  let reward: string | undefined
+  if (event.id !== 'rest' && random() < 0.35) {
+    const drops = ['cram', 'water', 'kit']
+    const candidate = drops[Math.floor(random() * drops.length)]
+    const owned = economy.owned.find(o => o.id === candidate)
+    if ((owned?.quantity ?? 0) < 9) {
+      reward = candidate
+      if (owned) owned.quantity++
+      else economy.owned.push({ id: candidate, quantity: 1, source: 'Field Equipment' })
+      economy.ledger.unshift({ id: 'field:' + economy.serial, kind: 'reward', source: candidate,
+        time: now, day: local(new Date(now)), amount: 0, balance: w.caps, result: 'FIELD DROP ×1' })
+      economy.ledger.length = Math.min(100, economy.ledger.length)
+    }
+  }
+  return { caps:w.caps, economy, reward }
 }
 export function post(
   w: Wallet,
