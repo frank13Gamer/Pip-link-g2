@@ -205,6 +205,20 @@ test('expeditions apply once, radiation limits HP, zero HP allows recovery witho
   assert.deepEqual(w.economy.condition,saved)
 })
 
+test('FIELD mission item drops are deterministic across review and confirmation', () => {
+  const w=player()
+  migrate(w)
+  const preview=expedition(w,'trail',w.economy.serial)
+  const repeated=expedition(w,'trail',w.economy.serial)
+  assert.deepEqual(repeated,preview)
+  assert.equal(preview.reward,'kit')
+  assert.equal(preview.economy.owned.find(o=>o.id==='kit').quantity,1)
+  assert.equal(w.economy.owned.length,0)
+  Object.assign(w,preview)
+  assert.equal(w.economy.owned.find(o=>o.id==='kit').quantity,1)
+  assert.equal(expedition(w,'trail',0),undefined)
+})
+
 test('treatment, history and inventory are one staged change, no-op doses retained', () => {
   const w=player(100)
   migrate(w)
