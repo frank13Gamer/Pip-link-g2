@@ -1,3 +1,4 @@
+import { locationChange, powerPolicy, profile, profiles, type Profile } from './power'
 import { aidGroups } from './economy'
 import { providers, preference, router, destination, coordinates, type Source, type Provider } from './providers'
 import { lockToken, unlockToken, type LockedToken } from './mapToken'
@@ -35,7 +36,7 @@ import { RoadMap } from './road'
 import { geometry,locate,streetRoute,schematic,smooth,validFix,type Route,type View } from './guidance'
 import { directionsUrl, remember, mph, turnArrow, type Mode as TravelMode } from './navigation'
 import { setupTerminal } from './terminal'
-import { latestFrame } from './frameQueue'
+import { latestFrame, changedFields } from './frameQueue'
 import { drawFieldPanel, type FieldHour, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
 import {sections as INV_SECTIONS,mapMenu,navigationMenu,navigationActions,toggleStatus,migrateKeys,type Keys,type Service,type Status} from './console'
@@ -64,6 +65,7 @@ type ShopItem = { id: number; text: string; state: 'open' | 'bought' | 'missing'
 type ShopList = { id: number; name: string; items: ShopItem[] }
 type AidItem = { id: number; name: string; target: number; count: number; day: string }
 type Save = {
+  power?: Profile
   mapProvider?:Provider
   lockedBox?:LockedToken
   rememberPlaces?:boolean
@@ -166,6 +168,7 @@ async function load(): Promise<Save> {
   return seed()
 }
 const S: Save = await load()
+S.power = profile(S.power)
 S.keys = inEven ? migrateKeys(S.keys, S.voice.preset, S.voice.key) : {}
 S.voice.key = ''
 const speechKey = () => S.keys?.[S.voice.preset] || ''
@@ -719,12 +722,17 @@ const magnetic = () => fieldFresh() && S.compass ? phoneHeading : null
 const currentCourse = () => magnetic() ?? (Date.now() - courseTime <= 30000 ? course : null)
 async function pollField() {
   if (!wantsGPS() || !S.helperKey || polling || voiceState !== 'idle') return
+  const demand = power()
+  const notification = demand.viewing && selectedProvider()==='google' && !route
+  if ((!demand.heading && !notification) || Date.now() < nextHeading) return
+  nextHeading = Date.now() + (demand.heading || 3000)
   polling = true
   const key = S.helperKey
-  const map = tab === T.MAP && !stopped && selectedProvider()==='google'
+  const map = notification
   try {
     const result = await helper(map ? '/map' : '/heading', key)
-    if (!wantsGPS() || S.helperKey !== key) return
+    if (!power().viewing || S.helperKey !== key) return
+    if (!result) { nextHeading = Date.now()+10000; return }
     fieldTime = Date.now()
     phoneHeading = typeof result?.heading === 'number' && result.heading >= 0 && result.heading < 360 ? smooth(magnetic(),result.heading) : null
     directions = map && tab === T.MAP && typeof result?.directions === 'string' ? result.directions.replace(/\s+/g,' ') : ''
@@ -733,13 +741,27 @@ async function pollField() {
 }
 
 let locOn = false
-let fastLocation = false
+let highLocation = false
+let locationInterval = 0
+let stillSince = 0
+let nextHeading = 0
 let locating = false
 let gpsError = false
 let fixTime = 0
 const staleFix = () => Date.now() - fixTime > 30000
 const gpsStatus = () => locating ? 'WAIT' : gpsError ? 'UNAVAILABLE' : !locOn ? 'OFF' : !fix ? 'SEARCH' : staleFix() ? 'STALE' : 'FIX'
-const wantsGPS = () => inEven && !hidden && !document.hidden && (S.compass || tab === T.MAP && !stopped)
+const linked = () => !['disconnected','connectionFailed','connecting'].includes(deviceLink)
+function power() {
+  return powerPolicy(profile(S.power), {
+    foreground: !document.hidden, connected: linked(),
+    hudMap: tab === T.MAP && !hidden && !stopped,
+    phoneMap: phoneMapOpen && !stopped,
+    navigation: liveRoute(), stationary: !!stillSince && Date.now()-stillSince >= 20000,
+    compass: S.compass,
+  })
+}
+let phoneMapOpen = false
+const wantsGPS = () => inEven && power().interval > 0
 
 const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 const compass = (deg: number) => DIRS[Math.round(((deg % 360) + 360) % 360 / 45) % 8]
@@ -751,6 +773,7 @@ function noteFix(l: AppLocation) {
   if (staleFix()) { anchor = null; course = null }
   fixTime = l.timestamp == null ? Date.now() : l.timestamp < 1e11 ? l.timestamp*1000 : l.timestamp
   fix = l
+  stillSince = l.speed != null && l.speed >= 0 && l.speed < 0.5 ? stillSince || Date.now() : 0
   if(pendingPreview && tab===T.MAP && !hidden && !document.hidden)void requestRoute(routeInput.value,travelMode,true)
   updateMatch()
   if (typeof l.heading === 'number' && Number.isFinite(l.heading) && l.heading >= 0 && l.heading < 360 && l.speed !== 0) {
@@ -830,13 +853,18 @@ async function markHere(name = ''): Promise<boolean> {
 }
 
 bridge.onAppLocationChanged(l => {
-  if (wantsGPS()) { noteFix(l); void render(); renderMapPanel() }
+  if (!wantsGPS()) return
+  noteFix(l)
+  if (!gpsError) void syncLocation()
+  if (power().viewing) { void render(); renderMapPanel() }
 })
 
 // Serialize transitions. The user can hide the HUD during a slow permission prompt.
 async function syncLocation() {
-  const fast = tab === T.MAP && !stopped
-  if (locating || (wantsGPS() === locOn && (!locOn || fast === fastLocation))) return
+  const next = power()
+  if (!next.viewing) { fieldTime = 0; phoneHeading = null; directions = '' }
+  if (!inEven || locating || !locationChange(locOn ? locationInterval : 0, highLocation, next)) return
+  const accuracy = next.high ? AppLocationAccuracy.High : AppLocationAccuracy.Medium
   locating = true
   gpsError = false
   const start = wantsGPS()
@@ -848,18 +876,20 @@ async function syncLocation() {
           return
         }
         locOn = false
+        if (!wantsGPS()) return
       }
       if (!fresh()) {
         const f = await bridge
-          .getAppLocation({ accuracy: AppLocationAccuracy.High, timeoutMs: 4000 })
+          .getAppLocation({ accuracy, timeoutMs: 4000 })
           .catch(() => null)
         if (!wantsGPS()) return
         if (f) noteFix(f)
       }
-      fastLocation = fast
+      highLocation = next.high
+      locationInterval = next.interval
       locOn = await bridge.startAppLocationUpdates({
-        accuracy: AppLocationAccuracy.High,
-        intervalMs: fast ? 1000 : 4000,
+        accuracy,
+        intervalMs: next.interval,
         distanceFilter: 0,
       })
       gpsError = !locOn
@@ -872,13 +902,15 @@ async function syncLocation() {
   } finally {
     locating = false
     if (!wantsGPS()) {
+      stillSince = fieldTime = 0
+      phoneHeading = null
       fix = null
       course = null
       anchor = null
     }
     render()
     renderPhone()
-    if (start !== wantsGPS() || (!gpsError && locOn && fast !== (tab === T.MAP && !stopped))) void syncLocation()
+    if (start !== wantsGPS() || (!gpsError && locationChange(locOn ? locationInterval : 0,highLocation,power()))) void syncLocation()
   }
 }
 
@@ -1001,6 +1033,7 @@ let media: Media | null = null
 let ws: WebSocket | null = null
 let wsState: 'connecting' | 'open' | 'closed' = 'closed'
 let wsRetryAt = 0
+let retryDelay = 5000
 let sentVisible: boolean | null = null
 let lastCmd = ''
 let bridgeProblem = ''
@@ -1029,10 +1062,11 @@ function enableRadio(enabled: boolean) {
 }
 
 function connectBridge() {
-  if (!inEven || !S.radio) return
+  if (!inEven || !S.radio || document.hidden) return
   if (!mediaBridgeKeyAccepted(S.helperKey)) { wsState = 'closed'; return }
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return
-  wsRetryAt = Date.now() + 5000
+  wsRetryAt = Date.now() + retryDelay
+  retryDelay = Math.min(60000,retryDelay*2)
   let sock: WebSocket
   const protocols = mediaHandshakeProtocols(S.helperKey)
   try { sock = new WebSocket(BRIDGE_URL, protocols) } catch (e) { wsState = 'closed'; bridgeProblem = `WebSocket setup failed: ${(e as Error).message}`; return }
@@ -1052,6 +1086,7 @@ function connectBridge() {
       sock.close()
       return
     }
+    retryDelay = 5000
     wsState = 'open'; bridgeProblem = ''; sentVisible = null; syncBridgeVisibility(); render(); renderPhone()
   }
   sock.onmessage = ev => {
@@ -1094,7 +1129,7 @@ function connectBridge() {
 /** Request a fresh player snapshot on visibility changes. */
 function syncBridgeVisibility() {
   if (!ws || wsState !== 'open' || ws.readyState !== WebSocket.OPEN) return
-  const want = !hidden
+  const want = !document.hidden && ((!hidden && linked() && (tab===T.RADIO || panelOpen)) || !$('radioState').closest('section')?.hidden)
   if (sentVisible === want) return
   const mapped = mediaWireCommand(want ? 'ui_visible' : 'ui_hidden')
   if (mapped) { ws.send(JSON.stringify(mapped)); sentVisible = want }
@@ -1208,7 +1243,7 @@ let swElapsed = 0
 let swLaps: number[] = []
 const swNow = () => (swState === 'run' ? Date.now() - swStart : swElapsed)
 
-let battTick = 0
+
 const bar = (v: number, max: number, w = 14) => {
   const n = Math.max(0, Math.min(w, Math.round((v / max) * w)))
   return '━'.repeat(n) + '─'.repeat(w - n)
@@ -1300,6 +1335,7 @@ function systemOptions() {
     `RADIO ${S.radio ? wsState.toUpperCase() : 'OFF'}`,
     !S.voice.cloud ? 'VOICE OFFLINE · PHONE' : `VOICE ${S.voice.source.toUpperCase()}  ${speechKey() ? S.voice.preset.toUpperCase() : 'NO KEY'}`,
     `STORAGE ${storage}`,
+    'POWER · ' + S.power,
   ]
 }
 
@@ -1780,7 +1816,7 @@ function resetPlot() {
   say('plotStatus',plotNotice)
 }
 function matchPlot() {
-  companionMatch = companion && navigating && fix && fresh() && tab === T.MAP
+  companionMatch = companion && navigating && fix && fresh()
     ? locate(companion,origin(fix),fix.accuracy ?? 25,companionMatch?.progress)
     : undefined
 }
@@ -1847,7 +1883,7 @@ function frameKey(pos: AppLocation) {
 }
 function updateMatch() {
   matchPlot()
-  if (!route || !fix || !fresh() || !navigating || tab !== T.MAP) {
+  if (!route || !fix || !fresh() || !navigating) {
     progress = undefined
     return
   }
@@ -1856,7 +1892,7 @@ function updateMatch() {
   if (progress) previousProgress = progress.progress
 }
 function guide() {
-  if (hidden || tab!==T.MAP) return ['PAUSED · SHOW MAP ON G2']
+  if (!power().viewing) return ['GUIDANCE ACTIVE · OPEN MAP']
   if (!fresh()) return [weakFix ? 'GPS WEAK · PAUSED' : 'WAITING FOR GPS']
   if (!progress) return ['OFF ROUTE', 'Recalculate on phone']
   if (progress.arrived) return ['ARRIVED', activePlace]
@@ -1890,6 +1926,7 @@ function clearRoute() {
   previousProgress = undefined
   activePlace = ''
   navigating = arrived = panelOpen = false
+  void syncLocation()
   renderRouteRadio()
   say('routeStatus', '')
   renderMapPanel()
@@ -1912,6 +1949,7 @@ function activatePlan(plan: Plan, destination: string, preview: boolean, start: 
   navigating = !preview
   arrived = false
   activePlace = destination
+  void syncLocation()
   lostSince = 0
   if (independent() && plotEnabled()) void planPlot(start,destination,preview)
   road.plot(plan, preview)
@@ -2151,6 +2189,7 @@ const centerLine = (t: string) => ' '.repeat(Math.max(0, Math.round((INNER_W - t
 
 /** Fallout-style heading tape. The bracketed centre token (exact heading) sits on the strip's centre line. */
 function compassText(): string {
+  if (!power().viewing) return centerLine(liveRoute() ? 'GUIDANCE ACTIVE · OPEN MAP' : 'COMPASS STANDBY · OPEN MAP')
   if (!S.compass) return centerLine('COMPASS OFF  (ENABLE ON PHONE)')
   if (magnetic() == null && gpsError) return centerLine('CHECK LOCATION ACCESS')
   if (magnetic() == null && fix && staleFix()) return centerLine('WAITING FOR FRESH GPS')
@@ -2301,7 +2340,10 @@ if (inEven && created !== 0) console.error('createStartUpPageContainer failed wi
 
 let last: Record<number, string> = hudContent()
 let laidOut: Layout = 'boot'
-let rendering = false
+const requestHud = latestFrame(async () => {
+  dirty = false
+  if (power().display) await push()
+}, () => console.error('HUD update failed'))
 let dirty = false
 
 async function push() {
@@ -2325,9 +2367,8 @@ async function push() {
     return
   }
   const next = hidden ? { [C.ovl]: overlayText() } : want === 'map' ? navContent() : hudContent()
-  for (const key of Object.keys(next)) {
-    const id = Number(key) as CId
-    if (last[id] === next[id]) continue
+  for (const id of changedFields(last,next) as CId[]) {
+    if (!power().display) return
     const updated = await bridge.textContainerUpgrade(new TextContainerUpgrade({
       containerID: id, containerName: NAME[id], content: next[id],
     }))
@@ -2356,6 +2397,7 @@ async function pngBytes(w: number, h: number, draw?: (c: CanvasRenderingContext2
 let imgChain: Promise<unknown> = Promise.resolve()
 function sendImage(id: number, name: string, bytes: Uint8Array): Promise<boolean> {
   const run = async () => {
+    if (!power().display) return false
     try {
       const r = await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: id, containerName: name, imageData: bytes }))
       if (r !== ImageRawDataUpdateResult.success) { console.error('image update failed:', r); return false }
@@ -2409,12 +2451,12 @@ let panelReport: Weather | undefined
 const panelFrames = new Map<number, Uint8Array>()
 async function syncImages() {
   const layout = laidOut, epoch = layoutEpoch
-  const current = () => epoch === layoutEpoch && layout === wantLayout() && !document.hidden
+  const current = () => epoch === layoutEpoch && layout === wantLayout() && power().display
   if (!current()) return
   if (laidOut === 'map' && fix) {
     const pos = fix
     const key = frameKey(pos)
-    if (imageBusy || document.hidden || !hasPlot() || imgSent[11] === key || Date.now() - lastMapSend < 1400)
+    if (imageBusy || document.hidden || !hasPlot() || imgSent[11] === key || Date.now() - lastMapSend < power().frame)
       return
     lastMapSend = Date.now()
     imageBusy = true
@@ -2472,10 +2514,9 @@ async function syncImages() {
 async function render() {
   if (created !== 0) return
   if (mail && !mailVisible() && !sending) closeInbox()
+  if (!power().display) return
   dirty = true
-  if (rendering) return
-  rendering = true
-  try { while (dirty) { dirty = false; await push() } } catch (e) { console.error('HUD update failed') } finally { rendering = false }
+  await requestHud()
 }
 
 /* ───────────────────────── input ───────────────────────── */
@@ -2520,6 +2561,7 @@ function setTab(i: number) {
   panelOpen = false
   mapPage = 'menu'; directions = ''
   if(tab===T.MAP){stopped=false;updateMatch()}
+  scheduleTick(0)
   characterPage = 0; statusTitle = 'STATUS'; qOpen = null; holo = invSec === 4 ? 'utils' : 'menu'; calEdit = false; calView = 'main'
 }
 function switchTab(delta: number) { setTab(tab + delta) }
@@ -2545,6 +2587,7 @@ function handle(act: Act) {
     if (c === 1) S.overlay = !S.overlay
     if (c === 2) return enableRadio(!S.radio)
     if (c === 3) return voiceSay('CONFIGURE VOICE ON PHONE')
+    if (c === 5) return setPower(profiles[(profiles.indexOf(profile(S.power))+1)%profiles.length])
     if (c === 4 && storage === 'LOAD FAILED') return voiceSay('RESTART TO RETRY LOADING')
     changed()
     return
@@ -2792,7 +2835,15 @@ async function subscribeDevice() {
   glassesWearing = info?.status?.isWearing
   bridge.onDeviceStatusChanged(s => {
     if (info?.sn && s.sn === info.sn) {
+      const before = linked()
       deviceLink = s.connectType
+      if (linked() !== before) {
+        layoutEpoch++
+        if (linked()) { laidOut = 'boot'; last = {} }
+        else { bootSkip = true; void stopMotion() }
+        void syncLocation()
+        syncBridgeVisibility()
+      }
       glassesBattery = s.batteryLevel; glassesCharging = !!s.isCharging; glassesWearing = s.isWearing
     } else {
       accessory = { battery: s.batteryLevel, charging: !!s.isCharging }
@@ -4182,17 +4233,22 @@ $('mapHud').onclick = showMap
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pendingPreview=false
+    bootSkip=true
+    void stopMotion()
     routeRequest?.abort()
-    fix = null
-    progress = undefined
+    if (!liveRoute()) { fix = null; progress = undefined }
     phoneHeading = null
     course = null
     phoneFrame = ''
   }
+  syncBridgeVisibility()
   void syncLocation()
+  scheduleTick(0)
   renderMapPanel()
+  void render()
 })
 
+let imuStarting = false
 let imuActive = false
 let imuTimeout = 0
 async function stopMotion() {
@@ -4202,9 +4258,12 @@ async function stopMotion() {
   try { await bridge.imuControl(false) } catch { say('motion','Unable to stop IMU. Close the app.') }
 }
 $('testMotion').onclick = async () => {
-  if (imuActive || !inEven) return
+  if (imuActive || imuStarting || !inEven || !power().display) return
+  imuStarting = true
   say('motion','Waiting for G2 motion data…')
   try { imuActive = await bridge.imuControl(true, ImuReportPace.P500) } catch { imuActive = false }
+  imuStarting = false
+  if (!power().display || $('testMotion').closest('section')?.hidden) return stopMotion()
   if (!imuActive) return say('motion','G2 motion stream unavailable.')
   imuTimeout = window.setTimeout(() => { void stopMotion() }, 10000)
 }
@@ -4656,6 +4715,7 @@ function execVoice(c: VoiceCmd, exact = false): string {
         invSec = name === 'utilities' || name === 'clock' ? 4 : index >= 0 ? index : 3
         holo = name === 'clock' ? 'clock' : invSec === 4 ? 'utils' : invSec === 3 ? name as Holo : 'menu'
         openPhone('INV', name === 'utilities' || name === 'clock' ? 'UTILS' : name.toUpperCase())
+        if (name === 'clock') $('focusClock').scrollIntoView()
       }
       return name.toUpperCase()
     }
@@ -4770,7 +4830,7 @@ function runVoiceText(text: string, uncertain = false) {
 let mail: Inbox | undefined
 let mailTimer: number | undefined
 let mailRowsCache: MailRow[] | undefined
-const mailVisible = () => inboxVisible(document.hidden, !$('mailPage').hidden, inEven && !hidden && tab === T.MSG)
+const mailVisible = () => inboxVisible(document.hidden, !$('mailPage').hidden, inEven && linked() && !hidden && tab === T.MSG)
 function openInbox() {
   if (!mailVisible()) return
   mail ??= new Inbox(TORCH_HELPER,()=>inEven ? S.helperKey : '',drawMail)
@@ -4980,6 +5040,12 @@ window.addEventListener('pagehide',forgetMail)
 document.addEventListener('visibilitychange',syncMail)
 document.addEventListener('terminalshow', event => {
   const page = event.target as HTMLElement
+  phoneMapOpen = page.dataset.tab === 'MAP'
+  if (phoneMapOpen) stopped = false
+  if ($('testMotion').closest('section')?.hidden) void stopMotion()
+  void syncLocation()
+  syncBridgeVisibility()
+  scheduleTick(0)
   if (page.id === 'mailPage') drawMail()
   else {
     if ($('mailList').childElementCount) $('mailList').replaceChildren()
@@ -4994,6 +5060,7 @@ document.addEventListener('terminalshow', event => {
 })
 
 function changed() {
+  scheduleTick(1000)
   evVersion++
   icur[0] = Math.min(icur[0], S.gear.length+1)
   icur[2] = Math.min(icur[2], S.aid.length)
@@ -5020,10 +5087,38 @@ if (!inEven) {
   }
   $('system').after(Object.assign(document.createElement('p'), { textContent: 'This browser stores its own entries. Open in Even for glasses and phone services.' }))
 }
-window.setInterval(() => {
+const powerSelect = $<HTMLSelectElement>('powerProfile')
+for (const p of profiles) powerSelect.add(new Option(p,p))
+function showPower() {
+  powerSelect.value = profile(S.power)
+  say('powerDetail', S.power === 'POWER SAVER' ? 'Slower map browsing · skip boot animation'
+    : S.power === 'MAX PERFORMANCE' ? 'Faster navigation and map frames' : 'Balanced map and display updates')
+}
+function setPower(p: Profile) {
+  S.power = p
+  showPower()
+  changed()
+  void syncLocation()
+  scheduleTick(0)
+}
+showPower()
+powerSelect.onchange = () => setPower(profile(powerSelect.value))
+
+let tickTimer = 0
+let lastMinute = Math.floor(Date.now()/60000)
+function scheduleTick(ms: number) {
+  clearTimeout(tickTimer)
+  tickTimer = window.setTimeout(tick,ms)
+}
+function tick() {
+  const policy = power()
+  const running = cdTimer.state === 'run' || cdFocus.state === 'run' || swState === 'run'
+  const radioVisible = !$('radioState').closest('section')?.hidden || policy.display && !hidden && (tab === T.RADIO || panelOpen)
+  const dynamic = running || policy.viewing || !!voiceLog || (radioVisible && media?.isPlaying)
+  scheduleTick(document.hidden ? 30000 : dynamic ? 1000 : policy.idle)
   if (voiceLog && voiceState === 'idle' && Date.now() >= voiceUntil) { voiceLog = ''; $('voiceMsgPhone').textContent = '' }
-  checkReroute()
-  checkStock()
+  if (policy.viewing) checkReroute()
+  if (!document.hidden) checkStock()
   let finished = false
   for (const [cd, isFocus] of [[cdTimer, false], [cdFocus, true]] as const) {
     if (cd.state === 'run' && cd.end - Date.now() <= 0) {
@@ -5032,18 +5127,24 @@ window.setInterval(() => {
     }
   }
   if (finished) { save(); renderPhone() }
-  refreshClocks()
-  if (gpsError && locOn && !wantsGPS() && battTick % 10 === 0) void syncLocation()
-  if (S.radio && S.helperKey && wsState === 'closed' && Date.now() >= wsRetryAt) connectBridge()
+  if (gpsError && locOn && !wantsGPS()) void syncLocation()
+  if (document.hidden) return
+  if (running || finished) refreshClocks()
+  if (S.radio && radioVisible && S.helperKey && wsState === 'closed' && Date.now() >= wsRetryAt) connectBridge()
   syncBridgeVisibility()
-  void pollField()
-  renderMapPanel()
-  if (media?.isPlaying) renderRadioPhone()
-  if (tab === T.INV && invSec === 1 && !hidden && wxState !== 'loading'
+  if (policy.viewing) { void pollField(); renderMapPanel() }
+  if (media?.isPlaying && !$('radioState').closest('section')?.hidden) renderRadioPhone()
+  if (policy.display && tab === T.INV && invSec === 1 && !hidden && wxState !== 'loading'
       && (!weather || Date.now() - weather.at > WX_STALE_MS) && Date.now() - wxTried > 60000) void fetchWeather()
-  if (++battTick % 60 === 0) { if (purgeDoneQuests()) changed(); else renderPhone() }
-  render() // diffed against the last frame, so only changed containers (countdown, clock, compass) are sent
-}, 1000)
+  const minute = Math.floor(Date.now()/60000)
+  if (minute !== lastMinute) {
+    lastMinute = minute
+    if (purgeDoneQuests()) changed()
+    else renderPhone()
+  }
+  void render()
+}
+scheduleTick(1000)
 
 const migratingMaps=S.mapProvider===undefined
 S.mapProvider=selectedProvider()
@@ -5091,5 +5192,5 @@ async function playBoot() {
   booting = false
   void render()
 }
-if (created === 0) void playBoot()
-else booting = false
+if (created === 0 && power().animate) void playBoot()
+else { booting = false; void render() }

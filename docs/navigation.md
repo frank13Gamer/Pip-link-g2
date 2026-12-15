@@ -1,4 +1,4 @@
-# MAP field guide · 0.22.2 test build
+# MAP field guide · 0.23.0 test build
 
 **SYSTEM → MAPS → Map Provider** selects the source. New installs use Mapbox. An older save with a Google Maps key starts on Google. An explicit choice always wins. Switching providers clears the preview and keeps your destination. Stop active guidance before switching. No automatic provider fallback occurs.
 
@@ -66,4 +66,4 @@ Both views use the standalone player connection. Disconnection leaves BACK avail
 
 ## Feasibility and release checks
 
-The [Even display guide](https://hub.evenrealities.com/docs/build/display) describes a 576 × 288 display, 4-bit grayscale and image containers up to 288 × 144. Pip-Link uses a 288 × 144 PNG, serializes image updates and throttles changed frames to at most one per 1.4 seconds. Text can update independently. Phone timing measures the SDK call, not delivery. Measure visible lag on G2. Check the [network allowlist](https://hub.evenrealities.com/docs/build/networking) against actual requests. Even requires explicit origins. WebView sandbox, provider access, billing and hardware behavior remain unverified.
+The [Even display guide](https://hub.evenrealities.com/docs/build/display) describes a 576 × 288 display, 4-bit grayscale and image containers up to 288 × 144. Pip-Link uses a 288 × 144 PNG, serializes image updates and spaces changed frames by at least 1.4 seconds in STANDARD, 2.4 seconds in POWER SAVER (1.4 during guidance) or 1 second in MAX PERFORMANCE. Text can update independently. Phone timing measures the SDK call, not delivery. Measure visible lag on G2. Check the [network allowlist](https://hub.evenrealities.com/docs/build/networking) against actual requests. Even requires explicit origins. WebView sandbox, provider access, billing and hardware behavior remain unverified.

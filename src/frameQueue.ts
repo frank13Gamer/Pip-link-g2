@@ -14,3 +14,8 @@ export function latestFrame(run: () => Promise<void>, report: (error: unknown) =
     } finally { active = false }
   }
 }
+
+// Only successful writes update the caller's cache. Failed fields remain eligible.
+export function changedFields(last: Record<number,string>, next: Record<number,string>) {
+  return Object.keys(next).map(Number).filter(id => last[id] !== next[id])
+}

@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.22.2 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.23.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -30,11 +30,11 @@ The phone and glasses keep independent cursors, so editing a list on the phone l
 | Tab | What you can do |
 | --- | --- |
 | **STAT** | Check XP, caps, open quests and daily habits. STATUS starts with phone and G2 batteries. Tap to alternate between CHARACTER STATUS (HP/RAD) and DEVICES STATUS. Swipe to review S.P.E.C.I.A.L. and edit scores on the phone. |
-| **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and [use AID supplies or log daily counters](docs/economy.md#inv--aid). Open [HOLO](docs/holo.md) for Signal Lock, faction archives, clocks and the Quartermaster. UTILITIES has its own section. |
-| **DATA** | Manage quests, track daily streaks under OBJECTIVES, browse the calendar, and manage LISTS and NOTES. Select **NEXT SECTION** to cycle through them. |
+| **INV** | Check packed gear and weight, get clothing suggestions from the forecast, and [use AID supplies or log daily counters](docs/economy.md#inv--aid). Open [HOLO](docs/holo.md) for Signal Lock, faction archives and the Quartermaster. Find CLOCK in UTIL on G2 or UTILS on the phone. |
+| **DATA** | Edit quest titles, tasks and due dates on the phone, track daily streaks under OBJECTIVES, browse the calendar, and manage LISTS and NOTES. Select **NEXT SECTION** to cycle through them. |
 | **MAP** | Track markers, check GPS speed and prepare a walking or driving route. |
 | **RADIO** | Control playback, tracks and volume in the active Android media player through ROB-CO Link, included in the optional phone helper. Enable RADIO in SYSTEM after pairing. |
-| **SYSTEM** | Press to toggle compass, overlay or RADIO. Check GPS, the selected voice source and provider, and storage status. Press the storage row to retry a save. [SYSTEM reference](docs/system.md) |
+| **SYSTEM** | Choose STANDARD, POWER SAVER or MAX PERFORMANCE under POWER MANAGEMENT. Press to toggle compass, overlay or RADIO. Check GPS, the selected voice source and provider, and storage status. Press the storage row to retry a save. [SYSTEM reference](docs/system.md) |
 | **MSG** | Browse recent Beeper chats and review text replies with the [experimental Android integration](docs/messages.md). |
 
 ## Character progression
@@ -188,6 +188,6 @@ Use the [owner checklist](docs/device-checks.md) to validate the actual G2, live
 
 ## Optional features and privacy
 
-- **Location and weather** — MAP and the compass use phone location. Turn off the compass under **SYSTEM** to avoid keeping GPS active outside MAP while the display is visible. The apparel forecast sends coordinates rounded to about 1 km to Open-Meteo.
+- **Location and weather** — Continuous location runs while MAP is visible or navigation is active. Stop guidance and leave MAP on both displays to end tracking. The apparel forecast sends coordinates rounded to about 1 km to Open-Meteo.
 - **Calendar** — Add events manually or import an `.ics` file on the phone. Imports are snapshots. Export and import again to refresh them.
 - **Android media** — RADIO defaults to off. Pair ROB-CO Link in **INV → UTILS** using its 12-character code, enable Notification access in Android settings, start ROB-CO Link, then enable RADIO. This Pip-Link build uses the ROB-CO Link protocol on `ws://127.0.0.1:8082`.
