@@ -11,7 +11,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 - [ ] Check long quest names, dates, media titles, menus and the overlay for clipping. Note delays or dropped inputs, especially during quick tab switches.
 - [ ] Cycle all seven tabs. Confirm every label stays visible without scrolling, the selection moves and the right-hand date and clock fit.
 - [ ] Follow the [SYSTEM guide](system.md). Hide with a running timer and a due quest, toggle overlay and retry. Outdoors check GPS FIX, MOVE and changing course while walking and turning. Pause for 30 seconds and compare GPS and heading freshness.
-- [ ] Install the [ROB-CO Link 3.9 test APK](../android-torchbridge/ROB-CO-Link-3.9-test.apk) and US English speech pack on Android 12+. Pair and enable offline voice. Disable mobile data and Wi-Fi, keep Bluetooth on and leave cloud off. Test LISTEN NOW and the G2 VOICE menu using the phone mic. Try the [command list](../README.md#offline-push-to-talk), verify phone and HUD results and restart to check persistence.
+- [ ] Install the [ROB-CO Link 3.10 test APK](../android-torchbridge/ROB-CO-Link-3.10-test.apk) and US English speech pack on Android 12+. Pair and enable offline voice. Disable mobile data and Wi-Fi, keep Bluetooth on and leave cloud off. Test LISTEN NOW and the G2 VOICE menu using the phone mic. Try the [command list](../README.md#offline-push-to-talk), verify phone and HUD results and restart to check persistence.
 - [ ] Try duplicate names, a bulk delete and deleting a nonempty list. Verify an explanation and no data loss. Check immediate execution for a unique target and toggle overlay by voice. Test silence, denied mic permission and a stopped helper. Check that the microphone releases, manual entry still works and cloud stays off.
 - [ ] Only if opting in with a live provider, check both microphones and key isolation when switching providers. Remove the key and explicitly disable cloud mode before testing offline after restart.
 
@@ -38,7 +38,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 4 · Optional Android integrations
 
-- [ ] Install [ROB-CO Link 3.9](../android-torchbridge/ROB-CO-Link-3.9-test.apk). If upgrading from the 2.1 test build, verify the code survives and the launcher shows the new name. Stop any separately installed 3.0 bridge.
+- [ ] Install [ROB-CO Link 3.10](../android-torchbridge/ROB-CO-Link-3.10-test.apk). If upgrading from the 2.1 test build, verify the code survives and the launcher shows the new name. Stop any separately installed 3.0 bridge.
 - [ ] Start without Notification access. Verify utilities work independently. Grant media access, start music, pair in INV → UTILS and enable RADIO. Compare title, artist, progress and duration across Android, Even and G2.
 - [ ] Test pause/resume, next/previous, ±10 seconds, a faster podcast and both volume buttons. Try an unsupported control and verify RADIO stays connected. Switch players, stop playback, lock and wake the phone.
 - [ ] Revoke media access and verify old metadata clears. Try FORGET and verify RADIO disconnects. Pair again and stop the bridge to check shutdown.
@@ -129,7 +129,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 6 · Camera and wardrobe retest
 
-- [ ] Install both builds over the previous versions. Pair ROB-CO Link 3.9. Check [native camera](https://github.com/frank13Gamer/Pip-link-g2/issues/16#issuecomment-7685137616) under INV → UTILITIES after HOLO. Confirm no mode selector or permission probe. Test denial, notification, grant and live Android preview.
+- [ ] Install both builds over the previous versions. Pair ROB-CO Link 3.10. Check [native camera](https://github.com/frank13Gamer/Pip-link-g2/issues/16#issuecomment-7685137616) under INV → UTILITIES after HOLO. Confirm no mode selector or permission probe. Test denial, notification, grant and live Android preview.
 - [ ] Keep the native camera visible. Try ring input, flip lenses, take a photo and record a silent clip. Verify the files, orientation and playback. Confirm BACK returns to utilities and close the camera on Android. Report any suspended input.
 - [ ] Wear each outfit on STAT. Check monochrome contrast and image refresh without switching tabs. Restore Standard and verify no leftover lines or battery changes.
 
@@ -147,7 +147,7 @@ SHA-256
 
 ```text
 984258c603e2d3012687e4117a2158a0524bba7d04dbcfc3e63ae66c1b3852f1  pipboy-task-io.ehpk
-e1181f82a2fb6889944b71d6f584e66209ece4c9ed1d384ab9e051bc4848112d  android-torchbridge/ROB-CO-Link-3.9-test.apk
+e1181f82a2fb6889944b71d6f584e66209ece4c9ed1d384ab9e051bc4848112d  android-torchbridge/ROB-CO-Link-3.10-test.apk
 ```
 
 ### Future versions

@@ -28,6 +28,12 @@ class Beeper(private val context: Context) {
     private var watching = false
     private var last = 0L
     @Volatile private var closed = false
+    private var rooms = emptySet<String>()
+    private class Failure(val code: String): Exception()
+    private fun checkAccess(writing: Boolean) {
+        accessError(enabled(),context.packageManager.resolveContentProvider("com.beeper.api",0) != null,
+            granted(READ),granted(SEND),writing)?.let { throw Failure(it) }
+    }
     private var opened: String? = null
     private fun granted(name: String) = context.checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED
     private fun enabled() = !closed && prefs.getBoolean("beeper",false)
@@ -50,7 +56,8 @@ class Beeper(private val context: Context) {
             .appendQueryParameter("limit","40")
         if (room != null) uri.appendQueryParameter("roomIds",room)
         val result = JSONArray()
-        val cursor = resolver.query(uri.build(),null,null,null,null) ?: error("Unavailable")
+        checkAccess(false)
+        val cursor = resolver.query(uri.build(),null,null,null,null) ?: throw Failure("QUERY_FAILED")
         cursor.use { c ->
             c.getColumnIndexOrThrow("roomId")
             while (result.length() < 40 && c.moveToNext()) {
@@ -78,23 +85,30 @@ class Beeper(private val context: Context) {
     }
 
     private fun send(input: JSONObject, room: String): Boolean {
-        val id = input.getString("requestId")
-        val text = input.getString("text")
-        require(opened == room && input.getBoolean("confirmed") && id.matches(Regex("[a-f0-9]{32}")))
-        require(text.isNotBlank() && text.length <= 320 && text.none { it.isISOControl() })
+        val id = input.optString("requestId")
+        val text = input.opt("text") as? String ?: throw Failure("INVALID_TEXT")
+        if (room != opened || room !in rooms) throw Failure("INVALID_ROOM")
+        if (!input.optBoolean("confirmed") || !id.matches(Regex("[a-f0-9]{32}"))) throw Failure("INVALID_REQUEST")
+        if (text.isBlank() || text.length > 320 || text.any { it.isISOControl() }) throw Failure("INVALID_TEXT")
+        checkAccess(true)
         // Reserve before insertion, including across restarts and ambiguous timeouts.
         // Store only random IDs, never recipients, drafts or transcripts.
         val ids = prefs.getString("beeperIds","").orEmpty().split(",")
-        if (id in ids || !prefs.edit().putString("beeperIds",(ids.takeLast(99)+id).joinToString(",")).commit()) return false
-        if (!enabled() || !granted(READ) || !granted(SEND)) return false
+        if (id in ids) throw Failure("DUPLICATE")
+        if (!prefs.edit().putString("beeperIds",(ids.takeLast(99)+id).joinToString(",")).commit()) throw Failure("STORAGE")
+
         val uri = messages.buildUpon().appendQueryParameter("roomId",room)
             .appendQueryParameter("text",text).build()
-        val result = resolver.insert(uri,null) ?: return false
-        return result.getQueryParameter("roomId") == room && !result.getQueryParameter("messageId").isNullOrBlank()
+        checkAccess(true)
+        val result = resolver.insert(uri,null) ?: throw Failure("NULL_INSERT")
+        receiptError(room,result.getQueryParameter("roomId"),result.getQueryParameter("messageId"))
+            ?.let { throw Failure(it) }
+        return true
     }
 
     @Synchronized fun request(path: String, stream: InputStream, size: Int): String {
-        fun fail(reason: String) = JSONObject().put("error",reason).toString()
+        val writing = path == "/beeper/send"
+        fun fail(reason: String) = JSONObject().put("error",reason).put("accepted",false).toString()
         if (size !in 2..4096) return fail("Invalid request")
         return try {
             val data = ByteArray(size)
@@ -107,31 +121,43 @@ class Beeper(private val context: Context) {
                 .put("read",read).put("send",write).put("revision",revision.get()).put("lastRefresh",last)
             if (!enabled() || !found || !read) {
                 opened = null
+                rooms = emptySet()
                 unwatch()
+                if (path != "/beeper/status") return fail(accessError(enabled(),found,read,write,writing) ?: "PROVIDER")
                 return status.toString()
             }
             if (!watching) watching = runCatching {
+                checkAccess(false)
                 resolver.registerContentObserver(chats,true,observer)
             }.isSuccess
             if (closed) { unwatch(); return fail("Stopped") }
             when (path) {
                 "/beeper/status" -> Unit
-                "/beeper/chats" -> status.put("rows",rows(null,input.optBoolean("preview")))
+                "/beeper/chats" -> {
+                    opened = null
+                    rooms = emptySet()
+                    val list = rows(null,input.optBoolean("preview"))
+                    rooms = (0 until list.length()).map { list.getJSONObject(it).getString("roomId") }.toSet()
+                    status.put("rows",list)
+                }
                 "/beeper/messages", "/beeper/send" -> {
-                    val room = input.getString("roomId")
-                    require(valid(room))
+                    if (!writing) opened = null
+                    val room = input.optString("roomId")
+                    if (!valid(room) || room !in rooms) throw Failure("INVALID_ROOM")
                     if (path.endsWith("/messages")) {
-                        opened = null
                         status.put("rows",rows(room,false))
                         opened = room
                     }
-                    else status.put("accepted",write && send(input,room))
+                    else status.put("accepted",send(input,room))
                 }
                 else -> return fail("Unknown action")
             }
-            if (!enabled() || !granted(READ)) return fail("Permission changed")
+            if (!writing) checkAccess(false)
             status.put("lastRefresh",last).toString()
-        } catch (_: SecurityException) { fail("Check Beeper permissions") }
-          catch (_: Exception) { fail("Beeper request failed") }
+        } catch (e: Failure) { fail(e.code) }
+          catch (_: SecurityException) {
+              fail(accessError(enabled(),true,granted(READ),granted(SEND),writing) ?: "PROVIDER_SECURITY")
+          }
+          catch (_: Exception) { fail("PROVIDER") }
     }
 }

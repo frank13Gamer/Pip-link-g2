@@ -5,7 +5,7 @@ Experimental integration for [#38](https://github.com/frank13Gamer/Pip-link-g2/i
 ## Connect
 
 1. Install Beeper, sign in and check that the conversations you expect are visible. Enable provider access in Beeper where available.
-2. In ROB-CO Link 3.9, enable Beeper for paired clients and tap **Allow Beeper read and send**. Android asks for read and send permissions. Check Android app permissions if either was denied. Turn off the integration in the helper to block further access.
+2. In ROB-CO Link 3.10, enable Beeper for paired clients and tap **Allow Beeper read and send**. Inspect the separate READ and SEND results. READ alone keeps the inbox usable. UNKNOWN can mean Android cannot find the permission definition. NOT DECLARED means the helper manifest lacks it. If blocked, open Android app settings → Permissions and check Beeper integration access. Return to ROB-CO to refresh. Check Android app permissions if either was denied. Turn off the integration in the helper to block further access.
 3. Start the helper. Pair under **INV → UTILS** in Even. Choose **MSG → OPEN INBOX**. RADIO can stay off.
 
 <img src="images/messages-browser.png" width="320" alt="Beeper settings and quick replies in the standalone Chromium editor">

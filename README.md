@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.23.1 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.23.1 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.10 Android APK](android-torchbridge/ROB-CO-Link-3.10-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -92,7 +92,7 @@ During active guidance, open **MAP → NAVIGATOR → RADIO** for playback, track
 
 ## Messages on Android
 
-Opt in under ROB-CO Link 3.9 and grant Beeper access. Choose **MSG → OPEN INBOX**. Typed, quick and dictated replies require review and an explicit send confirmation. [Setup, privacy and retry limits](docs/messages.md). Live Beeper validation is pending.
+Opt in under ROB-CO Link 3.10 and grant Beeper access. Choose **MSG → OPEN INBOX**. Typed, quick and dictated replies require review and an explicit send confirmation. [Setup, privacy and retry limits](docs/messages.md). Live Beeper validation is pending.
 
 ## Field tools and device status
 
@@ -100,11 +100,11 @@ The owner [reported working voice input](https://github.com/frank13Gamer/Pip-lin
 
 On the phone, select **MAP → NAVIGATOR**, choose **WALK** or **CAR**, type a place or use **SPEAK** with offline voice. “Walk to Central Park” also prepares a route. Verify the destination before tapping **OPEN GOOGLE MAPS**. That action shares the destination with Google. Favorites and recent destinations each hold eight entries in the save. Set up routes before driving.
 
-With ROB-CO Link 3.9 paired, tap the Android notification to open Maps. On G2, choose **MAP → NAVIGATOR** for favorites, recents, start, stop and the G2 map switch. Select **VIEW GUIDANCE** to follow the route and press to return. Choose **BACK TO MAP** to reach MAP MARKERS.
+With ROB-CO Link 3.10 paired, tap the Android notification to open Maps. On G2, choose **MAP → NAVIGATOR** for favorites, recents, start, stop and the G2 map switch. Select **VIEW GUIDANCE** to follow the route and press to return. Choose **BACK TO MAP** to reach MAP MARKERS.
 
 [MAP setup and preview guide](docs/navigation.md) covers the new **SYSTEM → MAPS** selector. Mapbox is the default on new installs. A saved Google key preserves the Google setup. Mapbox streets and guidance stay on the phone. Select OpenStreetMap for G2 streets and turns using a local road extract and OSRM. TomTom and MapTiler are listed as unavailable. Selecting a saved place requests a preview, which may share your location and incur charges. Choose START separately. New recents require opt-in.
 
-For the flashlight, finder and native camera, pair ROB-CO Link 3.9 in **INV → UTILS**. Loud finder is opt-in. Turn off the flashlight before capture.
+For the flashlight, finder and native camera, pair ROB-CO Link 3.10 in **INV → UTILS**. Loud finder is opt-in. Turn off the flashlight before capture.
 
 1. Open **INV → UTILITIES → OPEN CAMERA** on G2. Unlock Android and open the ROB-CO Link camera from the notification or the helper. Grant camera permission and keep the preview visible.
 2. Choose **FLIP CAMERA** before recording. Use **TAKE PHOTO** or **START VIDEO** and **STOP VIDEO**. Check the files on Android. Video is silent.
@@ -116,7 +116,7 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 
 ### Offline push-to-talk
 
-1. Install the [ROB-CO Link 3.9 test APK](android-torchbridge/ROB-CO-Link-3.9-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
+1. Install the [ROB-CO Link 3.10 test APK](android-torchbridge/ROB-CO-Link-3.10-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
 2. [Pair the helper](android-torchbridge/README.md) in **INV → UTILS**. In ROB-CO Link tap **Enable offline voice** and allow microphone access. Leave **Use cloud transcription** unchecked. Tap **SAVE** after changing modes.
 3. In Even tap **LISTEN NOW** or open the G2 menu and choose **VOICE**. Wait for **LISTENING** and speak one command into the **phone**. The glasses can start the request. The helper listens once and returns the transcript locally. There is no wake word or automatic cloud fallback.
 

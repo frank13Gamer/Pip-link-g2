@@ -156,3 +156,11 @@ test('HUD diff skips identical text and retries fields missing from the successf
   assert.deepEqual(changedFields(last,{1:'MAP',2:'RIGHT',3:'ETA'}),[2,3])
   assert.deepEqual(changedFields({...last,2:'RIGHT'},{1:'MAP',2:'RIGHT',3:'ETA'}),[3])
 })
+
+import { beeperIssue } from '../src/messages.ts'
+test('Beeper diagnostics distinguish access, insert and receipt failures without echoing input', () => {
+  const codes = ['READ_DENIED','SEND_DENIED','UNAVAILABLE','INVALID_ROOM','INVALID_TEXT',
+    'PROVIDER_SECURITY','NULL_INSERT','BAD_RECEIPT','DUPLICATE','PROVIDER']
+  assert.equal(new Set(codes.map(beeperIssue)).size, codes.length)
+  assert.equal(beeperIssue('private content'), beeperIssue('PROVIDER'))
+})

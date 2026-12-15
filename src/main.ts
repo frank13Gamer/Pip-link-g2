@@ -4846,7 +4846,7 @@ function mailText() {
     ...plainRows(rows.map(r=>r[0]),mailIndex,2)].join('\n')
   const status = dictating ? 'DICTATING' : mail.busy || !mail.status ? mail.note :
     mail.note.includes('Accepted') || mail.note.includes('Unconfirmed') ? mail.note :
-    mail.stale ? 'STALE' : !mail.status.send ? 'READ ONLY' : mail.note
+    mail.stale ? 'STALE' : !mail.status.send ? 'GRANT SEND IN ROB-CO' : mail.note
   return [status+' · '+title,...plainRows(rows.map(r=>r[0]),mailIndex,5)].join('\n')
 }
 function drawMail() {
@@ -4858,7 +4858,7 @@ function drawMail() {
     $('mailCompose').hidden = true
     say('mailReview','')
     say('mailTitle','INBOX')
-    say('mailNote', inEven ? 'Select OPEN INBOX to connect.' : 'Open in Even and pair ROB-CO Link 3.9.')
+    say('mailNote', inEven ? 'Select OPEN INBOX to connect.' : 'Open in Even and pair ROB-CO Link 3.10.')
     $('mailList').replaceChildren(...($('mailPage').hidden ? [] : [btn('OPEN INBOX',openInbox)]))
     return
   }
@@ -4868,7 +4868,7 @@ function drawMail() {
   const status = mail.status
   const same = mail.room && draftRoom===mail.room.roomId
   const locked = sending || mail.busy || dictating
-  say('mailNote',!inEven ? 'Open in Even and pair ROB-CO Link 3.9.' :
+  say('mailNote',!inEven ? 'Open in Even and pair ROB-CO Link 3.10.' :
     [mail.note,status ? 'READ · '+(status.send?'SEND':'SEND DENIED') : '',
       status && mail.stale ? 'STALE · REFRESH' : '',status?.lastRefresh ? mailTime(status.lastRefresh) : ''].filter(Boolean).join(' · '))
   say('mailTitle',mail.room ? roomName(mail.room) : 'INBOX')

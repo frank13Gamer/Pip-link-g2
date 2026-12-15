@@ -1,6 +1,6 @@
-# ROB-CO Link 3.9 for Android
+# ROB-CO Link 3.10 for Android
 
-[Download the test APK](ROB-CO-Link-3.9-test.apk) · [Checksums and device checks](../docs/device-checks.md)
+[Download the test APK](ROB-CO-Link-3.10-test.apk) · [Checksums and device checks](../docs/device-checks.md)
 
 ROB-CO Link brings the active Android player to Pip-Link’s RADIO tab. It also provides the phone finder, rear flashlight and optional offline speech. One service runs on the same phone as Even. Glance Companion is no longer required.
 
@@ -42,4 +42,4 @@ The helper reports the current media session package and its Android label when 
 
 Start the bridge, pair with Even and allow notifications. Choose a destination in Pip-Link MAP, tap OPEN GOOGLE MAPS and tap the Android notification. The helper targets Google Maps when installed and otherwise uses the system URL handler. This handoff needs no API key.
 
-Set up optional [road maps and route previews](../docs/navigation.md) in Pip-Link → SYSTEM → KEYS. ROB-CO Link 3.9 removes the temporary Routes key and preview endpoint. Upgrade both apps together. A previous session-only key cannot be migrated. Use a restricted browser key for Maps JavaScript and Routes. Google requests may incur charges.
+Set up optional [road maps and route previews](../docs/navigation.md) in Pip-Link → SYSTEM → KEYS. ROB-CO Link 3.10 removes the temporary Routes key and preview endpoint. Upgrade both apps together. A previous session-only key cannot be migrated. Use a restricted browser key for Maps JavaScript and Routes. Google requests may incur charges.

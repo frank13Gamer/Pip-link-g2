@@ -1,3 +1,23 @@
+// Only display local copy, never echo a provider error or draft.
+export function beeperIssue(code: string) {
+  switch (code) {
+    case 'SEND_DENIED': return 'Grant SEND in ROB-CO'
+    case 'READ_DENIED': return 'Grant READ in ROB-CO'
+    case 'PROVIDER_SECURITY': return 'Access blocked · check Beeper settings'
+    case 'DISABLED': return 'Enable Beeper in ROB-CO'
+    case 'UNAVAILABLE': return 'Beeper provider unavailable'
+    case 'INVALID_ROOM': return 'Reopen chat from inbox'
+    case 'INVALID_TEXT': return 'Edit reply · 1–320 characters'
+    case 'DUPLICATE': return 'Retry blocked · check Beeper'
+    case 'STORAGE': return 'Check ROB-CO storage'
+    case 'NULL_INSERT': return 'No receipt · check Beeper'
+    case 'BAD_RECEIPT': return 'Invalid receipt · check Beeper'
+    case 'QUERY_FAILED': return 'Beeper read failed'
+    case 'INVALID_REQUEST': return 'Review reply again'
+    default: return 'Provider error · check Beeper'
+  }
+}
+
 export type Privacy = 'FULL' | 'PRIVATE' | 'OFF'
 export type Preferences = { privacy: Privacy; replies: string[]; observe: boolean }
 export const defaults: Preferences = {
@@ -93,7 +113,7 @@ export class Inbox {
     const key = this.key(),
       version = this.version
     if (!key) {
-      this.reset('Pair ROB-CO Link 3.9')
+      this.reset('Pair ROB-CO Link 3.10')
       return false
     }
     const controller = new AbortController()
@@ -119,7 +139,7 @@ export class Inbox {
       if (!data.enabled || !data.available || !data.read) {
         this.reset(
           data.error
-            ? 'Check Beeper access'
+            ? beeperIssue(data.error)
             : !data.enabled
               ? 'Enable Beeper in ROB-CO'
               : !data.available
