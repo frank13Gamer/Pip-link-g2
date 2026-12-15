@@ -132,6 +132,16 @@
       <div class="msg" id="torchMsg"></div>
       <div class="msg" id="utilMsg"></div>
       <div class="sub">The flashlight shuts off after two minutes.</div>
+      <h2>CLOCK</h2>
+      <h2>FOCUS SESSION</h2>
+      <div class="sub">Finish a session for 15 XP and 15 Caps. Complete a quest and a habit today for 5 extra XP.</div>
+      <div id="focusClock"></div>
+      <h2>COUNTDOWN</h2>
+      <div id="timerClock"></div>
+      <h2>STOPWATCH</h2>
+      <output id="elapsed"></output>
+      <div class="row"><button id="swGo">START</button><button id="lap">LAP</button><button id="swReset">RESET</button></div>
+      <div id="lapTimes" class="sub"></div>
     </section>
     <section data-tab="DATA" data-label="QUESTS" hidden>
       <h2>QUEST LOG <span id="questCount"></span></h2>
@@ -201,17 +211,6 @@
       <div class="row"><textarea id="icsText" rows="4" placeholder="...or paste the .ics text here"></textarea></div>
       <div class="row"><button id="icsImport">IMPORT CALENDAR FILE</button><button id="icsClear">CLEAR IMPORTED</button></div>
       <div class="msg" id="icsMsg"></div>
-    </section>
-    <section data-tab="DATA" data-label="CLOCK" hidden>
-      <h2>FOCUS SESSION</h2>
-      <div class="sub">Finish a session for 15 XP and 15 Caps. Complete a quest and a habit today for 5 extra XP.</div>
-      <div id="focusClock"></div>
-      <h2>COUNTDOWN</h2>
-      <div id="timerClock"></div>
-      <h2>STOPWATCH</h2>
-      <output id="elapsed"></output>
-      <div class="row"><button id="swGo">START</button><button id="lap">LAP</button><button id="swReset">RESET</button></div>
-      <div id="lapTimes" class="sub"></div>
     </section>
     <section data-tab="DATA" data-label="FIELD" hidden>
       <h2>FIELD LOG · GAME ONLY</h2>
