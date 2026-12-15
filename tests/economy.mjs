@@ -382,6 +382,15 @@ test('optional first completion rolls only once and injuries persist until free 
   assert.equal(expedition(draft, 'rest', draft.economy.serial), undefined)
 })
 
+test('quest hazards can award a random field supply', async () => {
+  const { rollHazard } = await import('../src/condition.ts')
+  const rolls=[0,0.9,0,0.5]
+  const hit=rollHazard({},true,()=>rolls.shift())
+  assert.equal(hit.loot,'water')
+  assert.equal(hit.damage,5)
+  assert.equal(hit.radiation,5)
+})
+
 test('AID logs one use, rejects stale retries and keeps collectibles inert', () => {
   const w = player(120)
   migrate(w)
