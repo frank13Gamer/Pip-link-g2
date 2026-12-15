@@ -3070,7 +3070,7 @@ function libraryView(bay: Bay) {
       tool.name,
       () => {
         if (tool.id === 'clock') {
-          if (phone) openPhone('DATA', 'CLOCK')
+          if (phone) openPhone('INV', 'UTILS')
           else {
             holo = 'clock'
             hcur.clock = 0
@@ -4525,10 +4525,9 @@ function execVoice(c: VoiceCmd, exact = false): string {
       } else {
         setTab(T.INV)
         const index = ['gear','apparel','aid'].indexOf(name)
-        invSec = name === 'utilities' ? 4 : index >= 0 ? index : 3
+        invSec = name === 'utilities' || name === 'clock' ? 4 : index >= 0 ? index : 3
         holo = invSec === 4 ? 'utils' : invSec === 3 ? name as Holo : 'menu'
-        if (name === 'clock') openPhone('DATA','CLOCK')
-        else openPhone('INV', name === 'utilities' ? 'UTILS' : name.toUpperCase())
+        openPhone('INV', name === 'utilities' || name === 'clock' ? 'UTILS' : name.toUpperCase())
       }
       return name.toUpperCase()
     }
