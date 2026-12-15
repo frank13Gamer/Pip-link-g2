@@ -1,11 +1,11 @@
-# MAP field guide · 0.24.0 test build
+# MAP field guide · 0.25.0 test build
 
 **SYSTEM → MAPS → Map Provider** selects the source. New installs use Mapbox. An older save with a Google Maps key starts on Google. An explicit choice always wins. Switching providers clears the preview and keeps your destination. Stop active guidance before switching. No automatic provider fallback occurs.
 
 | Source | Phone | G2 and limits |
 | --- | --- | --- |
 | Mapbox | GL JS street map, address lookup, walking or traffic-aware driving, route options when returned | Online token required for phone. G2 shows speed and optional local OSM streets. Follow the phone for directions. |
-| OpenStreetMap | Local road extract and optional local OSRM routing by coordinate | Road names, heading, route and turns. Without local streets, OSRM provides a route-only plot. No traffic or address service. |
+| OpenStreetMap | Automatic nearby roads or imported streets and optional local OSRM routes by coordinate | Road names, heading, route and turns. Without local streets, OSRM provides a route-only plot. No traffic or address service. |
 | Google Maps Platform | Separate Google map and Routes integration via SYSTEM → API MANAGER | Text cues only. Optional Android Google Maps notification sharing is limited to this source. |
 | TomTom | Unavailable pending a licensed map renderer and routing integration | No requests or fallback |
 | MapTiler | Unavailable pending style, credentials and a compatible routing configuration | No requests or fallback |
@@ -23,9 +23,22 @@
 - **Google** requires a separate restricted browser key for Maps JavaScript and Routes. Legacy entries are unencrypted until you select ENCRYPT. Remove the key under SYSTEM → API MANAGER. Review [Routes policies](https://developers.google.com/maps/documentation/routes/policies) and [service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) before distributing. Google content stays separate from local road rendering. OPEN GOOGLE MAPS is an explicit external handoff independent of the provider selector.
 - Use low quotas and billing alerts. Requests are user initiated except for opt-in rerouting and map updates. The sandbox may omit a referrer. Keep restrictions in place if loading fails. Confirm WebGL and permitted origins in Even. Neither paid service has been device-tested here.
 
+## Automatic streets
+
+1. In **SYSTEM → MAPS**, select OpenStreetMap or enable **G2 · independent OSM streets** with Mapbox. Existing local atlas users keep imported mode on upgrade.
+2. Select **Automatic OSM roads**, the default for new installs. Choose the server and enable **Allow nearby road requests**. The server receives GPS-derived bounding boxes from which it can infer your position, including when the map moves. Standalone Chromium can use a manually entered OSM preview origin. Changing servers requires granting access again.
+3. Open **MAP → NAVIGATOR → VIEW GUIDANCE** on G2. A fresh position starts the request. STREETS and HIGHWAYS change scale. Use 2D for north-up and 3D for heading-up with a valid bearing. The number beside the credit is the nominal vertical half-range. The phone sample uses the first road in the data. It does not represent live GPS.
+4. Choose **Light detail** or POWER SAVER for smaller requests, fewer points and longer intervals. **Off** removes the street background. The G2 MAP toggle hides the image, including any local route. **CLEAR CACHE** drops automatic data and disables requests. Importing a file selects offline mode. **UNLOAD** drops the imported file.
+
+The query starts at ±800 m, refreshes after 300 m movement and doubles its radius at wide zoom. Light mode uses ±600 m and 400 m movement. Walking includes paths, footways, steps and cycleways. Driving retains residential and service access. Very high latitudes above 85° are unsupported. Wide views can extend beyond available data.
+
+Only one query runs at a time. Two bounded areas stay in memory, each limited to 6 MB of input and 100,000 points. A worker parses geometry. Refresh eligibility expires after 15 minutes. The last usable area stays visible during refresh or failure. Read the cache age, approximate coverage, error and retry time in MAP. Missing coverage can leave just the local route. Requests stop when the map is inactive. Active route guidance keeps its own GPS policy.
+
+[Overpass](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) is shared infrastructure. The server list offers overpass-api.de, overpass.private.coffee and local HTTP on 127.0.0.1:5002. No automatic rotation. Respect each operator’s policy. Use your own server or an offline extract for recurring navigation or deployment at scale. Requests are at least 30 seconds apart (60 in Light), time out at 22 seconds and back off with jitter and Retry-After. No public tiles are downloaded. Road data © OpenStreetMap contributors under ODbL.
+
 ## Mapbox display boundary
 
-In 0.24.0, Mapbox owns the phone route. For an independent street background, enable **G2 · local OSM streets** in SYSTEM → MAPS. Import a licensed OSM road extract for this session. The sample shows the first road at G2 resolution. With live GPS the glasses follow the current position. STREETS and HIGHWAYS change scale. Use 2D for north-up and 3D for heading-up when a bearing is available. Toggle the layer off for speed and status. No local coverage means you need a matching extract. Directions stay on the phone.
+Mapbox owns the phone route. The G2 street layer uses only independent OSM geometry, position and heading. No Mapbox results enter the road query or local overlay.
 
 The glasses show GPS speed and a reminder to use the phone. Loading roads in OpenStreetMap and switching back to Mapbox cannot start a parallel OSRM route. To see streets and turns on G2, stop guidance and explicitly select OpenStreetMap.
 
@@ -41,7 +54,7 @@ With approval, verify the live viewport against the phone, including labels, mar
 
 *Chromium at 390 CSS pixels, manual planning coordinates, no GPS. Data [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), via [Geofabrik](https://download.geofabrik.de/europe/monaco.html).*
 
-Use a small, licensed OSM extract. Keep contributor credit visible and meet ODbL requirements if sharing a database or derived data. No public tile server or tile caching is involved. Select a GeoJSON FeatureCollection of highway LineStrings under SYSTEM → MAPS (6 MB, 100,000 points maximum). Streets stay in memory until unload or restart. To reproduce the test, download monaco-latest.osm.pbf from Geofabrik, install the Python osmium package and run the following from the repo.
+For optional offline roads use a small, licensed OSM extract. Keep contributor credit visible and meet ODbL requirements if sharing a database or derived data. No public tile server or tile caching is involved. Select a GeoJSON FeatureCollection of highway LineStrings under SYSTEM → MAPS (6 MB, 100,000 points maximum). Streets stay in memory until unload or restart. To reproduce the test, download monaco-latest.osm.pbf from Geofabrik, install the Python osmium package and run the following from the repo.
 
 ```sh
 python scripts/osm-roads.py monaco-latest.osm.pbf > roads.geojson
@@ -70,3 +83,8 @@ Both views use the standalone player connection. Disconnection leaves BACK avail
 ## Feasibility and release checks
 
 The [Even display guide](https://hub.evenrealities.com/docs/build/display) describes a 576 × 288 display, 4-bit grayscale and image containers up to 288 × 144. Pip-Link uses a 288 × 144 PNG, serializes image updates and spaces changed frames by at least 1.4 seconds in STANDARD, 2.4 seconds in POWER SAVER (1.4 during guidance) or 1 second in MAX PERFORMANCE. Text can update independently. Phone timing measures the SDK call, not delivery. Measure visible lag on G2. Check the [network allowlist](https://hub.evenrealities.com/docs/build/networking) against actual requests. Even requires explicit origins. WebView sandbox, provider access, billing and hardware behavior remain unverified.
+
+
+## Testing automatic streets locally
+
+Run the two Monaco routers above and a real Overpass interpreter with the same Monaco data at http://127.0.0.1:5002/api/interpreter. Allow the local browser origin. Run `python tests/local_maps.py /path/to/roads.geojson --overpass` after building. To include the optional geometry regression set `PIP_OVERPASS_JSON` to a real walking query JSON result around 43.7384,7.4246 containing both footways and car roads when running `npm test`.

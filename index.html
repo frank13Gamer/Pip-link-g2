@@ -267,6 +267,7 @@
       <div id="alternatives" class="row"></div>
       <iframe id="road" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="Provider road map" hidden></iframe>
       <div class="row" id="roadScale" hidden><button id="cityRoads">STREETS</button><button id="highways">HIGHWAYS</button></div>
+      <div class="sub" id="nearbyState"></div>
       <div class="sub" id="mapTiming"></div>
       <div class="row"><a id="directions" target="_blank" rel="noopener noreferrer" hidden>OPEN GOOGLE MAPS ↗</a></div>
       <div id="handoff" role="status"></div>
@@ -275,7 +276,7 @@
       <div role="status" id="routeStatus"></div>
       <h2>FAVORITES</h2><ul id="favorites"></ul>
       <h2>RECENT</h2><ul id="recentPlaces"></ul><button id="clearRecent">CLEAR RECENT</button>
-      <div class="row"><button id="mapHud">SHOW ON G2</button><button id="mapMode">G2 · ROUTE + TURNS</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · TILTED</option></select></div>
+      <div class="row"><button id="mapHud">SHOW ON G2</button><button id="mapMode">G2 · ROUTE + TURNS</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · HEADING UP</option></select></div>
       <div class="sub">Set up before travel. Opening Maps shares the destination. Selecting a saved place requests a preview. Routes share origin and destination with the selected service and may incur charges. Walking routes may omit safe paths. Follow posted signs.</div>
       <div class="row"><button id="connectRoad">LOAD ROAD MAP</button><button id="mapSetup">API MANAGER</button></div>
       <div class="sub">STOP unloads the map. Road signs and conditions take priority over directions.</div>
@@ -352,14 +353,27 @@
       <h2>MAPS // SIGNAL SOURCE</h2>
       <label>Map Provider <select id="provider"></select></label>
       <p id="providerStatus" role="status"></p>
-      <label id="atlasOpt"><input type="checkbox" id="useAtlas"> G2 · local OSM streets with Mapbox phone guidance</label>
+      <label id="atlasOpt"><input type="checkbox" id="useAtlas"> G2 · independent OSM streets. Mapbox route and turns stay on phone.</label>
       <div id="osmConfig">
-        <h2>FIELD ATLAS · LOCAL DATA</h2>
-        <p>Load an OSM road extract for this session. GeoJSON LineStrings with highway tags, up to 6 MB. Only import data licensed for this use.</p>
+        <h2>G2 // STREET SOURCE</h2>
+        <select id="roadSource" aria-label="Street source">
+          <option value="auto">Automatic OSM roads</option>
+          <option value="file">Imported offline roads</option>
+          <option value="off">Off · no streets</option>
+        </select>
+        <div id="onlineRoads">
+          <p>Overpass receives a bounding box around your position. No API key. For frequent navigation use a local server or offline file.</p>
+          <label>Overpass server <select id="roadHost"></select></label>
+          <label><input id="roadConsent" type="checkbox"> Allow nearby road requests while MAP is open</label>
+          <label><input id="roadLight" type="checkbox"> Light detail · smaller area, fewer requests</label>
+          <button id="clearRoads">CLEAR CACHE</button>
+          <p id="cacheState" role="status"></p>
+        </div>
+        <p>Optional offline fallback · load a licensed OSM GeoJSON file with highway LineStrings (6 MB / 100,000 points). Import switches to offline roads.</p>
         <input type="file" id="atlas" accept=".json,.geojson"><button id="dropAtlas">UNLOAD</button>
         <p id="atlasState"></p>
         <div id="atlasProof" hidden>
-          <p>G2 FORMAT · first road in file · no live GPS or route</p>
+          <p>G2 FORMAT · first road in data · no live GPS or route</p>
           <canvas id="atlasSample" width="288" height="144" style="max-width:100%;background:black"></canvas>
         </div>
         <p id="osrmHelp" class="sub">Run OSRM separately on this phone. Driving uses port 5000 and walking uses 5001. Neither service is included. No public tile server.</p>

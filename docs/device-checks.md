@@ -1,8 +1,15 @@
-# G2 test sheet · Pip-Link 0.24.0
+# G2 test sheet · Pip-Link 0.25.0
 
-**Status** — v0.24.0 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
+**Status** — v0.25.0 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
 
 Record the Even app version, G2 firmware, phone model and OS, input device, package hash, and any failing steps. Never include keys, pairing codes, raw saves or precise coordinates in issue reports.
+
+## 0.25.0 · [Automatic roads](https://github.com/frank13Gamer/Pip-link-g2/issues/53)
+
+- [ ] With no file loaded, follow [Automatic streets](navigation.md#automatic-streets). Check for no requests before consent, readable G2 streets, position, scale, heading and full attribution after a GPS fix. Record app, phone and firmware versions.
+- [ ] As a passenger check movement, rapid zoom, 2D and 3D, poor GPS, network loss, cached display, retry and recovery. Check status without sharing location. Try Light detail and POWER SAVER. Compare battery, memory, image size and visible lag against the SDK timing.
+- [ ] Hide MAP, background the app, disconnect G2 and stop guidance. Check request cancellation, reconnect and no late image replacing a newer view. Clear cache and try imported roads with the network off.
+- [ ] Verify OSM + OSRM turns, destination and arrival. For Mapbox verify streets only with phone guidance. Check Google isolation and unavailable providers.
 
 ## 0.24.0 · Permission and map checks
 
@@ -12,7 +19,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 1 · Startup and controls
 
-- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.24.0. Repeat with a press during boot.
+- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.25.0. Repeat with a press during boot.
 - [ ] Try swipes, press, double press and long press from the temple and ring if available. While hidden, swipes and single presses should do nothing. Double press should restore the same tab.
 - [ ] Check long quest names, dates, media titles, menus and the overlay for clipping. Note delays or dropped inputs, especially during quick tab switches.
 - [ ] Cycle all seven tabs. Confirm every label stays visible without scrolling, the selection moves and the right-hand date and clock fit.
@@ -147,12 +154,12 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ### Local build record
 
-Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. Chromium checked quest editing and profile persistence. All 62 Node tests passed, including power transitions, HUD changes, supply awards, local geometry isolation, inbox visibility, AID transaction replay and collectible restrictions, provider preference, identity, token encryption, wardrobe coverage, injury recovery, Signal Lock, idempotent archive awards, message review, privacy, navigation control availability, key migration, menu placement, status toggling, turn marker spacing, image queue handling, condition migration, recovery, speech confidence safeguards, route geometry, Friday rollover, DST, timezones and delayed rewards. Chromium checked that a missing Mapbox token never triggered local routing. The optional local layer produced a 288 × 144 PNG without a second routing request. With OpenStreetMap selected it verified Monaco street and route pixels and zoom changes. Chromium checked deferred panels and inbox reopening without a bridge. A ten-quest browser run counted 645 added DOM nodes versus 2,370 on 0.22.0. This measures editor work only. Chromium also checked tracker migration, double confirmation of Buffout through AID, unchanged counters, duplicate marker names, list selection, saved injury recovery and real OSRM car and foot previews with a Monaco road extract. In 0.21.0 Chromium retained a bought list item and completed note across a 0.20.0 → 0.21.0 upgrade and a second reload. Checks also covered HOLO purchases, challenge results, immediate reload after editing, empty saves, storage exhaustion during purchase and consumption, double confirmation, migration, corrupt-save protection and buying, equipping and restoring outfits. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. ROB-CO Link 3.10 compiled against Android SDK 34. Kotlin permission and receipt policy checks passed. The APK manifest declares READ and SEND. APK signatures v1, v2 and v3 verified. The signing certificate matches the 3.9 test APK. Previously a real Lisbon Open-Meteo response was used to check browser rendering of all three panels. Beeper queries and sends, hardware, live speech, media sessions, Mapbox and Google Maps remain unchecked.
+Clean npm install, TypeScript, Vite, progression, command and header tests and Chromium editor checks passed. Chromium checked quest editing and profile persistence. All 66 Node tests passed with real Monaco Overpass geometry, including power transitions, HUD changes, supply awards, local geometry isolation, inbox visibility, AID transaction replay and collectible restrictions, provider preference, identity, token encryption, wardrobe coverage, injury recovery, Signal Lock, idempotent archive awards, message review, privacy, navigation control availability, key migration, menu placement, status toggling, turn marker spacing, image queue handling, condition migration, recovery, speech confidence safeguards, route geometry, Friday rollover, DST, timezones and delayed rewards. Chromium checked that a missing Mapbox token never triggered local routing. Chromium queried a local Overpass 0.7.62.11 database with a manual Monaco preview origin, checked the PNG, zoom and cache clear. Public endpoint checks returned errors or timed out. The optional local layer produced a 288 × 144 PNG without a second routing request. With OpenStreetMap selected it verified Monaco street and route pixels and zoom changes. Chromium checked deferred panels and inbox reopening without a bridge. A ten-quest browser run counted 645 added DOM nodes versus 2,370 on 0.22.0. This measures editor work only. Chromium also checked tracker migration, double confirmation of Buffout through AID, unchanged counters, duplicate marker names, list selection, saved injury recovery and real OSRM car and foot previews with a Monaco road extract. In 0.21.0 Chromium retained a bought list item and completed note across a 0.20.0 → 0.21.0 upgrade and a second reload. Checks also covered HOLO purchases, challenge results, immediate reload after editing, empty saves, storage exhaustion during purchase and consumption, double confirmation, migration, corrupt-save protection and buying, equipping and restoring outfits. The browser layout checks covered 320, 390 and 960 px widths. Two EvenHub CLI 0.3.1 builds matched byte for byte. The registry lookup failed, so the CLI used its bundled SDK 0.0.16 mapping to Even app 2.2.10. Recheck compatibility online before release. ROB-CO Link 3.10 compiled against Android SDK 34. Kotlin permission and receipt policy checks passed. The APK manifest declares READ and SEND. APK signatures v1, v2 and v3 verified. The signing certificate matches the 3.9 test APK. Previously a real Lisbon Open-Meteo response was used to check browser rendering of all three panels. Beeper queries and sends, hardware, live speech, media sessions, Mapbox and Google Maps remain unchecked.
 
 SHA-256
 
 ```text
-3cd13e917042126cd79fcbbce1fb71811dc085096ff1c8c779d8dc22c74b45f4  pipboy-task-io.ehpk
+a635a5accbea22dfb9b1b9315cc1cae3ff06e01c57da40a6ecf9b4f81d3b68b1  pipboy-task-io.ehpk
 70a45ea8a0d6f91215a1f592c614ff38592571e69c84440b8d72e13584790679  android-torchbridge/ROB-CO-Link-3.10-test.apk
 ```
 

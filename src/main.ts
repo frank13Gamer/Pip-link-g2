@@ -1,3 +1,5 @@
+import { Nearby, endpoints } from './nearby'
+import { fetchRoads } from './roadFetch'
 import { atlasMode } from './providers'
 import { services as registry, masked, probe, type Credential } from './services'
 import { locationChange, powerPolicy, profile, profiles, type Profile } from './power'
@@ -69,6 +71,10 @@ type AidItem = { id: number; name: string; target: number; count: number; day: s
 type Save = {
   power?: Profile
   mapProvider?:Provider
+  roadSource?: 'auto' | 'file' | 'off'
+  allowRoads?: boolean
+  roadLight?: boolean
+  roadHost?: string
   boxAtlas?: boolean
   lockedKeys?: Partial<Record<Service,LockedToken>>
   lockedBox?:LockedToken
@@ -173,6 +179,7 @@ async function load(): Promise<Save> {
 }
 const S: Save = await load()
 S.power = profile(S.power)
+S.roadSource ??= S.boxAtlas ? 'file' : 'auto'
 S.keys = inEven ? migrateKeys(S.keys, S.voice.preset, S.voice.key) : {}
 S.voice.key = ''
 const unlocked: Keys = {}
@@ -1667,6 +1674,51 @@ const selectedProvider = () => preference(S.mapProvider, !!(keyFor("maps") || S.
 const sourceInfo = () => providers[selectedProvider()]
 let boxToken = ''
 let atlas: Street[] = []
+const nearby = new Nearby()
+let imported: Street[] = []
+const noRoads: Street[] = []
+const autoRoads = () => S.roadSource === 'auto' && S.allowRoads === true
+const roadHost = () => endpoints.find(e=>e===S.roadHost) ?? endpoints[0]
+const roadLight = () => !!S.roadLight || S.power === 'POWER SAVER'
+function refreshRoads() {
+  if (!autoRoads() || layer()==='off') { nearby.stop(); return }
+  const active = power().viewing && !S.turnsOnly && !stopped &&
+    (localMap() || (linked() && !hidden && tab===T.MAP && mapPage==='navigator'))
+  // Only a manually supplied origin can drive a standalone browser preview.
+  const center = inEven ? fix && fresh() ? origin(fix) : undefined : localMap() ? previewOrigin : undefined
+  if (!active || !center || !navigator.onLine || Math.abs(center.lat)>85) {
+    nearby.stop()
+    roadStatus(!active?'PAUSED':!center?'WAITING FOR GPS':Math.abs(center.lat)>85?'OUTSIDE COVERAGE':'OFFLINE')
+    return
+  }
+  const area = {center, mode:travelMode, wide:mapScale>1, light:roadLight(), endpoint:roadHost()}
+  const ticket = nearby.begin(area,Date.now())
+  applyNearby()
+  roadStatus('')
+  if (ticket) void fetchRoads(nearby,area,ticket).then(valid=>{
+    if (!valid) return
+    applyNearby()
+    roadStatus()
+    renderMapPanel()
+    void render()
+  })
+}
+function applyNearby() {
+  const roads=nearby.roads ?? noRoads
+  if (atlas!==roads) setAtlas(roads)
+}
+let lastRoadState=''
+function roadStatus(state=lastRoadState) {
+  lastRoadState=state
+  const text = S.roadSource==='off' ? 'ROADS OFF' : S.roadSource==='file' ?
+    imported.length ? 'OFFLINE FILE' : 'IMPORT ROADS' :
+    !S.allowRoads ? 'ENABLE IN SYSTEM → MAPS' : state ?
+      state+(nearby.roads?' · CACHED':'') : nearby.describe(Date.now())
+  say('cacheState',text)
+  say('nearbyState',layer()==='off'?'':'OSM · '+text)
+  return text
+}
+
 let mapScale = 1
 let fromList: ReturnType<typeof destination> | undefined
 let previewOrigin: Point | undefined
@@ -1842,12 +1894,13 @@ const radiusForAtlas = () => (travelMode === 'walking' ? 140 : 420) * mapScale
 const plotRadius = () => (travelMode === 'walking' ? 140 : 420) * ((progress?.turn ?? Infinity)<75 ? .55 : 1) * mapScale
 function routeStrip(c: CanvasRenderingContext2D, pos: AppLocation) {
   if (layer() === 'streets') {
-    schematic(c, undefined, origin(pos), tilted() ? '3d' : '2d', direction(), radiusForAtlas(), undefined, atlas, true)
+    schematic(c, undefined, origin(pos), tilted() ? '3d' : '2d', direction(), radiusForAtlas(), undefined, atlas, true,undefined,roadLight())
     return
   }
-  schematic(c, plotRoute(), origin(pos), tilted() ? '3d' : '2d', direction(), plotRadius(), progress, atlas,true,localDestination())
+  schematic(c, plotRoute(), origin(pos), tilted() ? '3d' : '2d', direction(), plotRadius(), progress, atlas,true,localDestination(),roadLight())
 }
 function clearRoute() {
+  nearby.stop()
   routeRequest?.abort()
   routeRequest=undefined
   previewOrigin=undefined
@@ -2044,7 +2097,7 @@ function mapText(): string {
     if (selectedProvider() === 'mapbox') {
       const status = stopped ? 'STOPPED' : !fresh() ? 'CHECK GPS' :
         navigating ? 'GUIDANCE ON PHONE' : route ? 'PREVIEW ON PHONE' : 'OPEN MAP ON PHONE'
-      return ['MAPBOX  //  PHONE MAP', spd, status, S.boxAtlas ? !atlas.length ? 'LOAD LOCAL ATLAS' : S.turnsOnly ? 'ATLAS OFF' : 'WAITING FOR GPS' : 'OPT IN TO LOCAL ATLAS',
+      return ['MAPBOX  //  PHONE MAP', spd, status, S.boxAtlas ? !atlas.length ? roadStatus() : S.turnsOnly ? 'ATLAS OFF' : 'WAITING FOR GPS' : 'OPT IN TO LOCAL ATLAS',
         'PRESS FOR NAVIGATOR', panelOpen ? playerLine() : ''].join('\n')
     }
     if (route && navigating && (!localMap() || S.turnsOnly || panelOpen)) {
@@ -2055,7 +2108,7 @@ function mapText(): string {
     const turn = selectedProvider()==='google' && !route && !fromList && fieldFresh() && directions
     const status = stopped ? 'STOPPED' : !fresh() ? (weakFix ? 'GPS WEAK' : 'WAITING FOR GPS') : 'NAVIGATOR'
     return [status + '   ' + spd, ...wrapPx(turn || fromList?.label || activePlace || routeInput.value || 'Set destination on phone', BODY_PX, 3),
-      fitPx(turn || route ? sourceInfo().credit : $('routeStatus').textContent || '',BODY_PX), 'PRESS FOR NAVIGATOR'].join('\n')
+      fitPx(localMap() && !S.turnsOnly ? roadStatus() : turn || route ? sourceInfo().credit : $('routeStatus').textContent || '',BODY_PX), 'PRESS FOR NAVIGATOR'].join('\n')
   }
   const tracked = S.waypoints.find((w) => w.id === S.trackedId)
   let trackLine = 'PRESS MARKER TO PREVIEW'
@@ -2238,7 +2291,7 @@ function navContent(): Record<number, string> {
     [C.cmp]: plotRejected ? 'MAP SEND FAILED · RETRYING' : panelOpen && liveRoute() ? playerLine() : fitPx(then ? 'Then  ' + then : 'PRESS FOR NAVIGATOR', 560),
     [C.clk]: [mph(fix?.speed) + ' MPH', (route ? fmtDist(p?.remaining ?? route.length) : 'OSM') + (duration == null ? '' : ' · ' + duration + ' MIN'),
       duration == null ? 'ETA --' : 'ETA ' + time(Date.now() + p!.seconds * 1000)].map(x=>fitPx(x,272)).join('\n'),
-    [C.foot]: time(Date.now()) + '  GPS',
+    [C.foot]: fitPx((tilted() && direction()==null ? 'N UP · ' : '') + roadStatus(),272),
   }
 }
 function navObjects() {
@@ -2381,8 +2434,12 @@ async function syncImages() {
   if (laidOut === 'map' && fix) {
     const pos = fix
     const key = frameKey(pos)
-    if (imageBusy || document.hidden || !hasPlot() || imgSent[11] === key || Date.now() - lastMapSend < power().frame)
+    if (imageBusy || document.hidden || !hasPlot() || imgSent[11] === key) return
+    const delay = lastMapSend + power().frame - Date.now()
+    if (delay>0) {
+      imageTimer=window.setTimeout(requestFrame,delay)
       return
+    }
     lastMapSend = Date.now()
     imageBusy = true
     try {
@@ -2439,6 +2496,7 @@ async function syncImages() {
 async function render() {
   if (created !== 0) return
   if (mail && !mailVisible() && !sending) closeInbox()
+  refreshRoads()
   if (!power().display) return
   dirty = true
   await requestHud()
@@ -3887,7 +3945,14 @@ function providerUI() {
   say('boxState', boxToken ? masked(boxToken) : S.lockedBox ? 'LOCKED' : 'EMPTY')
   $('atlasOpt').hidden = id !== 'mapbox'
   $<HTMLInputElement>('useAtlas').checked = !!S.boxAtlas
-  $('atlasProof').hidden = layer() !== 'streets' || !atlas.length
+  $('atlasProof').hidden = !atlas.length
+  $<HTMLSelectElement>('roadSource').value = S.roadSource!
+  $<HTMLSelectElement>('roadHost').value = roadHost()
+  $<HTMLInputElement>('roadConsent').checked = !!S.allowRoads
+  $<HTMLInputElement>('roadLight').checked = !!S.roadLight
+  $('onlineRoads').hidden = S.roadSource !== 'auto'
+  $('dropAtlas').hidden = !imported.length
+  roadStatus()
   $('osrmHelp').hidden = !localMap()
   $('osmConfig').hidden = layer() === 'off'
   $('googleSetup').hidden = id !== 'google' && id !== 'mapbox'
@@ -3905,7 +3970,7 @@ function providerUI() {
   )
   say('providerShortcut', info.name + ' · SETTINGS')
   say('sourceLimit', info.detail)
-  say('atlasState', atlas.length ? atlas.length + ' local roads loaded' : localMap() ? 'No streets loaded · route only' : 'Load local streets for G2')
+  say('atlasState', atlas.length ? atlas.length + (autoRoads() ? ' nearby roads' : ' local roads loaded') : S.roadSource==='file' ? 'Choose a GeoJSON file' : '')
   $('mapMode').hidden = layer() === 'off'
   $('osmCredit').hidden = layer() === 'off'
   $('localRoad').hidden = !localMap() || (!atlas.length && !route)
@@ -3922,6 +3987,7 @@ selector.onchange = () => {
   road.close()
   clearRoute()
   directions = ''
+  nearby.stop()
   S.mapProvider = preference(selector.value, false)
   say('providerNotice', 'Source changed · preview again before starting.')
   phoneFrame = ''
@@ -4003,11 +4069,40 @@ $('boxSet').onclick = () => void tokenAction('set')
 $('boxUnlock').onclick = () => void tokenAction('unlock')
 $('boxRemove').onclick = () => void tokenAction('remove')
 $('useAtlas').onchange = () => {
+  nearby.stop()
   S.boxAtlas = $<HTMLInputElement>('useAtlas').checked
   providerUI()
   changed()
 }
-function loadAtlas(data: Street[]) {
+const hostPicker = $<HTMLSelectElement>('roadHost')
+for (const url of endpoints) hostPicker.add(new Option(new URL(url).host,url))
+function switchRoads(clear=false) {
+  nearby.stop(clear)
+  setAtlas(S.roadSource==='file' ? imported : autoRoads() ? nearby.roads ?? noRoads : noRoads)
+  changed()
+}
+hostPicker.onchange = () => {
+  S.roadHost = hostPicker.value
+  S.allowRoads = false
+  switchRoads(true)
+}
+$('roadSource').onchange = () => {
+  S.roadSource=$<HTMLSelectElement>('roadSource').value as Save['roadSource']
+  switchRoads()
+}
+$('roadConsent').onchange = () => {
+  S.allowRoads=$<HTMLInputElement>('roadConsent').checked
+  switchRoads(!S.allowRoads)
+}
+$('roadLight').onchange = () => {
+  S.roadLight=$<HTMLInputElement>('roadLight').checked
+  switchRoads()
+}
+$('clearRoads').onclick = () => {
+  S.allowRoads=false
+  switchRoads(true)
+}
+function setAtlas(data: Street[]) {
   atlas = data
   if (data.length) {
     const canvas = $<HTMLCanvasElement>('atlasSample')
@@ -4026,18 +4121,20 @@ $('atlas').onchange = async () => {
   input.value = ''
   try {
     if (file.size > 6000000) throw Error()
-    loadAtlas(streets(await file.text()))
+    imported = streets(await file.text())
+    S.roadSource='file'
+    switchRoads()
     say('providerNotice', 'Local atlas loaded.')
   } catch {
     say('providerNotice', 'Check GeoJSON format, size and highway tags. Previous atlas retained.')
   }
 }
-$('dropAtlas').onclick = () => loadAtlas([])
+$('dropAtlas').onclick = () => { imported=[]; switchRoads() }
 $('connectRoad').onclick = () => {
   showMap()
   if (setupIssue()) return say('roadStatus', setupIssue())
   if (localMap())
-    return say('roadStatus', atlas.length ? 'Local streets loaded' : 'Load GeoJSON in SYSTEM → MAPS.')
+    return say('roadStatus', roadStatus())
   if (!fix || !fresh()) return say('roadStatus', 'Wait for GPS and retry.')
   if (road.ready) return road.recenter()
   road.connect(providerKey()!, origin(fix), undefined, selectedProvider() === 'mapbox')
@@ -4070,7 +4167,7 @@ function drawAtlas(pos: AppLocation | null) {
     !!pos +
     ':' +
     routeInput.value
-  if (key === phoneFrame || Date.now() - lastPhoneDraw < 450) return
+  if (key === phoneFrame || (phoneFrame && Date.now() - lastPhoneDraw < 450)) return
   phoneFrame = key
   lastPhoneDraw = Date.now()
   schematic(
@@ -4084,6 +4181,7 @@ function drawAtlas(pos: AppLocation | null) {
     atlas,
     !!pos,
     end,
+    roadLight(),
   )
 }
 
@@ -4106,6 +4204,7 @@ $('routePlayer').onclick = () => openPanel(!panelOpen)
 for (const [name,command] of navigationActions(true,true).slice(1))
   $('routeActions').append(btn(name,()=>routeCommand(command)))
 function renderMapPanel() {
+  refreshRoads()
   renderRouteRadio()
   if (document.hidden || routeInput.closest('section')?.hidden) return
   const pos = !hidden && !stopped && fresh() ? fix : null
@@ -4165,6 +4264,7 @@ $('clearRoute').onclick = () => {
 $('mapHud').onclick = showMap
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    nearby.stop()
     pendingPreview=false
     bootSkip=true
     void stopMotion()
