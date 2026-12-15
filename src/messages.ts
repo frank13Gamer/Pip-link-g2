@@ -64,6 +64,7 @@ export class Inbox {
   note = 'Refresh to connect'
   busy = false
   stale = true
+  private read?: AbortController
   private version = 0
   private revision = -1
   private host: string
@@ -76,6 +77,8 @@ export class Inbox {
   }
   reset(reason: string) {
     this.version++
+    this.read?.abort()
+    this.read = undefined
     this.busy = false
     this.chats = []
     this.history = []
@@ -94,6 +97,8 @@ export class Inbox {
       return false
     }
     const controller = new AbortController()
+    // An accepted send cannot be undone by leaving a screen.
+    if (action !== 'send') this.read = controller
     const timer = setTimeout(() => controller.abort(), 10000)
     this.busy = true
     if (action !== 'status') this.note = action === 'send' ? 'Sending…' : 'Loading…'
@@ -154,6 +159,7 @@ export class Inbox {
       return false
     } finally {
       clearTimeout(timer)
+      if (controller === this.read) this.read = undefined
       if (version === this.version) {
         this.busy = false
         this.update()
@@ -184,4 +190,9 @@ export function canConfirm(
     review.page + 3 >= review.lines.length &&
     review.lines.length > 0
   )
+}
+
+// Both views share a session. A hidden display alone cannot keep it alive.
+export function inboxVisible(background: boolean, phoneOpen: boolean, hudOpen: boolean) {
+  return !background && (phoneOpen || hudOpen)
 }

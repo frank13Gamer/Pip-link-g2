@@ -24,6 +24,7 @@ export function setupTerminal() {
         siblings.map(p => button(p.dataset.label!, () => show(p)))))
     }
     for (const b of sections.children) b.setAttribute('aria-pressed', String(b.textContent === page.dataset.label))
+    page.dispatchEvent(new Event('terminalshow', { bubbles: true }))
     window.scrollTo(0, 0)
   }
 

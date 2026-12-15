@@ -250,3 +250,12 @@ test('message privacy, unread ordering and text normalization',async()=>{
   assert.ok(priority({unreadCount:1,timestamp:0},{unreadCount:0,timestamp:10})<0)
   assert.equal(parseCommand('open messages').tab,'MSG')
 })
+
+test('the inbox needs a foreground page and at least one open view', async () => {
+  const {inboxVisible} = await import('../src/messages.ts')
+  assert.equal(inboxVisible(false,false,false),false)
+  assert.equal(inboxVisible(false,true,false),true)
+  assert.equal(inboxVisible(false,false,true),true)
+  assert.equal(inboxVisible(false,true,true),true)
+  assert.equal(inboxVisible(true,true,true),false)
+})
