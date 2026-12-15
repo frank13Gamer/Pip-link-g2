@@ -123,7 +123,10 @@ export function turnPins(points: (readonly number[])[], end: readonly number[], 
   return pins
 }
 
-// Only local OSRM geometry may share the OSM street layer.
+// Never project a phone vendor's geometry, even if the calling view changes mid-frame.
+export function streetRoute(candidate?: Route) {
+  return candidate?.plan.source === 'osm' ? candidate : undefined
+}
 export function schematic(
   c: CanvasRenderingContext2D,
   route: Route | undefined,
@@ -136,6 +139,7 @@ export function schematic(
   position = true,
   destination?: Point,
 ) {
+  if (route && !streetRoute(route)) throw Error('Incompatible route for local atlas')
   const { width: w, height: h } = c.canvas
   const scale = (h - 22) / 2
   const point = (p: Point) => {
@@ -145,8 +149,7 @@ export function schematic(
   c.save()
   c.clearRect(0, 0, w, h)
   c.translate(w / 2, scale)
-  const local = !route || route.plan.source === 'osm'
-  const visible = local && drawStreets(c, roads, origin, range, point)
+  const visible = drawStreets(c, roads, origin, range, point)
   if (route) {
     c.lineWidth = w > 144 ? 6 : 4
     c.lineJoin = 'round'

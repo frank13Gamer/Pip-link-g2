@@ -1,10 +1,10 @@
-# MAP field guide · 0.22.1 test build
+# MAP field guide · 0.22.2 test build
 
 **SYSTEM → MAPS → Map Provider** selects the source. New installs use Mapbox. An older save with a Google Maps key starts on Google. An explicit choice always wins. Switching providers clears the preview and keeps your destination. Stop active guidance before switching. No automatic provider fallback occurs.
 
 | Source | Phone | G2 and limits |
 | --- | --- | --- |
-| Mapbox | GL JS street map, address lookup, walking or traffic-aware driving, route options when returned | Phone guidance only. G2 shows the user-entered destination and speed. Online, token required. |
+| Mapbox | GL JS street map, address lookup, walking or traffic-aware driving, route options when returned | Online token required for phone. G2 uses a separate local OSM atlas and OSRM coordinate route. Paths may differ. |
 | OpenStreetMap | Local road extract and optional local OSRM routing by coordinate | Road names, heading, route and turns. Without local streets, OSRM provides a route-only plot. No traffic or address service. |
 | Google Maps Platform | Separate Google map and Routes integration via SYSTEM → KEYS | Text cues only. Optional Android Google Maps notification sharing is limited to this source. |
 | TomTom | Unavailable pending a licensed map renderer and routing integration | No requests or fallback |
@@ -22,6 +22,15 @@
 - **Mapbox** uses [GL JS](https://docs.mapbox.com/mapbox-gl-js/), [temporary forward geocoding](https://docs.mapbox.com/api/search/geocoding/) and [Directions](https://docs.mapbox.com/api/navigation/directions/). Enter a restricted public token in SYSTEM → MAPS. APPLY without a passphrase keeps it in memory. To persist it, enter a passphrase of at least 12 characters. Unlock after restart. REMOVE clears the saved ciphertext. AES-GCM and PBKDF2 require Web Crypto. The running client has access to the unlocked public token. Never enter a secret token. Keep the SDK logo, attribution and feedback controls visible. Under [product terms](https://www.mapbox.com/legal/product-terms) §§1.4, 2.7 and 2.10, temporary search results and navigation responses stay in the current phone session. No Mapbox route data is exported to G2 or another provider. No offline packs. Confirm [terms](https://www.mapbox.com/legal/tos), attribution and billing before deployment.
 - **Google** requires a separate restricted browser key for Maps JavaScript and Routes. The existing Even key store is unencrypted. Remove the key under SYSTEM → KEYS. Review [Routes policies](https://developers.google.com/maps/documentation/routes/policies) and [service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) before distributing. Google content stays separate from local road rendering. OPEN GOOGLE MAPS is an explicit external handoff independent of the provider selector.
 - Use low quotas and billing alerts. Requests are user initiated except for opt-in rerouting and map updates. The sandbox may omit a referrer. Keep restrictions in place if loading fails. Confirm WebGL and permitted origins in Even. Neither paid service has been device-tested here.
+
+## Mapbox phone with a local G2 map
+
+1. Leave **Mapbox** selected. Under SYSTEM → MAPS load a licensed road extract for the area and run the matching local routers described below. Loading roads enables local planning for this session. Only use trusted loopback services.
+2. Pick a GPS marker or type latitude,longitude. Select **PREVIEW G2 ROUTE** to check local routing and the 288 × 144 map independently of the Mapbox token. Standalone Chromium uses the manual start point. This preview does not test the glasses.
+3. With Mapbox credentials and Even GPS, start navigation normally. Check **G2 · ROUTE + TURNS** is enabled. The phone uses Mapbox. G2 uses OSRM turns, distance and ETA over the imported streets. STREETS and HIGHWAYS change scale. A missing GPS fix, unavailable router, missing atlas or rejected image has its own diagnostic. A route-only image means street coverage is missing in that viewport.
+4. **These routes can differ.** The glasses use their own route calculation, matching, arrival and optional off-route recovery. Traffic and selected Mapbox alternatives do not transfer. Stop and check the phone if directions disagree. For the same route on both screens select OpenStreetMap before starting.
+
+Only user coordinates and the start location go to loopback OSRM. An address search stays on the phone. For address-only destinations G2 can show local streets but needs a user-supplied coordinate destination to plot a route. Google stays isolated. The street renderer accepts only local OSRM geometry. No vendor tiles, returned coordinates, turns or traffic are copied. Both local combinations use the [OSM attribution and licensing rules](https://www.openstreetmap.org/copyright) below. Keep attribution visible on the glasses and follow ODbL obligations when distributing data.
 
 ## Local OpenStreetMap setup
 
