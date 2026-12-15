@@ -2861,7 +2861,7 @@ function renderField() {
       if (!next || selectedTrip !== t.id) return
       selectedTrip = ''
       say('fieldResult','Saving…')
-      await commitPack(next,t.name)
+      await commitPack(next,t.name + (next.reward ? ' · FOUND ' + (item(next.reward)?.name ?? next.reward) : ''))
       say('fieldResult',receipt)
     })
     button.disabled = !draft || busy || storage === 'LOAD FAILED'
@@ -3522,7 +3522,7 @@ function renderSupplyHistory() {
   if (lastSupply === e.ledger[0]?.id) return
   lastSupply = e.ledger[0]?.id
   const history = e.ledger.filter(t => t.kind === 'purchase' || t.kind === 'use' || t.result === 'FIELD DROP ×1').map(t =>
-    row(new Date(t.time).toLocaleString() + ' · ' + (t.kind === 'use' ? 'Used ' : 'Bought ') +
+    row(new Date(t.time).toLocaleString() + ' · ' + (t.result === 'FIELD DROP ×1' ? 'Found ' : t.kind === 'use' ? 'Used ' : 'Bought ') +
       (item(t.source)?.name ?? t.source) + ' · ' + (t.result ?? t.amount + ' Caps'),false))
   setKids('aidHistory',...history)
 }
