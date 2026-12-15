@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pip-Boy TASK.IO</title>
   <link rel="icon" href="./icon.png">
-  <script type="module" crossorigin src="./assets/index-CdLvvTXN.js"></script>
+  <script type="module" crossorigin src="./assets/index-DA2lHvge.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-8CNgRKhW.css">
 </head>
 <body>
@@ -243,11 +243,6 @@
       <h2>FIELD NAVIGATOR</h2>
       <button id="providerShortcut"></button>
       <p class="sub" id="sourceLimit"></p>
-      <div id="dualMap" hidden>
-        <p id="plotStatus" role="status"></p>
-        <button id="checkPlot">PREVIEW G2 ROUTE</button>
-        <canvas id="plotPreview" width="288" height="144" style="max-width:100%;background:black" hidden></canvas>
-      </div>
       <div class="row"><button id="returnPlace" hidden></button><strong id="chosen"></strong></div>
       <div id="manualPlan" hidden><label>Preview from <input type="text" id="manualOrigin" placeholder="Start latitude,longitude"></label></div>
       <div class="row"><input id="destination" maxlength="180" placeholder="Where to?" type="search"><button id="favorite">★ SAVE</button></div>
@@ -367,7 +362,7 @@
       </div>
       <div id="osmConfig">
         <h2>FIELD ATLAS · LOCAL DATA</h2>
-        <p>Load an OSM road extract for this session. With Mapbox selected, loading enables separate G2 routing via loopback OSRM using your GPS and coordinate destination. Routes may differ. GeoJSON LineStrings with highway tags, up to 6 MB. Only import data licensed for this use.</p>
+        <p>Load an OSM road extract for this session. GeoJSON LineStrings with highway tags, up to 6 MB. Only import data licensed for this use.</p>
         <input type="file" id="atlas" accept=".json,.geojson"><button id="dropAtlas">UNLOAD</button>
         <p id="atlasState"></p>
         <p class="sub">Run OSRM separately on this phone. Driving uses port 5000 and walking uses 5001. Neither service is included. No public tile server.</p>

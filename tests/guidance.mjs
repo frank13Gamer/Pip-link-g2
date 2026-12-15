@@ -73,7 +73,7 @@ import { lockToken, unlockToken } from '../src/mapToken.ts'
 import { streets } from '../src/streets.ts'
 
 test('new installs choose Mapbox, existing selections and legacy Google credentials survive upgrades', () => {
-  assert.equal(providers.mapbox.hud,'independent')
+  assert.deepEqual(Object.keys(providers).filter(id => providers[id].hud !== 'none'), ['osm'])
   assert.equal(providers.google.hud,'none')
   assert.equal(preference(undefined, false), 'mapbox')
   assert.equal(preference(undefined, true), 'google')

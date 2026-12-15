@@ -5,8 +5,8 @@ export const providers = {
   mapbox: {
     name: 'Mapbox',
     credit: '© Mapbox · © OpenStreetMap',
-    hud: 'independent',
-    detail: 'Mapbox on phone · G2 uses independent local OSM roads and OSRM. Routes may differ.',
+    hud: 'none',
+    detail: 'Mapbox map and turns on phone only. For G2 streets and turns select OpenStreetMap.',
   },
   osm: {
     name: 'OpenStreetMap',
