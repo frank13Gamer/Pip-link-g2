@@ -69,7 +69,6 @@ export function play(r: Round, key: string): Round {
 }
 
 export const utilities = [
-  { id: 'clock', name: 'CLOCK', icon: 'T', description: 'Countdown, focus and laps' },
   { id: 'bos', name: 'BOS QUARTERMASTER', icon: 'Q', description: 'Supplies, Caps and collectibles' },
 ].map((t) => ({ ...t, category: 'UTILITIES', version: 1, method: 'Included' }))
 export const game = {

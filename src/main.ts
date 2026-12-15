@@ -40,7 +40,7 @@ import { drawFieldPanel, type FieldHour, type Icon, type Sky } from './icons'
 import { statPair } from './statPanel'
 import {sections as INV_SECTIONS,mapMenu,navigationMenu,navigationActions,toggleStatus,migrateKeys,type Keys,type Service,type Status} from './console'
 import {artwork,dress,outfits} from './wardrobe'
-import {pool,grant,equipped} from './economy'
+import {pool,grant,equipped,awardSupply} from './economy'
 import { drawCondition } from './scoutReference'
 import { BOOT_FRAMES } from './bootFrames'
 import { getTextWidth } from '@evenrealities/pretext'
@@ -238,7 +238,8 @@ function completionRisk(record: Task | Quest) {
   const apply = () => {
     const event = applyHazard(wallet(), name, hit)
     if (event) {
-      const msg = event.name + ' · HP ' + event.deltaHP + ' · RAD +' + event.deltaRAD
+      const drop = hit.loot && awardSupply(wallet(), S.caps, hit.loot)
+      const msg = event.name + ' · HP ' + event.deltaHP + ' · RAD +' + event.deltaRAD + (drop ? ' · ITEM ' + (item(hit.loot!)?.name ?? hit.loot) : '')
       say('hazardStatus', msg)
       voiceSay(msg)
     }
@@ -282,6 +283,17 @@ function addTask(qid: number, text: string) {
   const q = S.quests.find(x => x.id === qid); text = text.trim()
   if (!q || !text) return
   q.tasks.push({ id: S.nextId++, text: text.slice(0, 40), done: false }); settleQuest(q); changed()
+}
+function localDateTimeValue(ms: number | null) {
+  if (ms == null) return ''
+  const d = new Date(ms)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+function editQuestDue(id: number, value: string) {
+  const q = S.quests.find(x => x.id === id); if (!q) return
+  const due = value ? new Date(value).getTime() : null
+  if (value && (due == null || !Number.isFinite(due))) { say('hazardStatus', 'Invalid quest date/time.'); return }
+  q.due = due; changed()
 }
 function deleteTask(qid: number, tid: number) {
   const q = S.quests.find(x => x.id === qid); if (!q) return
@@ -1524,7 +1536,7 @@ function invText(): string {
 function gearText(): string {
   const t = gearTotals()
   const stat = `CARRY ${fmtWt(t.packedOz)}  PACKED ${t.nPacked}/${t.n}  ALL ${fmtWt(t.totalOz)}`
-  const rows = plainRows([nextInvLabel(), ...S.gear.map(g => fit(`${g.packed ? '■' : '□'} `, g.name, ` ${fmtWt(g.oz)}`, BODY_PX - CUR_W))], icur[0], 4)
+  const rows = plainRows(['UNPACK ALL', nextInvLabel(), ...S.gear.map(g => fit(`${g.packed ? '■' : '□'} `, g.name, ` ${fmtWt(g.oz)}`, BODY_PX - CUR_W))], icur[0], 4)
   if (!S.gear.length) rows.push('  ADD GEAR ON YOUR PHONE')
   return [invStrip(), stat, ...rows].join('\n')
 }
@@ -1567,15 +1579,15 @@ function aidText(): string {
 
 function holoText(): string {
   if(holo==='shop') return shopText()
-  if (holo === 'clock') return timeScreen('HOLOTAPE: CLOCK', '◀ BACK', hcur.clock)
+  if (holo === 'clock') return timeScreen('UTIL · CLOCK', '◀ BACK', hcur.clock)
   if (holo === 'camera') {
     const rows = plainRows(['◀ BACK', 'TAKE PHOTO', 'START VIDEO', 'STOP VIDEO', 'FLIP CAMERA'], hcur.camera, 5)
     return ['ROB-CO  //  CAMERA', ...rows].join('\n')
   }
   if (holo === 'utils') {
     const flash = torchBusy ? 'FLASHLIGHT  …' : `FLASHLIGHT  ${torch ? '■ ON' : '□ OFF'}`
-    const rows = plainRows([nextInvLabel(), flash, 'FIND PHONE', 'OPEN CAMERA'], hcur.utils, 4)
-    const msg = hcur.utils >= 3 ? ['KEEP VIEWFINDER OPEN'] : hcur.utils === 2 ? [S.helperKey ? 'PRESS TO SOUND ALARM' : 'PAIR ROB-CO LINK ON PHONE'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
+    const rows = plainRows([nextInvLabel(), flash, 'CLOCK', 'FIND PHONE', 'OPEN CAMERA'], hcur.utils, 5)
+    const msg = hcur.utils >= 4 ? ['KEEP VIEWFINDER OPEN'] : hcur.utils === 3 ? [S.helperKey ? 'PRESS TO SOUND ALARM' : 'PAIR ROB-CO LINK ON PHONE'] : hcur.utils === 2 ? ['TIMER · STOPWATCH · FOCUS'] : torchMsg ? wrapPx(torchMsg, BODY_PX, 2) : torch ? ['PHONE LIGHT IS ON. PRESS TO TURN OFF.'] : ['PRESS TO TURN ON YOUR PHONE LIGHT.']
     return [invStrip(), ...rows, ...msg].join('\n')
   }
   return libraryText()
@@ -2223,8 +2235,8 @@ const hudObjects = () => [
 const hiddenObjects = () => [
   mk(C.ovl, 416, 0, 160, 104, overlayText(), { paddingLength: 4, isEventCapture: 1 }),
 ]
-// Keep the VOICE menu action at ID 6 for existing hosts.
-const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'VOICE', 'SYSTEM', 'MSG'] as const
+// Voice is deliberately last in the context menu for quick access without displacing core tabs.
+const MENU_ITEMS = ['STAT', 'INV', 'DATA', 'MAP', 'RADIO', 'SYSTEM', 'MSG', 'VOICE'] as const
 const menuObj = () => new MenuContainerProperty({ menuItems: MENU_ITEMS.map((n, i) => new MenuItemProperty({ itemName: n, itemID: i + 1 })) })
 
 const imageObjectsFor = (l: Layout) => (l==='map'?[new ImageContainerProperty({
@@ -2665,19 +2677,21 @@ const nextInv = () => { invSec = (invSec + 1) % INV_SECTIONS.length; holo = invS
 
 function handleInv(act: Act) {
   if (invSec === 1) { // APPAREL: swipe = page, press = next section
-    if (act === 'up') apPage = Math.max(0, apPage - 1)
-    if (act === 'down') apPage = Math.min(2, apPage + 1)
+    if (act === 'up') apPage = (apPage + 2) % 3
+    if (act === 'down') apPage = (apPage + 1) % 3
     if (act === 'select') nextInv()
     return
   }
   if (invSec === 0 || invSec === 2) { // WEAPONS (gear) and AID: row 0 = next section
     const list = invSec === 0 ? S.gear : S.aid
-    icur[invSec] = nav(act, icur[invSec], 1 + list.length)
+    const offset = invSec === 0 ? 2 : 1
+    icur[invSec] = nav(act, icur[invSec], offset + list.length)
     if (act !== 'select') return
     const c = icur[invSec]
-    if (c === 0) nextInv()
-    else if (invSec === 0) toggleGear(S.gear[c - 1].id)
-    else bumpAid(S.aid[c - 1].id)
+    if (invSec === 0 && c === 0) { S.gear.forEach(g => g.packed = false); changed() }
+    else if (c === (invSec === 0 ? 1 : 0)) nextInv()
+    else if (invSec === 0) toggleGear(S.gear[c - offset].id)
+    else bumpAid(S.aid[c - offset].id)
     return
   }
   if(holo==='shop') return shopInput(act)
@@ -2685,20 +2699,17 @@ function handleInv(act: Act) {
   if (holo === 'clock') {
     hcur.clock = nav(act, hcur.clock, timeItems('').length)
     if (act !== 'select') return
-    if (hcur.clock === 0) holo = 'menu'
+    if (hcur.clock === 0) holo = 'utils'
     else timePress(hcur.clock)
     return
   }
   if (holo === 'utils') {
-    hcur.utils = nav(act, hcur.utils, 4)
+    hcur.utils = nav(act, hcur.utils, 5)
     if (act !== 'select') return
     if (hcur.utils === 0) nextInv()
-    else if (hcur.utils === 2) void findPhone()
-    else if (hcur.utils === 3) {
-      holo = 'camera'
-      hcur.camera = 1
-      void cameraAction('open')
-    }
+    else if (hcur.utils === 2) { holo = 'clock'; hcur.clock = 0 }
+    else if (hcur.utils === 3) void findPhone()
+    else if (hcur.utils === 4) { holo = 'camera'; hcur.camera = 1; void cameraAction('open') }
     else void setTorch(!torch)
     return
   }
@@ -2863,9 +2874,18 @@ function questRow(q: Quest) {
   const pct = questPct(q)
   const dueTxt = (q.due ? ` · ${isDue(q) ? 'OVERDUE ' : 'due '}${fmtDue(q.due)}` : '') + (q.done ? ` · deletes in ${keepLabel(q)}` : '')
   const li = row(`${q.main ? '★ ' : ''}${q.title}${q.tasks.length ? ` (${pct}%)` : ''}${dueTxt}`, q.done,
+    editText(q.title,40,v => q.title = v,'EDIT TITLE'),
     ...(q.tasks.length ? [] : [btn(q.done ? 'UNDO' : 'DONE', () => toggleQuest(q.id))]),
     btn('X', () => deleteQuest(q.id)))
   li.classList.add('quest')
+  const dueEditor = document.createElement('input')
+  dueEditor.type = 'datetime-local'
+  dueEditor.value = localDateTimeValue(q.due)
+  dueEditor.setAttribute('aria-label', 'Quest due date and time')
+  dueEditor.title = 'Edit quest due date and time'
+  dueEditor.addEventListener('change', () => editQuestDue(q.id, dueEditor.value))
+  li.append(dueEditor)
+  if (q.due != null) li.append(btn('CLEAR DATE', () => editQuestDue(q.id, '')))
   if (q.tasks.length) {
     const meter = document.createElement('meter')
     meter.max = 100; meter.value = pct
@@ -2874,7 +2894,7 @@ function questRow(q: Quest) {
   }
   const sub = document.createElement('div'); sub.className = 'sub-tasks'
   for (const t of q.tasks) {
-    const tl = row(t.text, t.done, btn(t.done ? 'UNDO' : 'DONE', () => toggleTask(q.id, t.id)), btn('X', () => deleteTask(q.id, t.id)))
+    const tl = row(t.text, t.done, btn(t.done ? 'UNDO' : 'DONE', () => toggleTask(q.id, t.id)), editText(t.text,40,v => t.text = v), btn('X', () => deleteTask(q.id, t.id)))
     sub.append(tl)
   }
   sub.append(entryRow(`task-${q.id}`, 'Add task', text => addTask(q.id, text)))
@@ -2933,7 +2953,7 @@ function refreshClocks() {
 
 const hazardSwitch=$<HTMLInputElement>('questHazards')
 hazardSwitch.checked=!!S.hazards
-const hazardLabel=()=>say('hazardStatus',S.hazards?'QUEST HAZARDS ON · 20% RISK · DATA / FIELD':'')
+const hazardLabel=()=>say('hazardStatus',S.hazards?'QUEST HAZARDS ON · 20% RISK · DAMAGE / RAD / INJURY / LOOT':'')
 hazardSwitch.onchange=()=>{S.hazards=hazardSwitch.checked;hazardLabel();changed()}
 hazardLabel()
 let selectedTrip = ''
@@ -2953,7 +2973,7 @@ function renderField() {
   say('gameStatus', (c.injury?'INJURY · '+c.injury+' · Safe rest in DATA → FIELD. ':'')+detail.slice(summary(c).length).replace(/^ · /,''))
   setKids('trips', ...outings.map(t => {
     const draft = expedition(S,t.id,e.serial)
-    const preview = draft ? summary(draft.economy.condition) : t.damage < 0 ? 'HP at maximum' : 'Rest first'
+    const preview = draft ? summary(draft.economy.condition) + (draft.reward ? ' · FIND ' + (item(draft.reward)?.name ?? draft.reward) : '') : t.damage < 0 ? 'HP at maximum' : 'Rest first'
     const active = selectedTrip === t.id
     const button = btn(active ? 'CONFIRM' : 'REVIEW', async () => {
       if (!active) { selectedTrip = t.id; say('fieldResult',''); renderField(); return }
@@ -2962,7 +2982,7 @@ function renderField() {
       if (!next || selectedTrip !== t.id) return
       selectedTrip = ''
       say('fieldResult','Saving…')
-      await commitPack(next,t.name)
+      await commitPack(next,t.name + (next.reward ? ' · FOUND ' + (item(next.reward)?.name ?? next.reward) : ''))
       say('fieldResult',receipt)
     })
     button.disabled = !draft || busy || storage === 'LOAD FAILED'
@@ -3170,17 +3190,9 @@ function libraryView(bay: Bay) {
     actions.push([
       tool.name,
       () => {
-        if (tool.id === 'clock') {
-          if (phone) openPhone('DATA', 'CLOCK')
-          else {
-            holo = 'clock'
-            hcur.clock = 0
-          }
-        } else {
-          if (phone) openPhone('INV', 'BOS')
-          else holo = 'shop'
-          changeShelf('QUARTERMASTER')
-        }
+        if (phone) openPhone('INV', 'BOS')
+        else holo = 'shop'
+        changeShelf('QUARTERMASTER')
       },
       tool.description,
     ])
@@ -3510,7 +3522,7 @@ if (inEven) {
     ['MAP & PLACES', 'MAP', 'MARKERS'],
     ['GEAR', 'INV', 'GEAR'],
     ['DAILY COUNTERS', 'INV', 'AID'],
-    ['CLOCK', 'DATA', 'CLOCK'],
+    ['CLOCK', 'INV', 'UTILS'],
   ]
   setKids('settingsLinks', ...targets.map(([name, tab, label]) => btn(name, () => openPhone(tab, label))))
   const timer = $<HTMLInputElement>('osTimer'),
@@ -3545,8 +3557,8 @@ if (inEven) {
   }
 }
 
-function editText(value: string, limit: number, apply: (text:string) => void) {
-  return btn('EDIT', () => {
+function editText(value: string, limit: number, apply: (text:string) => void, label = 'EDIT') {
+  return btn(label, () => {
     const dialog = $('recordEdit') as HTMLDialogElement
     const input = $('recordText') as HTMLInputElement
     input.maxLength = Math.max(limit, value.length)
@@ -3622,8 +3634,8 @@ function renderSupplyHistory() {
   const e = wallet()
   if (lastSupply === e.ledger[0]?.id) return
   lastSupply = e.ledger[0]?.id
-  const history = e.ledger.filter(t => t.kind === 'purchase' || t.kind === 'use').map(t =>
-    row(new Date(t.time).toLocaleString() + ' · ' + (t.kind === 'use' ? 'Used ' : 'Bought ') +
+  const history = e.ledger.filter(t => t.kind === 'purchase' || t.kind === 'use' || t.result === 'FIELD DROP ×1').map(t =>
+    row(new Date(t.time).toLocaleString() + ' · ' + (t.result === 'FIELD DROP ×1' ? 'Found ' : t.kind === 'use' ? 'Used ' : 'Bought ') +
       (item(t.source)?.name ?? t.source) + ' · ' + (t.result ?? t.amount + ' Caps'),false))
   setKids('aidHistory',...history)
 }
@@ -4641,10 +4653,9 @@ function execVoice(c: VoiceCmd, exact = false): string {
       } else {
         setTab(T.INV)
         const index = ['gear','apparel','aid'].indexOf(name)
-        invSec = name === 'utilities' ? 4 : index >= 0 ? index : 3
-        holo = invSec === 4 ? 'utils' : invSec === 3 ? name as Holo : 'menu'
-        if (name === 'clock') openPhone('DATA','CLOCK')
-        else openPhone('INV', name === 'utilities' ? 'UTILS' : name.toUpperCase())
+        invSec = name === 'utilities' || name === 'clock' ? 4 : index >= 0 ? index : 3
+        holo = name === 'clock' ? 'clock' : invSec === 4 ? 'utils' : invSec === 3 ? name as Holo : 'menu'
+        openPhone('INV', name === 'utilities' || name === 'clock' ? 'UTILS' : name.toUpperCase())
       }
       return name.toUpperCase()
     }
@@ -4978,13 +4989,13 @@ document.addEventListener('terminalshow', event => {
     case 'AID': renderAid(); break
     case 'HOLO': renderLibrary(); break
     case 'BOS': renderShop(); break
-    case 'CLOCK': refreshClocks(); break
+    case 'UTILS': refreshClocks(); break
   }
 })
 
 function changed() {
   evVersion++
-  icur[0] = Math.min(icur[0], S.gear.length)
+  icur[0] = Math.min(icur[0], S.gear.length+1)
   icur[2] = Math.min(icur[2], S.aid.length)
   hcur.lists = Math.min(hcur.lists, S.lists.length)
   const ol = S.lists.find(x => x.id === openList)

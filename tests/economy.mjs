@@ -205,6 +205,21 @@ test('expeditions apply once, radiation limits HP, zero HP allows recovery witho
   assert.deepEqual(w.economy.condition,saved)
 })
 
+test('FIELD mission item drops are deterministic across review and confirmation', () => {
+  const w=player()
+  migrate(w)
+  const now=123456789
+  const preview=expedition(w,'trail',w.economy.serial,now)
+  const repeated=expedition(w,'trail',w.economy.serial,now)
+  assert.deepEqual(repeated,preview)
+  assert.equal(preview.reward,'kit')
+  assert.equal(preview.economy.owned.find(o=>o.id==='kit').quantity,1)
+  assert.equal(w.economy.owned.length,0)
+  Object.assign(w,preview)
+  assert.equal(w.economy.owned.find(o=>o.id==='kit').quantity,1)
+  assert.equal(expedition(w,'trail',0),undefined)
+})
+
 test('treatment, history and inventory are one staged change, no-op doses retained', () => {
   const w=player(100)
   migrate(w)
@@ -365,6 +380,15 @@ test('optional first completion rolls only once and injuries persist until free 
   assert.equal(draft.caps, 0)
   assert.equal(draft.economy.condition.history.length, 3)
   assert.equal(expedition(draft, 'rest', draft.economy.serial), undefined)
+})
+
+test('quest hazards can award a random field supply', async () => {
+  const { rollHazard } = await import('../src/condition.ts')
+  const rolls=[0,0.9,0,0.5]
+  const hit=rollHazard({},true,()=>rolls.shift())
+  assert.equal(hit.loot,'water')
+  assert.equal(hit.damage,5)
+  assert.equal(hit.radiation,5)
 })
 
 test('AID logs one use, rejects stale retries and keeps collectibles inert', () => {

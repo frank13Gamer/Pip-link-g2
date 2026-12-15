@@ -50,7 +50,7 @@ export const pool = [
 const catalog = new Map([...shop, ...pool].map(i => [i.id, i]))
 export const item = (id: string) => catalog.get(id)
 export const aidGroups = {
-  MEDICAL: ['stim', 'rad'],
+  MEDICAL: ['stim', 'rad', 'kit'],
   CHEMS: ['buff', 'mint'],
   FOOD: ['ration', 'bar', 'cram'],
   DRINKS: ['brew', 'water'],
@@ -155,13 +155,37 @@ export function bonus(e: Economy, stat: string, at = Date.now()) {
   return e.effects.some(b => b.start <= at && b.end > at &&
     stats(item(b.id)?.effect ?? 'collect').includes(stat)) ? rules.modifier : 0
 }
+// Apply to the same transaction as the condition change, once per serial.
+export function awardSupply(e: Economy, balance: number, id: string, time = Date.now()) {
+  const key = 'field:' + e.serial
+  if (!['cram','water','kit'].includes(id) || e.ledger.some(t => t.id === key)) return false
+  const owned = e.owned.find(o => o.id === id)
+  if (owned && owned.quantity >= 9) return false
+  if (owned) owned.quantity++
+  else e.owned.push({ id, quantity: 1, source: 'Field Equipment' })
+  e.ledger.unshift({ id:key, kind:'reward', source:id, time, day:local(new Date(time)),
+    amount:0, balance, result:'FIELD DROP ×1' })
+  e.ledger.length = Math.min(100,e.ledger.length)
+  return true
+}
 export function expedition(w: Wallet, id: string, serial: number, now = Date.now()) {
   const event = outings.find(x => x.id === id)
   const live = migrate(w)
   if (!event || live.serial !== serial || (!live.condition.hp && event.damage > 0)) return
   const economy = JSON.parse(JSON.stringify(live)) as Economy
   if (!applyCondition(economy.condition, ++economy.serial, now, event.name, -event.damage, event.radiation, event.id==='rest')) return
-  return { caps:w.caps, economy }
+  // A mission's preview and confirmation must show the same drop. Seed from the
+  // pre-mission serial and mission ID instead of rerolling on every render.
+  let seed = (serial + 1) * 2654435761
+  for (const ch of id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0
+  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
+  let reward: string | undefined
+  if (event.id !== 'rest' && random() < 0.35) {
+    const drops = ['cram', 'water', 'kit']
+    const candidate = drops[Math.floor(random() * drops.length)]
+    if (awardSupply(economy,w.caps,candidate,now)) reward = candidate
+  }
+  return { caps:w.caps, economy, reward }
 }
 export function post(
   w: Wallet,
