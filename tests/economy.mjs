@@ -208,8 +208,9 @@ test('expeditions apply once, radiation limits HP, zero HP allows recovery witho
 test('FIELD mission item drops are deterministic across review and confirmation', () => {
   const w=player()
   migrate(w)
-  const preview=expedition(w,'trail',w.economy.serial)
-  const repeated=expedition(w,'trail',w.economy.serial)
+  const now=123456789
+  const preview=expedition(w,'trail',w.economy.serial,now)
+  const repeated=expedition(w,'trail',w.economy.serial,now)
   assert.deepEqual(repeated,preview)
   assert.equal(preview.reward,'kit')
   assert.equal(preview.economy.owned.find(o=>o.id==='kit').quantity,1)
