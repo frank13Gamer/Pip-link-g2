@@ -15,6 +15,23 @@ import android.graphics.Color
 
 /** One screen: start or stop the bridge, and test the flashlight by hand. */
 class MainActivity : Activity() {
+    private lateinit var permissionsView: TextView
+    private val beeperPermissions = listOf(Beeper.READ, Beeper.SEND)
+    private fun permissionState(name: String): String = try {
+        val info = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+        if (info.requestedPermissions?.contains(name) != true) "NOT DECLARED"
+        else {
+            packageManager.getPermissionInfo(name,0)
+            if (checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED) "GRANTED" else "DENIED"
+        }
+    } catch (_: Exception) { "UNKNOWN" }
+
+    private fun showPermissions() {
+        val available = packageManager.resolveContentProvider("com.beeper.api",0) != null
+        permissionsView.text = "PROVIDER  " + (if (available) "AVAILABLE" else "UNAVAILABLE") +
+            "\nREAD  " + permissionState(Beeper.READ) + "   SEND  " + permissionState(Beeper.SEND) +
+            "\nREAD alone allows inbox access. If blocked, open app settings → Permissions. Check integration access in Beeper too."
+    }
     private var accessState: TextView? = null
     private lateinit var bridgeState: TextView
     private lateinit var player: TextView
@@ -68,7 +85,7 @@ class MainActivity : Activity() {
             setPadding(0, pad / 2, 0, pad / 2)
             root.addView(this)
         }
-        line("ROB-CO LINK  //  3.9", 23f)
+        line("ROB-CO LINK  //  3.10", 23f)
         line("INV > UTILS  /  ${pairingCode()}", 18f)
         line("Keep this code private. Notification access lets RADIO read active media sessions. MAP directions require separate opt-in.")
         accessState = line("")
@@ -101,10 +118,21 @@ class MainActivity : Activity() {
         }
         line("MESSAGES • Experimental. Paired clients can read chats and send text. Enable access in Beeper and Android settings.")
         option("beeper", "Enable Beeper for paired clients")
+        permissionsView = line("")
+        fun settings() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.parse("package:$packageName")))
         button("Allow Beeper read and send") {
-            if (prefs.getBoolean("beeper",false)) requestPermissions(arrayOf(Beeper.READ,Beeper.SEND),4)
-            else android.widget.Toast.makeText(this,"Enable Beeper first",android.widget.Toast.LENGTH_SHORT).show()
+            showPermissions()
+            val missing = beeperPermissions.filter { permissionState(it) == "DENIED" }
+            val ask = missing.filter { !prefs.getBoolean("asked:$it",false) || shouldShowRequestPermissionRationale(it) }
+            when {
+                !prefs.getBoolean("beeper",false) -> android.widget.Toast.makeText(this,"Enable Beeper first",0).show()
+                ask.isNotEmpty() -> requestPermissions(ask.toTypedArray(),4)
+                missing.isNotEmpty() -> settings()
+                else -> showPermissions()
+            }
         }
+        button("Open Android app settings") { settings() }
         option("directions", "Share Google Maps navigation notification text with paired MAP")
         line("MAPS • Manage API keys in Pip-Link → SYSTEM → KEYS. Google Maps handoff needs no key.")
         option("loud", "Loud finder • raise alarm volume and pause Do Not Disturb for up to 8 seconds")
@@ -132,6 +160,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        showPermissions()
         val enabled = MediaSessionListener.isEnabled(this)
         accessState?.text = if (enabled) "Media access: enabled" else "Media access: off — enable it to find active players"
         refresh.run()
@@ -146,6 +175,15 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 4) {
+            val prefs = getSharedPreferences("bridge", MODE_PRIVATE)
+            for ((name,result) in permissions.zip(results.toTypedArray())) {
+                if (name in beeperPermissions)
+                    prefs.edit().putBoolean("asked:$name",result != PackageManager.PERMISSION_GRANTED).apply()
+            }
+            showPermissions()
+            return
+        }
         if (code != 2) return
         if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) enableSpeech()
         else android.widget.Toast.makeText(this, "Microphone denied. Manual commands still work.", android.widget.Toast.LENGTH_LONG).show()

@@ -156,3 +156,25 @@ test('HUD diff skips identical text and retries fields missing from the successf
   assert.deepEqual(changedFields(last,{1:'MAP',2:'RIGHT',3:'ETA'}),[2,3])
   assert.deepEqual(changedFields({...last,2:'RIGHT'},{1:'MAP',2:'RIGHT',3:'ETA'}),[3])
 })
+
+import { beeperIssue } from '../src/messages.ts'
+test('Beeper diagnostics distinguish access, insert and receipt failures without echoing input', () => {
+  const codes = ['READ_DENIED','SEND_DENIED','UNAVAILABLE','INVALID_ROOM','INVALID_TEXT',
+    'PROVIDER_SECURITY','NULL_INSERT','BAD_RECEIPT','DUPLICATE','PROVIDER']
+  assert.equal(new Set(codes.map(beeperIssue)).size, codes.length)
+  assert.equal(beeperIssue('private content'), beeperIssue('PROVIDER'))
+})
+
+import { atlasMode } from '../src/providers.ts'
+import { masked, connectionStatus } from '../src/services.ts'
+test('local basemap is opt-in and only OSM provides local route guidance', () => {
+  for (const provider of Object.keys(providers)) {
+    assert.equal(atlasMode(provider,false), provider==='osm' ? 'navigation' : 'off')
+    assert.equal(atlasMode(provider,true), provider==='osm' ? 'navigation' : provider==='mapbox' ? 'streets' : 'off')
+  }
+})
+test('manager masks short values and separates permission, quota and outage states', () => {
+  assert.equal(masked('abcd'),'••••')
+  assert.equal(masked('1234567890'),'••••7890')
+  assert.equal(new Set([401,403,429,503].map(connectionStatus)).size,4)
+})

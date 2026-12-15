@@ -6,7 +6,7 @@ export const providers = {
     name: 'Mapbox',
     credit: '© Mapbox · © OpenStreetMap',
     hud: 'none',
-    detail: 'Mapbox map and turns on phone only. For G2 streets and turns select OpenStreetMap.',
+    detail: 'Mapbox map and turns on phone only. Optional G2 local atlas shows streets only. Select OpenStreetMap for G2 turns.',
   },
   osm: {
     name: 'OpenStreetMap',
@@ -204,4 +204,9 @@ export function router(
       }
     },
   }
+}
+
+// A separate basemap never enables a second routing service.
+export function atlasMode(provider: Provider, optedIn: boolean) {
+  return provider === 'osm' ? 'navigation' : provider === 'mapbox' && optedIn ? 'streets' : 'off'
 }

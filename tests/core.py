@@ -242,6 +242,10 @@ def run(browser, url):
     expect(page.locator("#mapMode")).to_have_text("G2 · TURNS ONLY")
     page.click("#mapSetup")
     expect(page.locator("#mapsKey")).to_be_visible()
+    expect(page.locator("#boxToken")).to_be_visible()
+    expect(page.locator("#integrationList")).to_contain_text("Beeper")
+    page.click("#checkHelper")
+    expect(page.locator("#helperTest")).to_contain_text("Pair in Even")
     command("Complete quest")
     expect(page.locator("#voiceMsgPhone")).to_contain_text("INCOMPLETE")
     expect(page.locator("#transcript")).to_contain_text("Complete quest")
@@ -350,7 +354,7 @@ def run(browser, url):
         expect(page.locator("#powerProfile")).to_have_value(value)
     expect(page.locator("#overseer")).to_have_count(0)
     expect(page.locator("#viewfinder,#cameraMode,#utilPerm,#terrain")).to_have_count(0)
-    select("#sections","KEYS")
+    select("#sections","API MANAGER")
     for provider in ("maps", "openai", "groq"):
         for field in ("Key", "Save", "Remove"):
             expect(page.locator("#"+provider+field)).to_be_disabled()

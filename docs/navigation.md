@@ -1,12 +1,12 @@
-# MAP field guide · 0.23.1 test build
+# MAP field guide · 0.24.0 test build
 
 **SYSTEM → MAPS → Map Provider** selects the source. New installs use Mapbox. An older save with a Google Maps key starts on Google. An explicit choice always wins. Switching providers clears the preview and keeps your destination. Stop active guidance before switching. No automatic provider fallback occurs.
 
 | Source | Phone | G2 and limits |
 | --- | --- | --- |
-| Mapbox | GL JS street map, address lookup, walking or traffic-aware driving, route options when returned | Online token required for phone. G2 shows speed and status. Follow the phone for directions. |
+| Mapbox | GL JS street map, address lookup, walking or traffic-aware driving, route options when returned | Online token required for phone. G2 shows speed and optional local OSM streets. Follow the phone for directions. |
 | OpenStreetMap | Local road extract and optional local OSRM routing by coordinate | Road names, heading, route and turns. Without local streets, OSRM provides a route-only plot. No traffic or address service. |
-| Google Maps Platform | Separate Google map and Routes integration via SYSTEM → KEYS | Text cues only. Optional Android Google Maps notification sharing is limited to this source. |
+| Google Maps Platform | Separate Google map and Routes integration via SYSTEM → API MANAGER | Text cues only. Optional Android Google Maps notification sharing is limited to this source. |
 | TomTom | Unavailable pending a licensed map renderer and routing integration | No requests or fallback |
 | MapTiler | Unavailable pending style, credentials and a compatible routing configuration | No requests or fallback |
 
@@ -19,13 +19,15 @@
 
 ## Provider setup and data handling
 
-- **Mapbox** uses [GL JS](https://docs.mapbox.com/mapbox-gl-js/), [temporary forward geocoding](https://docs.mapbox.com/api/search/geocoding/) and [Directions](https://docs.mapbox.com/api/navigation/directions/). Enter a restricted public token in SYSTEM → MAPS. APPLY without a passphrase keeps it in memory. To persist it, enter a passphrase of at least 12 characters. Unlock after restart. REMOVE clears the saved ciphertext. AES-GCM and PBKDF2 require Web Crypto. The running client has access to the unlocked public token. Never enter a secret token. Keep the SDK logo, attribution and feedback controls visible. Under [product terms](https://www.mapbox.com/legal/product-terms) §§1.4, 2.8 and 2.10, temporary search results and navigation responses stay in the current phone session. No Mapbox route data is exported to G2 or another provider. No offline packs. Confirm [terms](https://www.mapbox.com/legal/tos), attribution and billing before deployment.
-- **Google** requires a separate restricted browser key for Maps JavaScript and Routes. The existing Even key store is unencrypted. Remove the key under SYSTEM → KEYS. Review [Routes policies](https://developers.google.com/maps/documentation/routes/policies) and [service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) before distributing. Google content stays separate from local road rendering. OPEN GOOGLE MAPS is an explicit external handoff independent of the provider selector.
+- **Mapbox** uses [GL JS](https://docs.mapbox.com/mapbox-gl-js/), [temporary forward geocoding](https://docs.mapbox.com/api/search/geocoding/) and [Directions](https://docs.mapbox.com/api/navigation/directions/). Enter a restricted public token in SYSTEM → API MANAGER. APPLY without a passphrase keeps it in memory. To persist it, enter a passphrase of at least 12 characters. Unlock after restart. REMOVE clears the saved ciphertext. AES-GCM and PBKDF2 require Web Crypto. The running client has access to the unlocked public token. Never enter a secret token. Keep the SDK logo, attribution and feedback controls visible. Under [product terms](https://www.mapbox.com/legal/product-terms) §§1.4, 2.8 and 2.10, temporary search results and navigation responses stay in the current phone session. No Mapbox route data is exported to G2 or another provider. No offline packs. Confirm [terms](https://www.mapbox.com/legal/tos), attribution and billing before deployment.
+- **Google** requires a separate restricted browser key for Maps JavaScript and Routes. Legacy entries are unencrypted until you select ENCRYPT. Remove the key under SYSTEM → API MANAGER. Review [Routes policies](https://developers.google.com/maps/documentation/routes/policies) and [service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) before distributing. Google content stays separate from local road rendering. OPEN GOOGLE MAPS is an explicit external handoff independent of the provider selector.
 - Use low quotas and billing alerts. Requests are user initiated except for opt-in rerouting and map updates. The sandbox may omit a referrer. Keep restrictions in place if loading fails. Confirm WebGL and permitted origins in Even. Neither paid service has been device-tested here.
 
 ## Mapbox display boundary
 
-In 0.23.1, Mapbox owns the phone route. The glasses show GPS speed and a reminder to use the phone. Loading roads in OpenStreetMap and switching back to Mapbox cannot start a parallel OSRM route. To see streets and turns on G2, stop guidance and explicitly select OpenStreetMap.
+In 0.24.0, Mapbox owns the phone route. For an independent street background, enable **G2 · local OSM streets** in SYSTEM → MAPS. Import a licensed OSM road extract for this session. The sample shows the first road at G2 resolution. With live GPS the glasses follow the current position. STREETS and HIGHWAYS change scale. Use 2D for north-up and 3D for heading-up when a bearing is available. Toggle the layer off for speed and status. No local coverage means you need a matching extract. Directions stay on the phone.
+
+The glasses show GPS speed and a reminder to use the phone. Loading roads in OpenStreetMap and switching back to Mapbox cannot start a parallel OSRM route. To see streets and turns on G2, stop guidance and explicitly select OpenStreetMap.
 
 [Frankie’s mirroring proposal](https://github.com/frank13Gamer/Pip-link-g2/issues/18#issuecomment-7740116971) remains open. The app loads **Mapbox GL JS 3.15.0** in the phone WebView. There is no Mapbox Android SDK dependency or native MapView to capture. The trip line is a GL layer, while the markers, logo and attribution are separate DOM elements. Copying the canvas alone would omit them.
 
