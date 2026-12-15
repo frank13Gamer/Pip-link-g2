@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.23.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.23.1 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.9 Android APK](android-torchbridge/ROB-CO-Link-3.9-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -102,7 +102,7 @@ On the phone, select **MAP → NAVIGATOR**, choose **WALK** or **CAR**, type a p
 
 With ROB-CO Link 3.9 paired, tap the Android notification to open Maps. On G2, choose **MAP → NAVIGATOR** for favorites, recents, start, stop and the G2 map switch. Select **VIEW GUIDANCE** to follow the route and press to return. Choose **BACK TO MAP** to reach MAP MARKERS.
 
-[MAP setup and preview guide](docs/navigation.md) covers the new **SYSTEM → MAPS** selector. Mapbox is the default on new installs. A saved Google key preserves the Google setup. With Mapbox on the phone, G2 can show an independent local OpenStreetMap map and OSRM route to a marker or coordinates. This requires a local road extract and router. Routes may differ. TomTom and MapTiler are listed as unavailable. Selecting a saved place requests a preview, which may share your location and incur charges. Choose START separately. New recents require opt-in.
+[MAP setup and preview guide](docs/navigation.md) covers the new **SYSTEM → MAPS** selector. Mapbox is the default on new installs. A saved Google key preserves the Google setup. Mapbox streets and guidance stay on the phone. Select OpenStreetMap for G2 streets and turns using a local road extract and OSRM. TomTom and MapTiler are listed as unavailable. Selecting a saved place requests a preview, which may share your location and incur charges. Choose START separately. New recents require opt-in.
 
 For the flashlight, finder and native camera, pair ROB-CO Link 3.9 in **INV → UTILS**. Loud finder is opt-in. Turn off the flashlight before capture.
 
