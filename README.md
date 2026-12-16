@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.25.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.10 Android APK](android-torchbridge/ROB-CO-Link-3.10-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.26.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.11 Android APK](android-torchbridge/ROB-CO-Link-3.11-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -46,7 +46,7 @@ Swipe on the STAT home screen for condition, character perks, milestones, statis
 *STAT in Chromium at 410 px after one ruins expedition, v0.18.0. This screenshot shows the browser editor. The app loads a smaller copy of the [original attachment from issue #13](https://github.com/frank13Gamer/Pip-link-g2/issues/13#issuecomment-7665807842). The G2 uses the same full frame at 144 × 144 in monochrome. The illustration is decorative.*
 
 - **Active effects** — Check the focus payout if you were to finish now. The total includes Scholar and the daily boost while active. READY TODAY counts unchecked habits eligible for a streak bonus. Expand **REMAINING CHECK-INS TODAY** on the phone for individual rewards. Previews use the same calculation as payouts and grant no credit.
-- **Levels** — Every 100 XP grants a level and one perk point. Choose a permanent perk on the phone under **STAT → STATUS → CHARACTER PERKS**. Scout adds 5 quest XP and Saver adds 3 Caps per habit check-in from level 2. Scholar adds 5 focus XP from level 3. Each costs one point.
+- **Levels** — Start at Level 1. Each 100 XP grants a level and a point. Spend one point on a permanent choice in **STAT → STATUS → CHARACTER PERKS**. Scout, Saver and Scholar retain their original payouts. Levels 4–10 add Courier, Broker, Iron Will, Tinker, Ranger, Lucky Seven and Vault Chief. Each checks a base S.P.E.C.I.A.L. score. A paused perk keeps its slot until you meet its requirements again. [Perk list](docs/images/perks-026.png)
 - **Daily objectives** — Complete a quest and check in a habit on the same local day to add 5 XP to each subsequent focus completion that day. A focus session normally pays 15 XP and 15 Caps. The daily boost stacks with Scholar.
 - **Habits** — DATA → OBJECTIVES tracks daily habits separately from character perks. A check-in pays 5 XP and 5 Caps, plus 2 XP starting on day three of a streak.
 - **Undo** — Reopening a quest or undoing a check-in reverses the original payout. Progression bonuses pause if the level or point budget drops below the requirement. Earlier choices retain priority. Deleting or automatically removing completed items keeps their rewards.
@@ -88,23 +88,21 @@ In **DATA → CAL → CHANGE DATE**, swipe up for earlier dates or down for late
 
 This companion replaces Glance Companion and includes the former TorchBridge utilities. The phone finder, flashlight and offline speech work independently of media access.
 
-During active guidance, open **MAP → NAVIGATOR → RADIO** for playback, track changes and available volume controls. Swipe to BACK and press to restore the following turn line. The phone has a RADIO button in Navigator during guidance.
+During active guidance, open **MAP → ROUTE → RADIO** for playback, track changes and available volume controls. Swipe to BACK and press to restore the following turn line. The phone has a RADIO button in Route during guidance.
 
 ## Messages on Android
 
-Opt in under ROB-CO Link 3.10 and grant Beeper access. Choose **MSG → OPEN INBOX**. Typed, quick and dictated replies require review and an explicit send confirmation. [Setup, privacy and retry limits](docs/messages.md). Live Beeper validation is pending.
+Opt in under ROB-CO Link 3.11 and grant Beeper access. Choose **MSG → OPEN INBOX**. Typed, quick and dictated replies require review and an explicit send confirmation. [Setup, privacy and retry limits](docs/messages.md). Live Beeper validation is pending.
 
 ## Field tools and device status
 
-The owner [reported working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [working RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [0.18.0 hardware checks](docs/device-checks.md) are still pending.
+The owner reported [working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [current test sheet](docs/device-checks.md) separates automated checks from physical validation.
 
-On the phone, select **MAP → NAVIGATOR**, choose **WALK** or **CAR**, type a place or use **SPEAK** with offline voice. “Walk to Central Park” also prepares a route. Verify the destination before tapping **OPEN GOOGLE MAPS**. That action shares the destination with Google. Favorites and recent destinations each hold eight entries in the save. Set up routes before driving.
+In **MAP → ROUTE**, choose WALK or CAR and type or speak a destination. Google Places receives the search. Select a result, check the route preview and press **START NAVIGATION**. The phone displays Google Maps. The glasses show turns and optional trip progress. [Setup, billing and wearable display limits](docs/navigation.md).
 
-With ROB-CO Link 3.10 paired, tap the Android notification to open Maps. On G2, choose **MAP → NAVIGATOR** for favorites, recents, start, stop and the G2 map switch. Select **VIEW GUIDANCE** to follow the route and press to return. Choose **BACK TO MAP** to reach MAP MARKERS.
+In **INV → GEAR** on the phone or **WEAPONS** on G2, NEXT SECTION opens APPAREL. UNPACK ALL below it clears the packed flags. **DATA → FIELD** shows the supply chance before REVIEW and the resolved result before CONFIRM. [Gear](docs/images/gear-026.png) and [mission](docs/images/field-026.png) are Chromium editor captures at 390 px.
 
-[MAP setup and preview guide](docs/navigation.md) covers the new **SYSTEM → MAPS** selector. Mapbox is the default on new installs. A saved Google key preserves the Google setup. Mapbox directions stay on the phone. In **SYSTEM → MAPS**, enable independent OSM streets for Mapbox, select **Automatic OSM roads** and allow nearby requests. The phone sends area bounds to the selected Overpass server. Offline imports are optional. Select OpenStreetMap with local OSRM for turns on G2. TomTom and MapTiler are listed as unavailable. Selecting a saved place requests a preview, which may share your location and incur charges. Choose START separately. New recents require opt-in.
-
-For the flashlight, finder and native camera, pair ROB-CO Link 3.10 in **INV → UTILS**. Loud finder is opt-in. Turn off the flashlight before capture.
+For the flashlight, finder and native camera, pair ROB-CO Link 3.11 in **INV → UTILS**. Loud finder is opt-in. Turn off the flashlight before capture.
 
 1. Open **INV → UTILITIES → OPEN CAMERA** on G2. Unlock Android and open the ROB-CO Link camera from the notification or the helper. Grant camera permission and keep the preview visible.
 2. Choose **FLIP CAMERA** before recording. Use **TAKE PHOTO** or **START VIDEO** and **STOP VIDEO**. Check the files on Android. Video is silent.
@@ -116,7 +114,7 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 
 ### Offline push-to-talk
 
-1. Install the [ROB-CO Link 3.10 test APK](android-torchbridge/ROB-CO-Link-3.10-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
+1. Install the [ROB-CO Link 3.11 test APK](android-torchbridge/ROB-CO-Link-3.11-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
 2. [Pair the helper](android-torchbridge/README.md) in **INV → UTILS**. In ROB-CO Link tap **Enable offline voice** and allow microphone access. Leave **Use cloud transcription** unchecked. Tap **SAVE** after changing modes.
 3. In Even tap **LISTEN NOW** or open the G2 menu and choose **VOICE**. Wait for **LISTENING** and speak one command into the **phone**. The glasses can start the request. The helper listens once and returns the transcript locally. There is no wake word or automatic cloud fallback.
 

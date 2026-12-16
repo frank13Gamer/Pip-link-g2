@@ -101,7 +101,7 @@
         const current = ++revision
         try {
           const { Route } = await google.maps.importLibrary('routes')
-          const { routes } = await Route.computeRoutes({ ...data.request, fields: ['path', 'legs', 'warnings'] })
+          const { routes } = await Route.computeRoutes({ ...data.request, fields: ['path', 'legs', 'warnings', 'distanceMeters', 'durationMillis'] })
           if (current !== revision) return
           const route = routes[0]
           const steps = route.legs[0].steps.map((s) => ({
@@ -118,7 +118,7 @@
           const bounds = new google.maps.LatLngBounds()
           for(const p of path)bounds.extend(p)
           map.fitBounds(bounds,40)
-          send({ plan: { steps, warnings: route.warnings || [] }, ticket: data.ticket })
+          send({ plan: { steps, meters: route.distanceMeters, seconds: route.durationMillis / 1000, warnings: route.warnings || [] }, ticket: data.ticket })
         } catch {
           if (current === revision)
             send({ ticket: data.ticket, error: 'No route · check destination, Routes API, network or quota.' })

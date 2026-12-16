@@ -96,7 +96,15 @@ export function summary(c: Condition) {
   )
 }
 
-export const hazardRules = { chance: 0.2, injuryChance: 0.05, multipleChance: 0.2, lootChance: 0.25, damage: 5, radiation: 5 }
+export const supplies = {
+  fieldChance: 0.35, hazardChance: 0.25,
+  pool: ['cram', 'water', 'kit'], quantity: 1,
+} as const
+export function supplyRoll(chance: number, random: () => number) {
+  if (random() < chance) return supplies.pool[Math.floor(random() * supplies.pool.length)]
+}
+
+export const hazardRules = { chance: 0.2, injuryChance: 0.05, multipleChance: 0.2, lootChance: supplies.hazardChance, damage: 5, radiation: 5 }
 // The first six cells are combinations. Keep one exact matching portrait
 // until rest rather than overwriting damage with another random pattern.
 export function rollHazard(record: { checkedRisk?: boolean }, enabled: boolean, random = Math.random) {
@@ -109,7 +117,7 @@ export function rollHazard(record: { checkedRisk?: boolean }, enabled: boolean, 
     injury = injuries[group + Math.floor(random() * 6)]
   }
   // Roll loot after the injury checks so existing seeded injury sequences stay stable.
-  const loot = random() < hazardRules.lootChance ? (['cram', 'water', 'kit'] as const)[Math.floor(random() * 3)] : undefined
+  const loot = supplyRoll(hazardRules.lootChance, random)
   return { injury, loot, damage: hazardRules.damage, radiation: hazardRules.radiation }
 }
 export function applyHazard(

@@ -77,3 +77,35 @@ test('seven-day level gain counts thresholds from earlier XP and respects undo',
   earn(s, 'quests', 215)
   assert.equal(recentLevels(s, recent(s.progress)), 3)
 })
+
+test('level 4–10 perks gate on base SPECIAL and retain purchases while paused', () => {
+  const cases = [
+    ['tasks',0,0,1,0], ['quests',10,0,0,4], ['habits',5,3,3,0],
+    ['focus',15,0,0,4], ['quests',25,0,6,0], ['habits',5,7,0,7], ['focus',15,0,6,0],
+  ]
+  for (const [index,args] of cases.entries()) {
+    const c = catalog[index+3], [stat,min] = c.requires
+    const s = player()
+    s.special = Array(7).fill(10)
+    earn(s,'quests',10)
+    earn(s,'habits',5)
+    s.xp = (c.level-1)*100-1
+    assert.equal(perkStatus(s,c),'LOCKED')
+    s.xp++
+    s.special[stat] = min-1
+    unlock(s,c)
+    assert.equal(s.progress.perks.length,0)
+    s.special[stat]++
+    const [kind,base,streak,xp,caps] = args
+    const before = payout(s,kind,base,streak)
+    unlock(s,c)
+    const restored = JSON.parse(JSON.stringify(s))
+    assert.equal(perkStatus(restored,c),'ACTIVE')
+    const after = payout(restored,kind,base,streak)
+    assert.deepEqual([after.xp-before.xp,after.caps-before.caps],[xp,caps])
+    restored.special[stat]--
+    assert.equal(perkStatus(restored,c),'PAUSED')
+    assert.deepEqual(payout(restored,kind,base,streak),before)
+    assert.deepEqual(restored.progress.perks,[c.id])
+  }
+})

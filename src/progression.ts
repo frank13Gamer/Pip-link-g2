@@ -10,11 +10,22 @@ export type Progress = {
   perks: string[]
   bestStreak: number
 }
-export const catalog = [
+export type Talent = {
+  id: string; name: string; category: string; level: number; effect: string
+  requires?: readonly [number, number]
+}
+export const catalog: readonly Talent[] = [
   { id: 'scout', name: 'Scout', category: 'Quests', level: 2, effect: '+5 XP per quest' },
   { id: 'saver', name: 'Saver', category: 'Habits', level: 2, effect: '+3 Caps per check-in' },
   { id: 'scholar', name: 'Scholar', category: 'Focus', level: 3, effect: '+5 XP per session' },
-] as const
+  { id: 'runner', name: 'Courier', category: 'Tasks', level: 4, requires: [5, 5], effect: '+1 XP per task' },
+  { id: 'broker', name: 'Broker', category: 'Quests', level: 5, requires: [3, 6], effect: '+4 Caps per quest' },
+  { id: 'grit', name: 'Iron Will', category: 'Habits', level: 6, requires: [2, 6], effect: '+3 XP from day 3' },
+  { id: 'tinker', name: 'Tinker', category: 'Focus', level: 7, requires: [4, 6], effect: '+4 Caps per session' },
+  { id: 'ranger', name: 'Ranger', category: 'Quests', level: 8, requires: [1, 7], effect: '+6 XP on 25+ XP jobs' },
+  { id: 'lucky', name: 'Lucky Seven', category: 'Habits', level: 9, requires: [6, 7], effect: '+7 Caps each 7th day' },
+  { id: 'vault', name: 'Vault Chief', category: 'Focus', level: 10, requires: [0, 7], effect: '+6 XP with daily bonus' },
+]
 
 export function emptyMetrics() {
   return { xp: 0, caps: 0, quests: 0, tasks: 0, habits: 0, markers: 0, focus: 0, unlocks: 0 }
@@ -41,7 +52,7 @@ export function recent(p: Progress) {
   return sum
 }
 
-type Player = Wallet & { xp: number; caps: number; progress: Progress }
+type Player = Wallet & { special?: number[]; xp: number; caps: number; progress: Progress }
 export const levelOf = (s: Player) => 1 + Math.floor(s.xp / 100)
 // Net levels attributable to the retained seven-day credits, including undo.
 export function recentLevels(s: Player, week: Metrics) {
@@ -51,6 +62,8 @@ export const points = (s: Player) => Math.max(0, levelOf(s) - 1 - s.progress.per
 
 export function perkStatus(s: Player, perk: (typeof catalog)[number]) {
   const slot = s.progress.perks.indexOf(perk.id)
+  if (perk.requires && (s.special?.[perk.requires[0]] ?? 5) < perk.requires[1])
+    return slot >= 0 ? 'PAUSED' : 'LOCKED'
   if (slot >= 0) return slot < levelOf(s) - 1 && levelOf(s) >= perk.level ? 'ACTIVE' : 'PAUSED'
   return levelOf(s) < perk.level ? 'LOCKED' : points(s) ? 'UNLOCK' : 'NO POINTS'
 }
@@ -93,11 +106,18 @@ export function payout(s: Player, kind: Activity, base = 0, streak = 0): Credit 
   const active = (id: string) => catalog.some((p) => p.id === id && perkStatus(s, p) === 'ACTIVE')
   const credit = { day: dayKey(), xp: base, caps: base }
   if (kind === 'quests' && active('scout')) credit.xp += 5
+  if (kind === 'tasks' && active('runner')) credit.xp++
+  if (kind === 'quests' && active('broker')) credit.caps += 4
+  if (kind === 'quests' && base >= 25 && active('ranger')) credit.xp += 6
   if (kind === 'focus') {
+    if (active('tinker')) credit.caps += 4
+    if (dailyActive(s.progress) && active('vault')) credit.xp += 6
     if (active('scholar')) credit.xp += 5
     if (dailyActive(s.progress)) credit.xp += 5
   }
   if (kind === 'habits') {
+    if (streak >= 3 && active('grit')) credit.xp += 3
+    if (streak > 0 && streak % 7 === 0 && active('lucky')) credit.caps += 7
     if (active('saver')) credit.caps += 3
     if (streak >= 3) credit.xp += 2
   }

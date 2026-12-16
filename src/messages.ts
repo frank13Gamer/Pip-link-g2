@@ -11,6 +11,13 @@ export function beeperIssue(code: string) {
     case 'DUPLICATE': return 'Retry blocked · check Beeper'
     case 'STORAGE': return 'Check ROB-CO storage'
     case 'NULL_INSERT': return 'No receipt · check Beeper'
+    case 'PREPARE_FAILED': return 'Reply setup failed · retry'
+    case 'INSERT_ARGUMENT': return 'Insert argument error · check Beeper'
+    case 'INSERT_EXCEPTION': return 'Insert failed · check Beeper'
+    case 'MALFORMED_URI': return 'Malformed receipt · check Beeper'
+    case 'MISSING_ID': return 'No message ID · check Beeper'
+    case 'ROOM_MISMATCH': return 'Room mismatch · check Beeper'
+    case 'POST_INSERT': return 'After insert · check Beeper'
     case 'BAD_RECEIPT': return 'Invalid receipt · check Beeper'
     case 'QUERY_FAILED': return 'Beeper read failed'
     case 'INVALID_REQUEST': return 'Review reply again'
@@ -113,7 +120,7 @@ export class Inbox {
     const key = this.key(),
       version = this.version
     if (!key) {
-      this.reset('Pair ROB-CO Link 3.10')
+      this.reset('Pair ROB-CO Link 3.11')
       return false
     }
     const controller = new AbortController()

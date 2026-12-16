@@ -419,3 +419,17 @@ test('a hazard drop updates the shared inventory and history exactly once withou
   assert.equal(saved.ledger[0].balance,50)
   assert.equal(saved.owned[0].quantity,1)
 })
+
+test('supply chances have strict cutoffs and a saved miss stays resolved', async () => {
+  const {supplyRoll, supplies, rollHazard} = await import('../src/condition.ts')
+  for (const chance of [supplies.fieldChance,supplies.hazardChance]) {
+    assert.equal(supplyRoll(chance,()=>chance), undefined)
+    for (const [i,id] of supplies.pool.entries()) {
+      const rolls = [chance-0.001,(i+0.5)/supplies.pool.length]
+      assert.equal(supplyRoll(chance,()=>rolls.shift()),id)
+    }
+  }
+  const task = {}
+  rollHazard(task,true,()=>0.99)
+  assert.equal(rollHazard(JSON.parse(JSON.stringify(task)),true,()=>0),undefined)
+})

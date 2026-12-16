@@ -1,3 +1,4 @@
+import { supplies, supplyRoll } from './condition.ts'
 import { archives, result, type Channel, type Round } from './holo.ts'
 import { outfits } from './wardrobe.ts'
 import { summary, applyCondition, ceiling, initialCondition, outings, rules, validateCondition, type Condition } from './condition.ts'
@@ -158,13 +159,13 @@ export function bonus(e: Economy, stat: string, at = Date.now()) {
 // Apply to the same transaction as the condition change, once per serial.
 export function awardSupply(e: Economy, balance: number, id: string, time = Date.now()) {
   const key = 'field:' + e.serial
-  if (!['cram','water','kit'].includes(id) || e.ledger.some(t => t.id === key)) return false
+  if (!supplies.pool.some(key => key === id) || e.ledger.some(t => t.id === key)) return false
   const owned = e.owned.find(o => o.id === id)
-  if (owned && owned.quantity >= 9) return false
-  if (owned) owned.quantity++
-  else e.owned.push({ id, quantity: 1, source: 'Field Equipment' })
+  if ((owned?.quantity ?? 0) + supplies.quantity > 9) return false
+  if (owned) owned.quantity += supplies.quantity
+  else e.owned.push({ id, quantity: supplies.quantity, source: 'Field Equipment' })
   e.ledger.unshift({ id:key, kind:'reward', source:id, time, day:local(new Date(time)),
-    amount:0, balance, result:'FIELD DROP ×1' })
+    amount:0, balance, result:'FIELD DROP ×' + supplies.quantity })
   e.ledger.length = Math.min(100,e.ledger.length)
   return true
 }
@@ -180,11 +181,8 @@ export function expedition(w: Wallet, id: string, serial: number, now = Date.now
   for (const ch of id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
   let reward: string | undefined
-  if (event.id !== 'rest' && random() < 0.35) {
-    const drops = ['cram', 'water', 'kit']
-    const candidate = drops[Math.floor(random() * drops.length)]
-    if (awardSupply(economy,w.caps,candidate,now)) reward = candidate
-  }
+  const candidate = event.id !== 'rest' && supplyRoll(supplies.fieldChance, random)
+  if (candidate && awardSupply(economy,w.caps,candidate,now)) reward = candidate
   return { caps:w.caps, economy, reward }
 }
 export function post(

@@ -14,6 +14,9 @@ import java.util.concurrent.atomic.AtomicLong
 /** Experimental Android Content Provider. Only called after local pairing authentication. */
 class Beeper(private val context: Context) {
     companion object {
+        // In-memory diagnostic categories only. Never retain the receipt URI.
+        @Volatile var lastSend = "NO ATTEMPT"
+            private set
         const val READ = "com.beeper.android.permission.READ_PERMISSION"
         const val SEND = "com.beeper.android.permission.SEND_PERMISSION"
     }
@@ -85,31 +88,61 @@ class Beeper(private val context: Context) {
     }
 
     private fun send(input: JSONObject, room: String): Boolean {
+        lastSend = "PREPARING"
         val id = input.optString("requestId")
         val text = input.opt("text") as? String ?: throw Failure("INVALID_TEXT")
         if (room != opened || room !in rooms) throw Failure("INVALID_ROOM")
         if (!input.optBoolean("confirmed") || !id.matches(Regex("[a-f0-9]{32}"))) throw Failure("INVALID_REQUEST")
         if (text.isBlank() || text.length > 320 || text.any { it.isISOControl() }) throw Failure("INVALID_TEXT")
         checkAccess(true)
-        // Reserve before insertion, including across restarts and ambiguous timeouts.
-        // Store only random IDs, never recipients, drafts or transcripts.
-        val ids = prefs.getString("beeperIds","").orEmpty().split(",")
-        if (id in ids) throw Failure("DUPLICATE")
-        if (!prefs.edit().putString("beeperIds",(ids.takeLast(99)+id).joinToString(",")).commit()) throw Failure("STORAGE")
-
         val uri = messages.buildUpon().appendQueryParameter("roomId",room)
             .appendQueryParameter("text",text).build()
-        checkAccess(true)
-        val result = resolver.insert(uri,null) ?: throw Failure("NULL_INSERT")
-        receiptError(room,result.getQueryParameter("roomId"),result.getQueryParameter("messageId"))
-            ?.let { throw Failure(it) }
+        val journal = reserve(prefs.getString("beeperIds","").orEmpty().split(","),id)
+            ?: throw Failure("DUPLICATE")
+        fun record(ids: List<String>) = prefs.edit().putString("beeperIds",ids.joinToString(",")).commit()
+        if (!record(journal)) {
+            record(afterFailure(journal,id,false))
+            throw Failure("STORAGE")
+        }
+        var attempted = false
+        try {
+            checkAccess(true)
+            attempted = true
+            lastSend = "INSERT"
+            val result = try { resolver.insert(uri,null) }
+                catch (e: SecurityException) { throw e }
+                catch (_: IllegalArgumentException) { throw Failure("INSERT_ARGUMENT") }
+                catch (_: Exception) { throw Failure("INSERT_EXCEPTION") }
+                ?: throw Failure("NULL_INSERT")
+            lastSend = "RECEIPT"
+            val error = try {
+                if (!result.isHierarchical || result.scheme != "content" || result.authority.isNullOrBlank()
+                    || result.getQueryParameters("messageId").size > 1 || result.getQueryParameters("roomId").size > 1)
+                    throw Failure("MALFORMED_URI")
+                val returned = result.getQueryParameter("roomId")
+                val message = result.getQueryParameter("messageId")
+                val roomState = when (returned) { null -> "ABSENT"; room -> "MATCH"; else -> "MISMATCH" }
+                lastSend = "ID " + (if (message.isNullOrBlank()) "MISSING" else "PRESENT") + " / ROOM " + roomState
+                receiptError(room,returned,message)
+            } catch (_: Exception) { throw Failure("MALFORMED_URI") }
+            error?.let { throw Failure(it) }
+        } catch (e: Exception) {
+            // Once handed to Beeper, even a broken receipt can mean a real send.
+            if (!attempted && !record(afterFailure(journal,id,attempted))) throw Failure("STORAGE")
+            throw e
+        }
         return true
     }
 
     @Synchronized fun request(path: String, stream: InputStream, size: Int): String {
         val writing = path == "/beeper/send"
-        fun fail(reason: String) = JSONObject().put("error",reason).put("accepted",false).toString()
-        if (size !in 2..4096) return fail("Invalid request")
+        if (writing) lastSend = "PREFLIGHT"
+        fun fail(reason: String): String {
+            if (writing) lastSend = "$lastSend / $reason"
+            return JSONObject().put("error",reason).put("accepted",false).toString()
+        }
+        if (size !in 2..4096) return fail("INVALID_REQUEST")
+        var accepted = false
         return try {
             val data = ByteArray(size)
             DataInputStream(stream).readFully(data)
@@ -130,7 +163,7 @@ class Beeper(private val context: Context) {
                 checkAccess(false)
                 resolver.registerContentObserver(chats,true,observer)
             }.isSuccess
-            if (closed) { unwatch(); return fail("Stopped") }
+            if (closed) { unwatch(); return fail("DISABLED") }
             when (path) {
                 "/beeper/status" -> Unit
                 "/beeper/chats" -> {
@@ -148,7 +181,10 @@ class Beeper(private val context: Context) {
                         status.put("rows",rows(room,false))
                         opened = room
                     }
-                    else status.put("accepted",send(input,room))
+                    else {
+                        accepted = send(input,room)
+                        status.put("accepted",accepted)
+                    }
                 }
                 else -> return fail("Unknown action")
             }
@@ -158,6 +194,6 @@ class Beeper(private val context: Context) {
           catch (_: SecurityException) {
               fail(accessError(enabled(),true,granted(READ),granted(SEND),writing) ?: "PROVIDER_SECURITY")
           }
-          catch (_: Exception) { fail("PROVIDER") }
+          catch (_: Exception) { fail(if (accepted) "POST_INSERT" else if (writing) "PREPARE_FAILED" else "QUERY_FAILED") }
     }
 }
