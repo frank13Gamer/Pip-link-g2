@@ -34,10 +34,12 @@ export function autocompleteBody(input:string, sessionToken:string) {
 export function detailsPath(id:string, token:string) {
   return 'places/'+encodeURIComponent(id)+'?sessionToken='+encodeURIComponent(token)
 }
-export function routeRequest(origin:Point, selected:string, mode:'walking'|'driving') {
+export function routeRequest(origin:Point, selected:string, mode:'walking'|'driving', placeId?:string) {
   const target = coordinates(selected)
   if (!target || !validPoint(origin)) throw Error('Select a valid destination')
-  return {origin,destination:target,travelMode:mode === 'walking' ? 'WALKING' : 'DRIVING'}
+  // Maps JS accepts a Place resource name. Coordinates alone can snap to a different entrance.
+  if (placeId !== undefined && (!placeId.trim() || /[/?#\s]/.test(placeId))) throw Error('Invalid place ID')
+  return {origin,destination:placeId ? 'places/' + placeId : target,travelMode:mode === 'walking' ? 'WALKING' : 'DRIVING'}
 }
 
 async function places(path:string, key:string, signal:AbortSignal, body?:string) {

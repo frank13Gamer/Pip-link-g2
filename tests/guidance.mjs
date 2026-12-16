@@ -147,3 +147,12 @@ test('search keeps the typed query separate from the selected Google place', () 
   })
   assert.equal(routeRequest(origin,'43.7384,7.4246','driving').travelMode,'DRIVING')
 })
+
+test('route requests retain an explicit place resource across modes and reject invalid IDs', () => {
+  const origin = {lat:43.739,lng:7.427}
+  for (const mode of ['walking','driving']) {
+    assert.equal(routeRequest(origin,'43.7384,7.4246',mode,'chosen-id').destination,'places/chosen-id')
+    assert.deepEqual(routeRequest(origin,'43.7384,7.4246',mode).destination,{lat:43.7384,lng:7.4246})
+    assert.throws(() => routeRequest(origin,'43.7384,7.4246',mode,'bad/id'))
+  }
+})

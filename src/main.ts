@@ -1697,7 +1697,7 @@ function choosePlace(value: string | Waypoint, source: Source) {
   try {
     const place = destination(source, value)
     openPhone('MAP', 'ROUTE')
-    prepareRoute(place.target)
+    prepareRoute(place.target, travelMode, source !== 'markers')
     fromList = place
     $('chosen').dataset.place = place.id
     say('chosen', place.label)
@@ -1707,9 +1707,7 @@ function choosePlace(value: string | Waypoint, source: Source) {
       'BACK · ' + (source === 'markers' ? 'MARKERS' : source === 'favorites' ? 'FAVORITES' : 'RECENT'),
     )
     if (source === 'markers') {
-      cancelSearch()
-      selectedTarget = place.target
-      routeLink.hidden = false
+      selectTarget(place.target, place.label)
       void requestRoute(place.target, travelMode, true)
     }
     return source === 'markers' ? 'PREVIEW · ' + place.label : 'CHOOSE A RESULT ON PHONE'
@@ -1832,14 +1830,14 @@ function guide() {
   if (!power().viewing) return ['GUIDANCE ACTIVE · OPEN MAP']
   if (!fresh()) return [weakFix ? 'GPS WEAK · PAUSED' : 'WAITING FOR GPS']
   if (!progress) return ['OFF ROUTE', 'Recalculate on phone']
-  if (progress.arrived) return ['ARRIVED', activePlace]
+  if (progress.arrived) return ['ARRIVED', selectedTarget?.label || activePlace]
   const eta = Number.isFinite(progress.seconds)
     ? new Date(Date.now() + progress.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     : '--'
   return [
     fmtDist(progress.turn) + ' · ' + progress.instruction,
     fmtDist(progress.remaining) + ' left · ETA ' + eta,
-    activePlace,
+    selectedTarget?.label || activePlace,
   ]
 }
 function gaugeKey() {
@@ -1964,7 +1962,7 @@ async function requestRoute(target: string, travel: TravelMode, previewOnly = fa
   const ticket = ++routeVersion
   status(automatic ? 'REROUTING…' : 'Requesting ' + mapCredit + ' route…')
   try {
-    const plan = await road.calculate(start, selectedTarget, travel)
+    const plan = await road.calculate(start, selectedTarget.coords, travel, selectedTarget.placeId)
     if (ticket !== routeVersion) return
     if (request.signal.aborted) throw Error('Request timed out')
     if (!previewOnly && (!fresh() || document.hidden || hidden || tab !== T.MAP))
@@ -2023,8 +2021,8 @@ function mapText(): string {
     }
     const turn = !route && !fromList && fieldFresh() && directions
     const status = stopped ? 'STOPPED' : !fresh() ? (weakFix ? 'GPS WEAK' : 'WAITING FOR GPS') : 'ROUTE'
-    return [status + '   ' + spd, ...wrapPx(turn || fromList?.label || activePlace || routeInput.value || 'Set destination on phone', BODY_PX, 3),
-      fitPx(turn || route ? mapCredit : $('routeStatus').textContent || '',BODY_PX), 'PRESS FOR ROUTE'].join('\n')
+    return [status + '   ' + spd, ...wrapPx(selectedTarget?.label || turn || fromList?.label || activePlace || routeInput.value || 'Set destination on phone', BODY_PX, 3),
+      fitPx(turn || route || selectedTarget?.placeId ? mapCredit : $('routeStatus').textContent || '',BODY_PX), 'PRESS FOR ROUTE'].join('\n')
   }
   const tracked = S.waypoints.find((w) => w.id === S.trackedId)
   let trackLine = 'PRESS MARKER TO PREVIEW'
@@ -3777,14 +3775,22 @@ function renderRadioPhone() {
 const routeInput = $<HTMLInputElement>('destination')
 let travelMode: TravelMode = 'driving'
 const routeLink = $<HTMLAnchorElement>('directions')
-let selectedTarget = ''
+// Keep the resolved Google label and ID in memory only. History keeps the user's query.
+let selectedTarget: { coords: string; label: string; placeId?: string } | undefined
+function selectTarget(coords: string, label: string, placeId?: string) {
+  say('navMsg','')
+  selectedTarget = { coords, label, placeId }
+  routeLink.href = directionsUrl(coords, travelMode)
+  routeLink.hidden = false
+}
 let searchTimer = 0
 let searchRequest: AbortController | undefined
 let placeSession = ''
 function cancelSearch() {
   clearTimeout(searchTimer)
   searchRequest?.abort()
-  selectedTarget = ''
+  selectedTarget = undefined
+  routeLink.removeAttribute('href')
   setKids('matches')
   say('searchState','')
   $('placeCredit').hidden = true
@@ -3822,9 +3828,7 @@ function searchDestination() {
         try {
           const target = await resolvePlace(place.id,key,token,signal)
           if (signal.aborted) return
-          selectedTarget = target
-          routeLink.href = directionsUrl(target,travelMode)
-          routeLink.hidden = false
+          selectTarget(target, place.label, place.id)
           note(place.label)
           void requestRoute(query, travelMode, true)
         } catch (error) { failure(error) }
@@ -3834,30 +3838,43 @@ function searchDestination() {
     finally { clearTimeout(timeout) }
   },350)
 }
-function prepareRoute(place: string, travel = travelMode) {
+function setTravelMode(travel: TravelMode) {
+  travelMode = travel
+  for (const el of document.querySelectorAll<HTMLElement>('[data-travel]'))
+    el.setAttribute('aria-pressed', String(el.dataset.travel === travel))
+}
+function prepareRoute(place: string, travel = travelMode, search = true) {
   resetPlace()
   routeInput.value = place.trim()
+  say('navMsg','')
+  setTravelMode(travel)
+  if (search) searchDestination()
+  else cancelSearch()
   clearRoute()
-  travelMode = travel
-  for (const el of document.querySelectorAll<HTMLElement>('[data-travel]')) el.setAttribute('aria-pressed', String(el.dataset.travel === travel))
-  searchDestination()
-  routeLink.hidden = true
-  if (routeInput.value) routeLink.href = directionsUrl(routeInput.value, travel)
-  else routeLink.removeAttribute('href')
 }
 routeInput.oninput = () => {
   resetPlace()
-  clearRoute()
+  say('navMsg','')
   searchDestination()
-  routeLink.hidden = true
-  routeLink.href = directionsUrl(routeInput.value, travelMode)
+  clearRoute()
 }
-for (const el of document.querySelectorAll<HTMLButtonElement>('[data-travel]'))
-  el.onclick = () => { if (el.dataset.travel !== travelMode) prepareRoute(routeInput.value, el.dataset.travel as TravelMode) }
+for (const el of document.querySelectorAll<HTMLButtonElement>('[data-travel]')) {
+  el.onclick = () => {
+    const travel = el.dataset.travel as TravelMode
+    if (travel === travelMode) return
+    if (liveRoute()) return say('navMsg','Stop guidance before changing travel mode.')
+    clearRoute()
+    setTravelMode(travel)
+    if (!selectedTarget) return
+    routeLink.href = directionsUrl(selectedTarget.coords, travel)
+    void requestRoute(routeInput.value, travel, true)
+  }
+}
 routeLink.onclick = ev => {
+  if (!selectedTarget) return ev.preventDefault()
   if(inEven && S.helperKey) {
     ev.preventDefault()
-    const args=encodeURIComponent(JSON.stringify({destination:selectedTarget,mode:travelMode}))
+    const args=encodeURIComponent(JSON.stringify({destination:selectedTarget.coords,mode:travelMode}))
     void helper('/navigate',S.helperKey,args).then(r=>say('handoff',r?.message||'Helper unavailable. Try browser link.'))
   }
   const fallback=$<HTMLAnchorElement>('browserRoute')
@@ -3991,7 +4008,7 @@ function renderMapPanel() {
             ? 'NO HEADING · NORTH UP'
             : (magnetic() != null ? 'MAG ' : 'COURSE ') + compass(heading)),
   )
-  const fallback = !fromList && !stopped && !route && fieldFresh() ? directions : ''
+  const fallback = !selectedTarget && !fromList && !stopped && !route && fieldFresh() ? directions : ''
   const current = navigating && pos && tab === T.MAP ? progress : undefined
   say('turnArrow', current ? turnArrow(current.instruction) : '◇')
   say('thenTurn', current?.then ? 'Then  ' + current.then : '')
@@ -4000,10 +4017,10 @@ function renderMapPanel() {
     route
       ? navigating
         ? guide().join(' · ')
-        : 'Preview · ' + activePlace
-      : fallback || (routeInput.value ? 'Destination · '+routeInput.value : 'Select a destination to start.'),
+        : 'Preview · ' + (selectedTarget?.label || activePlace)
+      : selectedTarget?.label || fallback || (routeInput.value ? 'Destination · '+routeInput.value : 'Select a destination to start.'),
   )
-  $('credit').hidden = !(route || fallback)
+  $('credit').hidden = !(route || fallback || selectedTarget?.placeId)
   say('credit',mapCredit)
   const key = pos ? frameKey(pos)+':'+road.ready : 'unavailable:'+road.ready
   if (key === phoneFrame || (pos && Date.now() - lastPhoneDraw < 450)) return
@@ -4016,6 +4033,8 @@ $('routePreview').onclick = () => void requestRoute(routeInput.value, travelMode
 $('startRoute').onclick = () => void requestRoute(routeInput.value, travelMode)
 $('clearRoute').onclick = () => {
   stopped = true
+  resetPlace()
+  say('navMsg','')
   cancelSearch()
   clearRoute()
   road.close()
