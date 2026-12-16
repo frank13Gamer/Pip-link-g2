@@ -178,3 +178,58 @@ test('manager masks short values and separates permission, quota and outage stat
   assert.equal(masked('1234567890'),'••••7890')
   assert.equal(new Set([401,403,429,503].map(connectionStatus)).size,4)
 })
+
+import { bounds, Nearby, delayMs, reusable, roadQuery, parseWays, timeoutMs } from '../src/nearby.ts'
+import { clipLine, skipDetail } from '../src/streets.ts'
+import { readFileSync } from 'node:fs'
+const area={center:{lat:43.7384,lng:7.4246},mode:'walking',light:false,wide:false,endpoint:'http://127.0.0.1:5002'}
+test('road queries scale longitude and filter by travel mode',()=>{
+  const [s,w,n,e]=bounds(area)
+  assert.ok(Math.abs((n-s)*111320-1600)<.01)
+  assert.ok(e-w>n-s)
+  assert.equal(bounds({...area,center:{lat:0,lng:179.999}})[3],180)
+  assert.throws(()=>bounds({...area,center:{lat:NaN,lng:0}}))
+  assert.match(roadQuery(area),/footway/)
+  assert.doesNotMatch(roadQuery({...area,mode:'driving'}),/footway/)
+  assert.throws(()=>parseWays('not JSON',area))
+})
+test('nearby requests coalesce, cancel on movement or zoom, and obey retry budget',()=>{
+  const state=new Nearby()
+  const first=state.begin(area,0)
+  assert.ok(first)
+  assert.equal(state.begin(area,5000),undefined)
+  assert.equal(reusable(area,{...area,center:{...area.center,lat:43.74}}),true)
+  assert.equal(reusable(area,{...area,center:{...area.center,lat:43.742}}),false)
+  assert.equal(state.begin({...area,wide:true},10000),undefined)
+  assert.ok(first.signal.aborted)
+  assert.equal(state.finish(first,12000),false)
+  const next=state.begin(area,30000)
+  state.stop(true)
+  assert.equal(state.finish(next,31000),false)
+  assert.equal(state.begin(area,32000),undefined)
+  assert.ok(timeoutMs<30000)
+  assert.ok(delayMs(2,0)>delayMs(1,1))
+  assert.equal(delayMs(2,0,180000),180000)
+})
+test('clip through viewport, discard outside lines and preserve endpoints',()=>{
+  assert.deepEqual(clipLine(-20,0,20,0,10,5),[-10,0,10,0])
+  assert.equal(clipLine(-15,2,0,16,10,5),undefined)
+  assert.deepEqual(clipLine(0,-20,0,20,10,5),[0,-5,0,5])
+  assert.ok(skipDetail(.5,.1,false,false))
+  assert.ok(!skipDetail(.5,.1,true,true))
+})
+test('real Overpass geometry filters by mode and survives a cancelled refresh',
+  {skip:!process.env.PIP_OVERPASS_JSON},()=>{
+  const text=readFileSync(process.env.PIP_OVERPASS_JSON,'utf8')
+  const walking=parseWays(text,area)
+  const car=parseWays(text,{...area,mode:'driving'})
+  assert.ok(walking.length>car.length && car.length>0)
+  const cache=new Nearby()
+  cache.finish(cache.begin(area,0),500,walking)
+  assert.equal(cache.begin(area,60000),undefined)
+  const wide=cache.begin({...area,wide:true},61000)
+  assert.equal(cache.roads,walking)
+  cache.stop()
+  assert.equal(cache.finish(wide,62000,car),false)
+  assert.equal(cache.roads,walking)
+})

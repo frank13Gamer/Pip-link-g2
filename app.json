@@ -2,13 +2,13 @@
   "package_id": "com.frankie.pipboytaskio",
   "edition": "202601",
   "name": "Pip-Boy TASK.IO",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "location",
-      "desc": "MAP and compass use GPS. Optional route requests share location with the selected service. Weather uses rounded coordinates."
+      "desc": "MAP and compass use GPS. Optional route requests share location with the selected service. Optional automatic OSM streets share nearby bounds with Overpass. Weather uses rounded coordinates."
     },
     {
       "name": "network",
@@ -20,6 +20,9 @@
         "http://localhost:8081",
         "http://127.0.0.1:5000",
         "http://127.0.0.1:5001",
+        "http://127.0.0.1:5002",
+        "https://overpass-api.de",
+        "https://overpass.private.coffee",
         "https://api.mapbox.com",
         "https://events.mapbox.com",
         "https://api.open-meteo.com",

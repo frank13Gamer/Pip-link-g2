@@ -11,9 +11,12 @@ export type Street = {
 export function streets(text: string): Street[] {
   const data = JSON.parse(text)
   if (data?.type !== 'FeatureCollection' || !Array.isArray(data.features)) throw Error('Expected GeoJSON')
+  return streetLines(data.features)
+}
+export function streetLines(features: any[]): Street[] {
   const result: Street[] = []
   let count = 0
-  for (const f of data.features) {
+  for (const f of features) {
     const g = f?.geometry,
       p = f?.properties
     if (
@@ -52,12 +55,32 @@ export function streets(text: string): Street[] {
   if (!result.length) throw Error('No roads')
   return result.sort((a, b) => Number(b.major) - Number(a.major))
 }
+// Clip parametrically so crossings survive even if both endpoints lie off screen.
+export function clipLine(a:number,b:number,x:number,y:number,w:number,h:number) {
+  const dx=x-a, dy=y-b
+  let start=0, end=1
+  for (const [pos,delta,limit] of [[a,dx,w],[b,dy,h]]) {
+    if (delta===0) {
+      if (Math.abs(pos)>limit) return
+    } else {
+      const lo=(-limit-pos)/delta, hi=(limit-pos)/delta
+      start=Math.max(start,Math.min(lo,hi))
+      end=Math.min(end,Math.max(lo,hi))
+      if (start>end) return
+    }
+  }
+  return [a+start*dx,b+start*dy,a+end*dx,b+end*dy]
+}
+export const skipDetail = (dx:number,dy:number,last:boolean,light:boolean) =>
+  !last && dx*dx+dy*dy < (light ? 4 : 1)
+
 export function drawStreets(
   c: CanvasRenderingContext2D,
   roads: Street[],
   center: Point,
   range: number,
   point: (p: Point) => readonly number[],
+  light = false,
 ) {
   const dy = (range * 4) / 111320,
     dx = dy / Math.max(0.01, Math.cos((center.lat * Math.PI) / 180))
@@ -68,7 +91,9 @@ export function drawStreets(
   c.save()
   c.font = '13px sans-serif'
   c.textAlign = 'center'
+  let budget=light ? 5000 : 12000
   for (const road of roads) {
+    if (budget<=0) break
     if (
       road.west > center.lng + dx ||
       road.east < center.lng - dx ||
@@ -81,18 +106,16 @@ export function drawStreets(
     c.beginPath()
     let prior: readonly number[] | undefined
     for (const p of road.path) {
+      if (--budget<0) break
       const [x, y] = point(p)
       if (prior) {
         const [a, b] = prior
-        if (
-          Math.min(a, x) < width &&
-          Math.max(a, x) > -width &&
-          Math.min(b, y) < height &&
-          Math.max(b, y) > -height
-        ) {
+        if (skipDetail(x-a,y-b,p===road.path.at(-1),light)) continue
+        const segment=clipLine(a,b,x,y,width,height)
+        if (segment) {
           visible = true
-          c.moveTo(a, b)
-          c.lineTo(x, y)
+          c.moveTo(segment[0],segment[1])
+          c.lineTo(segment[2],segment[3])
           if (
             road.name &&
             labels.length < Math.floor(width / 55) &&

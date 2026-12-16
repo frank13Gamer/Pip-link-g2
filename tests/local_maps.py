@@ -85,6 +85,41 @@ def run(browser, url, extract):
     button("OPEN NAVIGATOR")
     expect(page.locator("#localRoad")).to_be_hidden()
     expect(page.locator("#alternatives button")).to_have_count(0)
+    if "--overpass" in sys.argv:
+        online = browser.new_page(viewport={"width": 390, "height": 890})
+        online.set_default_timeout(10000)
+        fetches = []
+        online.on("request", lambda r: fetches.append(r.url) if "/api/interpreter" in r.url else None)
+        online.on("pageerror", lambda e: errors.append(str(e)))
+        online.goto(url)
+        online.click("#tabs button:text-is('SYSTEM')")
+        online.click("#sections button:text-is('MAPS')")
+        online.select_option("#provider", "osm")
+        expect(online.locator("#roadSource")).to_have_value("auto")
+        online.select_option("#roadHost", "http://127.0.0.1:5002")
+        assert not fetches
+        online.check("#roadConsent")
+        online.click("#toNavigator")
+        online.fill("#manualOrigin", "43.7384,7.4246")
+        online.fill("#destination", "43.739,7.427")
+        online.click("#routePreview")
+        expect(online.locator("#nearbyState")).to_contain_text("LIVE", timeout=25000)
+        expect(online.locator("#localRoad")).to_be_visible()
+        online.click("#highways")
+        online.click("#cityRoads")
+        online.click("#providerShortcut")
+        expect(online.locator("#atlasState")).to_contain_text("nearby roads")
+        assert online.locator("#atlasSample").evaluate("""c=>{
+            const p=c.getContext('2d').getImageData(0,0,288,115).data
+            return c.width===288 && c.height===144 && c.toDataURL().startsWith('data:image/png')
+                && p.some((v,i)=>i%4===0 && (v===102 || v===153))
+        }""")
+        online.click("#clearRoads")
+        expect(online.locator("#atlasProof")).to_be_hidden()
+        expect(online.locator("#roadConsent")).not_to_be_checked()
+        assert fetches == ["http://127.0.0.1:5002/api/interpreter"]
+        online.close()
+        print("Real local Overpass, cached zoom, attributed G2-format PNG and unload passed")
     assert not errors, errors
     print("Monaco OSRM car and foot previews, alternatives and provider isolation passed")
 

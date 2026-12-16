@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Mapbox phone navigation | api.mapbox.com, events.mapbox.com | Restricted public pk. token for GL JS 3.15.0 streets, styles, search and Directions. Session or passphrase-encrypted. No secret tokens. |
 | Google road map and guidance | maps.googleapis.com, maps.gstatic.com, mapsresources-pa.googleapis.com, mapsjs.googleapis.com, routes.googleapis.com, Google fonts and www.google.com | Restricted browser key for Maps JavaScript and Routes. Google app handoff uses no key. No independent Places credential. |
-| Local streets and directions | OSM-derived highway GeoJSON, loopback HTTP 5000 car and 5001 foot | No key. Supply a licensed extract and matching OSRM servers. No public tile or Overpass calls. Keep OSM attribution. |
+| Local streets and directions | OSM-derived highway GeoJSON, loopback HTTP 5000 car and 5001 foot | No key. Optional [Overpass](navigation.md#automatic-streets) sends location bounds to overpass-api.de, overpass.private.coffee or loopback port 5002. Offline import avoids online road requests. Routes require matching OSRM servers. Keep OSM attribution. |
 | TomTom and MapTiler | No client or endpoint | Unavailable. No keys collected. |
 | Forecast | api.open-meteo.com | No key. Rounded position leaves the phone on request. |
 | Cloud transcription | api.openai.com/v1 or api.groq.com/openai/v1 | Separate private client credentials. Only the selected service receives audio. Prefer offline speech. Never enter a server credential. |

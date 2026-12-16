@@ -138,6 +138,7 @@ export function schematic(
   roads: Street[] = [],
   position = true,
   destination?: Point,
+  light = false,
 ) {
   if (route && !streetRoute(route)) throw Error('Incompatible route for local atlas')
   const { width: w, height: h } = c.canvas
@@ -149,7 +150,7 @@ export function schematic(
   c.save()
   c.clearRect(0, 0, w, h)
   c.translate(w / 2, scale)
-  const visible = drawStreets(c, roads, origin, range, point)
+  const visible = drawStreets(c, roads, origin, range, point,light)
   if (route) {
     c.lineWidth = w > 144 ? 6 : 4
     c.lineJoin = 'round'
@@ -213,13 +214,19 @@ export function schematic(
     c.stroke()
   }
   c.restore()
+  c.strokeStyle = '#666'
+  c.lineWidth = 1
+  c.strokeRect(.5,.5,w-1,h-21)
   c.fillStyle = '#000'
   c.fillRect(0, h - 20, w, 20)
   c.fillStyle = '#fff'
   c.font = 'normal 14px sans-serif'
   c.fillText(
-    visible ? '© OpenStreetMap contributors' : route ? '© OpenStreetMap · ROUTE ONLY' : 'NO LOCAL STREETS',
+    visible || route ? '© OpenStreetMap contributors' : 'NO LOCAL STREETS',
     6,
-    h - 5,
+    h - 5, w-78,
   )
+  c.textAlign='right'
+  c.fillText(visible ? Math.round(range)+' m' : route ? 'ROUTE' : '',w-5,h-5,60)
+  c.textAlign='left'
 }

@@ -4,7 +4,7 @@ export const services = {
   maps: { name: 'Google Maps', feature: 'Google map and routes', test: 'Routes · Monaco sample', type: 'browser key' },
   openai: { name: 'OpenAI', feature: 'cloud voice', test: 'Whisper model access', type: 'private key' },
   groq: { name: 'Groq', feature: 'cloud voice', test: 'Whisper model access', type: 'private key' },
-  osm: { name: 'OpenStreetMap', feature: 'local streets and OSRM · 5000 car / 5001 foot', type: 'local data' },
+  osm: { name: 'OpenStreetMap', feature: 'Overpass or offline streets · local OSRM 5000 car / 5001 foot', type: 'no key' },
   weather: { name: 'Open-Meteo', feature: 'apparel forecast · rounded location', type: 'no key' },
   helper: { name: 'ROB-CO Link', feature: 'offline voice, utilities and RADIO · 8081 / 8082', type: 'pair in INV → UTILS' },
   beeper: { name: 'Beeper', feature: 'MSG · READ and SEND in Android', type: 'permissions' },

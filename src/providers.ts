@@ -6,13 +6,13 @@ export const providers = {
     name: 'Mapbox',
     credit: '© Mapbox · © OpenStreetMap',
     hud: 'none',
-    detail: 'Mapbox map and turns on phone only. Optional G2 local atlas shows streets only. Select OpenStreetMap for G2 turns.',
+    detail: 'Mapbox map and turns on phone only. Optional G2 OSM background shows streets only. Select OpenStreetMap for G2 turns.',
   },
   osm: {
     name: 'OpenStreetMap',
     credit: '© OpenStreetMap contributors',
     hud: 'local',
-    detail: 'Local GeoJSON roads · OSRM on this phone required for routes. Coordinates only. No traffic.',
+    detail: 'Automatic or imported streets · OSRM on this phone required for routes. Coordinates only. No traffic.',
   },
   tomtom: {
     name: 'TomTom',
