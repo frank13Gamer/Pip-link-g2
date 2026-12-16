@@ -30,6 +30,7 @@ class MainActivity : Activity() {
         val available = packageManager.resolveContentProvider("com.beeper.api",0) != null
         permissionsView.text = "PROVIDER  " + (if (available) "AVAILABLE" else "UNAVAILABLE") +
             "\nREAD  " + permissionState(Beeper.READ) + "   SEND  " + permissionState(Beeper.SEND) +
+            "\nLAST SEND  " + Beeper.lastSend +
             "\nREAD alone allows inbox access. If blocked, open app settings → Permissions. Check integration access in Beeper too."
     }
     private var accessState: TextView? = null
@@ -85,7 +86,7 @@ class MainActivity : Activity() {
             setPadding(0, pad / 2, 0, pad / 2)
             root.addView(this)
         }
-        line("ROB-CO LINK  //  3.10", 23f)
+        line("ROB-CO LINK  //  3.11", 23f)
         line("INV > UTILS  /  ${pairingCode()}", 18f)
         line("Keep this code private. Notification access lets RADIO read active media sessions. MAP directions require separate opt-in.")
         accessState = line("")

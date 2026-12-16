@@ -143,7 +143,7 @@ input[type=number] { width:76px; flex:0 1 76px }
 #overseer input {width:6rem}
 #overseer label {flex-wrap:wrap}
 #road { width:100%;height:clamp(290px,50vh,480px);border:1px solid var(--rule) }
-#credit {font:400 14px sans-serif;color:white;white-space:nowrap}
+#placeCredit, #credit {font:400 14px sans-serif;color:white;white-space:nowrap}
 #turn {font-weight:bold;font-size:1.05rem;color:var(--lit)}
 [data-tab="MAP"] .row {flex-wrap:wrap}
 #routeStatus,#handoff,#roadStatus {overflow-wrap:anywhere;color:var(--warn)}
@@ -188,6 +188,11 @@ input[type=number] { width:76px; flex:0 1 76px }
 #providerShortcut { color:var(--lit); border-left:5px double; letter-spacing:.04em }
 #providerNotice,#providerStatus,#sourceLimit,#chosen { overflow-wrap:anywhere }
 #providerNotice { color:var(--warn) }
-#boxConfig input,#provider,#atlas { width:100%; min-width:0; margin:5px 0 }
-#localRoad { width:100%; background:#020b06; border:1px solid var(--rule); filter:sepia(1) hue-rotate(70deg) saturate(2) }
 #alternatives:empty {display:none}
+
+#catalog [data-perk="ACTIVE"] { opacity:1; color:var(--bg); background:var(--lit) }
+#catalog [data-perk="PAUSED"] { opacity:1; color:var(--warn) }
+#catalog [data-perk="UNLOCK"] { border:2px solid var(--lit) }
+#matches .t { flex-basis:170px }
+#placeCredit { margin:8px 0; text-align:right }
+#searchState { overflow-wrap:anywhere }

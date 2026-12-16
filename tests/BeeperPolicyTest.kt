@@ -15,4 +15,12 @@ fun main() {
     check(receiptError("a","b","id") != null)
     check(receiptError("a","a"," ") != null)
     check(receiptError("a",null,null) != null)
+    check(receiptError("a",null,"id") == null)
+    check(receiptError("a",null," ") == "MISSING_ID")
+    check(receiptError("a","b","id") == "ROOM_MISMATCH")
+    check(receiptError("a","a","id\n") == "BAD_RECEIPT")
+    val journal = reserve(listOf("prior"),"current")!!
+    check(reserve(journal,"current") == null)
+    check(reserve(afterFailure(journal,"current",false),"current") == journal)
+    check(reserve(afterFailure(journal,"current",true),"current") == null)
 }

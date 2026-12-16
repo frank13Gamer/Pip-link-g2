@@ -213,8 +213,8 @@ test('STAT cycles read-only views and G2 menus keep utilities and navigation dis
   assert.equal(toggleStatus('DEVICES STATUS'),'CHARACTER STATUS')
   assert.equal(sections.at(-1),'UTILITIES')
   assert.ok(sections.includes('HOLO'))
-  assert.deepEqual(mapMenu,['NAVIGATOR','MAP MARKERS'])
-  for(const item of ['FAVORITES','RECENT','START / RECALCULATE','STOP NAVIGATION','G2 MAP'])
+  assert.deepEqual(mapMenu,['ROUTE','MAP MARKERS'])
+  for(const item of ['FAVORITES','RECENT','START / RECALCULATE','STOP NAVIGATION','G2 PROGRESS'])
     assert.ok(navMenu.includes(item))
 })
 

@@ -1,4 +1,4 @@
-import mapbox from './mapbox.html?raw'
+import { routeRequest } from './places'
 import html from './road.html?raw'
 import type { Point, Plan } from './guidance'
 import type { Mode } from './navigation'
@@ -13,7 +13,7 @@ export class RoadMap {
     private frame: HTMLIFrameElement,
     private status: (msg: string) => void,
   ) {}
-  connect(key: string, center: Point, onReady?: () => void, box = false) {
+  connect(key: string, center: Point, onReady?: () => void) {
     this.close()
     const { port1, port2 } = new MessageChannel()
     this.port = port1
@@ -22,8 +22,8 @@ export class RoadMap {
       this.frame.onload = null
       this.frame.contentWindow?.postMessage({ key, center }, '*', [port2])
     }
-    this.frame.srcdoc = box ? mapbox : html
-    this.status(box ? 'Loading Mapbox…' : 'Loading Google Maps…')
+    this.frame.srcdoc = html
+    this.status('Loading Google Maps…')
     this.timer = window.setTimeout(() => {
       this.close()
       this.status('Maps timed out · check network and key restrictions.')
@@ -38,7 +38,7 @@ export class RoadMap {
       if (data.ready && !this.ready) {
         this.ready = true
         clearTimeout(this.timer)
-        this.status(box ? 'Mapbox loaded' : 'Google Maps loaded')
+        this.status('Google Maps loaded')
         onReady?.()
       }
       if (data.quality)
@@ -73,14 +73,11 @@ export class RoadMap {
   zoom(level: 12 | 17) {
     if (this.ready) this.port?.postMessage({ zoom: level })
   }
-  plot(plan: Plan, preview: boolean) {
-    if (this.ready && plan.source === 'mapbox')
-      this.port?.postMessage({ path: plan.steps.flatMap((s) => s.path), preview })
-  }
   recenter() {
     this.port?.postMessage({ recenter: true })
   }
   calculate(origin: Point, destination: string, mode: Mode) {
+    const request = routeRequest(origin,destination,mode)
     this.reject?.(Error('Cancelled'))
     const ticket = ++this.ticket,
       port = this.port!
@@ -101,15 +98,7 @@ export class RoadMap {
       }
       this.reject = finish
       port.addEventListener('message', receive)
-      const coords = destination.split(',').map(Number)
-      const target =
-        coords.length === 2 && coords.every(Number.isFinite)
-          ? { lat: coords[0], lng: coords[1] }
-          : destination
-      port.postMessage({
-        ticket,
-        request: { origin, destination: target, travelMode: mode === 'walking' ? 'WALKING' : 'DRIVING' },
-      })
+      port.postMessage({ticket,request})
     })
   }
 }

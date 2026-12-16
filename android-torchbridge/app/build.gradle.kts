@@ -11,8 +11,8 @@ android {
         applicationId = "io.torchbridge"
         minSdk = 23          // CameraManager.setTorchMode needs API 23
         targetSdk = 34
-        versionCode = 14
-        versionName = "3.10"
+        versionCode = 15
+        versionName = "3.11"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions {
