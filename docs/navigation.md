@@ -19,10 +19,16 @@ Review distance, duration, warnings and the phone map before pressing **START NA
 
 [Maps JavaScript Route.computeRoutes](https://developers.google.com/maps/documentation/javascript/reference/route) supplies steps, path, distance and duration. The phone matches GPS against the path. The remaining time is an estimate from step durations. If auto-reroute is enabled, an unmatched fix for at least eight seconds can request a new route, at most once a minute while MAP is visible. Otherwise recalculate manually. A sufficiently accurate fix within the last 15 m marks arrival.
 
-G2 shows turn text, distance, speed and ETA with Google Maps attribution. **TURN DIAGRAM** toggles a 288 × 144 next and following maneuver diagram. The queue skips unchanged symbols. Read the instructions for full detail. Press during guidance for RADIO, select BACK to dismiss it, or double tap to return to Navigator controls. STOP NAVIGATION ends guidance.
+G2 shows turn text, distance, speed and ETA with Google Maps attribution. The upper right holds the next maneuver and distance above the 288 × 144 **ROUTE LINE**. The left column shows speed, remaining distance, ETA and the following instruction or RADIO. Switch to TURNS ONLY to hide the line.
+
+Read the whole trip from the start dot on the left to the flag on the right. Horizontal distance shows progress along the route. Relative bends shift the line up or down. Nearby bends are grouped into 15 intervals so a long journey fits. Use the text for directions. The chevron marks the matched position and becomes a check at the flag on arrival. Off route, the cursor disappears. Weak or stale GPS pauses the diagram. A new route starts its own profile and position match.
+
+The phone keeps the profile in memory for the active route. The existing image queue sends a frame only when the visible profile, cursor pixel or arrival state changes, subject to the power profile. Rejected frames can retry. Rebuilding the display clears its cache.
+
+Press during guidance for RADIO, select BACK to dismiss it, or double tap to return to Navigator controls. STOP NAVIGATION ends guidance.
 
 ## Display limits
 
-[Google Maps Platform service terms §20](https://cloud.google.com/maps-platform/terms/maps-service-terms) permit Routes use without a corresponding map and prohibit use with a non-Google map. See also the [Routes policies](https://developers.google.com/maps/documentation/routes/policies) and [Places policies](https://developers.google.com/maps/documentation/places/web-service/policies). Check the applicable regional terms, privacy disclosures and attribution before distribution. Permission for a custom geographic schematic on a paired wearable has not been established. This build keeps the geographic route on Google’s phone map. The glasses get a non-geographic turn diagram and attributed cues, without street tiles, route outlines or screenshots.
+[Google Maps Platform service terms §20](https://cloud.google.com/maps-platform/terms/maps-service-terms) permit Routes use without a corresponding map and prohibit use with a non-Google map. See also the [Routes policies](https://developers.google.com/maps/documentation/routes/policies) and [Places policies](https://developers.google.com/maps/documentation/places/web-service/policies). Check the applicable regional terms, privacy disclosures and attribution before distribution. Permission for a custom geographic schematic on a paired wearable has not been established. This build keeps the geographic route on Google’s phone map. The glasses get a non-geographic distance diagram and attributed cues. It has no street tiles, projected ground positions or screenshots.
 
-[Chromium editor capture without a key](images/navigator-027.png) · [Physical checks](device-checks.md)
+[Chromium editor capture without a key](images/route-line-0271.png) · [Physical checks](device-checks.md)

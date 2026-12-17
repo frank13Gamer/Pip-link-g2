@@ -173,3 +173,36 @@ test('saved destinations retain only the selected ID in each list', async () => 
   assert.deepEqual(linkPlace(favorites, 'favorites', ['Library'], 'c'), [{source:'favorites',query:'Library',id:'c'}])
   assert.equal(detailsPath('saved',''), 'places/saved')
 })
+
+import { schematic } from '../src/schematic.ts'
+
+test('route line moves only on a new display pixel and marks arrival at the flag', () => {
+  const a = { lat: 0, lng: 0 }, b = { lat: 0, lng: 0.01 }
+  const line = geometry({steps:[{path:[a,b],instruction:'East'}],warnings:[]})
+  const at = (lng,accuracy=4) => schematic(line,locate(line,{lat:0,lng},accuracy))
+  assert.equal(at(0).cursor.x,16)
+  assert.equal(at(.005).cursor.x,136)
+  assert.equal(at(.005).key,at(.005001).key)
+  assert.notEqual(at(.005).key,at(.006).key)
+  assert.equal(at(.0099).arrived,true)
+  assert.equal(at(.0099).cursor.x,256)
+  assert.equal(at(.01,30).arrived,false)
+  assert.notEqual(at(.01,30).key,at(.01).key)
+  assert.equal(schematic(line,undefined).cursor,null)
+})
+
+test('reroute replaces the bend profile and resets progress at the new origin', () => {
+  const a={lat:0,lng:0}, b={lat:0,lng:.001}, c={lat:.001,lng:.001}
+  const trip = path => geometry({steps:[{path,instruction:'Continue'}],warnings:[]})
+  const first=trip([a,b,c]), replacement=trip([b,c,{lat:.001,lng:.002}])
+  const before=schematic(first,locate(first,b,3))
+  const after=schematic(replacement,locate(replacement,b,3))
+  assert.equal(before.cursor.x,136)
+  assert.equal(after.cursor.x,16)
+  assert.ok(before.ys.at(-1)<before.ys[0])
+  assert.ok(after.ys.at(-1)>after.ys[0])
+  assert.notEqual(before.key,after.key)
+  assert.notEqual(schematic(first,undefined).key,schematic(replacement,undefined).key)
+  assert.equal(schematic(replacement,locate(replacement,c,3)).cursor.x,136)
+  assert.ok(after.ys.every(y=>y>=44 && y<=120))
+})

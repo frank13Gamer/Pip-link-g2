@@ -214,7 +214,7 @@ test('STAT cycles read-only views and G2 menus keep utilities and navigation dis
   assert.equal(sections.at(-1),'UTILITIES')
   assert.ok(sections.includes('HOLO'))
   assert.deepEqual(mapMenu,['NAVIGATOR','MAP MARKERS'])
-  assert.deepEqual(navMenu,['START / RECALCULATE','FAVORITES','RECENT','TURN DIAGRAM','STOP NAVIGATION','BACK TO MAP'])
+  assert.deepEqual(navMenu,['START / RECALCULATE','FAVORITES','RECENT','ROUTE LINE','STOP NAVIGATION','BACK TO MAP'])
 })
 
 test('navigation offers contextual RADIO only during guidance and always keeps a way back', async()=>{

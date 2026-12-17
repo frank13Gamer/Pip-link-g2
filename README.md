@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.27.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.12 Android APK](android-torchbridge/ROB-CO-Link-3.12-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.27.1 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.12 Android APK](android-torchbridge/ROB-CO-Link-3.12-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -98,7 +98,7 @@ Opt in under ROB-CO Link 3.12 and grant Beeper access. Choose **MSG → OPEN INB
 
 The owner reported [working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [current test sheet](docs/device-checks.md) separates automated checks from physical validation.
 
-In **MAP → NAVIGATOR**, choose WALK or CAR and type or speak a destination. Google Places receives the search. Select a result on the phone or G2, check the route preview and press **START NAVIGATION**. Previously resolved favorites and recents can start guidance directly. The phone displays Google Maps. The glasses show turns and an optional next-turn diagram. [Setup, billing and wearable display limits](docs/navigation.md).
+In **MAP → NAVIGATOR**, choose WALK or CAR and type or speak a destination. Google Places receives the search. Select a result on the phone or G2, check the route preview and press **START NAVIGATION**. Previously resolved favorites and recents can start guidance directly. The phone displays Google Maps. The glasses show the next turn above an optional full-trip schematic with a moving cursor and destination flag. [Setup, billing and wearable display limits](docs/navigation.md).
 
 In **INV → GEAR** on the phone or **WEAPONS** on G2, NEXT SECTION opens APPAREL. UNPACK ALL below it clears the packed flags. **DATA → FIELD** shows the supply chance before REVIEW and the resolved result before CONFIRM. [Gear](docs/images/gear-026.png) and [mission](docs/images/field-026.png) are Chromium editor captures at 390 px.
 

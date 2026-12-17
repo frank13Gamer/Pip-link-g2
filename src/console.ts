@@ -1,6 +1,6 @@
 export const sections = ['WEAPONS', 'APPAREL', 'AID', 'HOLO', 'UTILITIES'] as const
 export const mapMenu = ['NAVIGATOR', 'MAP MARKERS']
-export const navMenu = ['START / RECALCULATE', 'FAVORITES', 'RECENT', 'TURN DIAGRAM', 'STOP NAVIGATION', 'BACK TO MAP']
+export const navMenu = ['START / RECALCULATE', 'FAVORITES', 'RECENT', 'ROUTE LINE', 'STOP NAVIGATION', 'BACK TO MAP']
 export type Status = 'STATUS' | 'CHARACTER STATUS' | 'DEVICES STATUS'
 export function toggleStatus(current: Status): Status {
   return current === 'CHARACTER STATUS' ? 'DEVICES STATUS' : 'CHARACTER STATUS'
