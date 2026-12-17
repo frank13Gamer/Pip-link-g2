@@ -1,10 +1,14 @@
-# G2 test sheet · Pip-Link 0.26.0
+# G2 test sheet · Pip-Link 0.26.1
 
-**Status** — v0.26.0 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
+**Status** — v0.26.1 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
 
 Record the Even app version, G2 firmware, phone model and OS, input device, package hash, and any failing steps. Never include keys, pairing codes, raw saves or precise coordinates in issue reports.
 
-## 0.26.0 · Checks for Frankie
+## 0.26.1 · Checks for Frankie
+
+- [ ] [#53](https://github.com/frank13Gamer/Pip-link-g2/issues/53) and [#18](https://github.com/frank13Gamer/Pip-link-g2/issues/18). Preview two same-name markers separately, then try an ambiguous Google search and select one result. Switch CAR → WALK → CAR each time. Check the selected label on phone and G2, marker coordinates, BACK destination and external handoff. Confirm each change requires a fresh preview before START. During guidance, verify a mode change prompts you to stop. Edit the destination and check that the previous label and link disappear.
+
+## 0.26.0 · Regression checks
 
 - [ ] [#51](https://github.com/frank13Gamer/Pip-link-g2/issues/51#issuecomment-7776972504) and #38. Install ROB-CO Link 3.11 (15) over 3.10. Record Beeper version and READ/SEND separately. Send one agreed test reply, inspect LAST SEND and verify the actual recipient and single message in Beeper. Check revoked access and draft recovery. Never share the conversation or IDs.
 - [ ] [#55](https://github.com/frank13Gamer/Pip-link-g2/issues/55) and #47. Upgrade a save with perks. Check Level 4–10 gates, paused and resumed effects, G2 pagination, NEXT SECTION before UNPACK ALL, and all five UTIL controls without a footer. Review, cancel, reload and confirm a mission. Verify one supply history entry for a hit and no repeated grants after quest undo.
@@ -17,7 +21,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 1 · Startup and controls
 
-- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.26.0. Repeat with a press during boot.
+- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.26.1. Repeat with a press during boot.
 - [ ] Try swipes, press, double press and long press from the temple and ring if available. While hidden, swipes and single presses should do nothing. Double press should restore the same tab.
 - [ ] Check long quest names, dates, media titles, menus and the overlay for clipping. Note delays or dropped inputs, especially during quick tab switches.
 - [ ] Cycle all seven tabs. Confirm every label stays visible without scrolling, the selection moves and the right-hand date and clock fit.
@@ -141,12 +145,12 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ### Local build record
 
-Clean install, TypeScript/Vite, 61 passing Node tests, Chromium editor checks and Kotlin receipt policy checks. APK signature verified against the 3.10 test certificate. Live Google calls, Android messaging, phone pairing and physical G2 behavior remain unverified.
+Clean install, TypeScript/Vite, 62 passing Node tests and Chromium editor checks. The unchanged Android 3.11 build passed Kotlin receipt checks and signature verification against the 3.10 test certificate in the previous run. Live Google calls, Android messaging, phone pairing and physical G2 behavior remain unverified.
 
 SHA-256
 
 ```text
-729a97cc58b0dd64c6ad4d41e4861fc59c9d8f1c0aa7a930cc37cb2a381df560  pipboy-task-io.ehpk
+2b731870f5c49e87af405e097f8041458ea828e7619130d628678da1696c6718  pipboy-task-io.ehpk
 42b52e485aa8943aed4554d679e5ac49d08711a02c4ce054f1fee29c236b0405  android-torchbridge/ROB-CO-Link-3.11-test.apk
 ```
 

@@ -219,10 +219,10 @@ def run(browser, url):
     command("Open notes")
     expect(page.locator("#noteList")).to_be_attached()
     command("Walk to central station")
-    expect(page.locator("#directions")).to_have_attribute("href", "https://www.google.com/maps/dir/?api=1&destination=central+station&travelmode=walking&dir_action=navigate")
+    assert page.get_attribute("#directions","href") is None
     expect(page.locator("[data-travel=walking]")).to_have_attribute("aria-pressed","true")
     page.click("[data-travel=driving]")
-    assert "travelmode=driving" in page.locator("#directions").get_attribute("href")
+    assert page.get_attribute("#directions","href") is None
     select("#sections","MARKERS")
     expect(page.locator("#wpName")).to_be_visible()
     expect(page.locator("#destination")).to_be_hidden()
@@ -254,7 +254,19 @@ def run(browser, url):
         page.locator("#wpList li").filter(has_text=coord).get_by_text("PREVIEW").click()
         expect(page.locator("#destination")).to_have_value(coord)
         expect(page.locator("#chosen")).to_have_text("Port")
-        ids.add(page.get_attribute("#chosen","data-place"))
+        marker_id = page.get_attribute("#chosen","data-place")
+        ids.add(marker_id)
+        for mode in ("walking", "driving"):
+            page.click(f"[data-travel={mode}]")
+            expect(page.locator("#chosen")).to_have_attribute("data-place", marker_id)
+            expect(page.locator("#returnPlace")).to_be_visible()
+            expect(page.locator("#directions")).to_be_visible()
+            link = page.get_attribute("#directions","href")
+            assert "destination=" + coord.replace(",", "%2C") in link
+            assert "travelmode=" + mode in link
+            expect(page.locator("#turn")).to_have_text("Port")
+            expect(page.locator("#searchState")).to_be_empty()
+            expect(page.locator("#startRoute")).to_be_disabled()
         expect(page.locator("#routeRadio")).to_be_hidden()
         page.click("#returnPlace")
         expect(page.locator("#wpList")).to_be_visible()
@@ -264,7 +276,9 @@ def run(browser, url):
     expect(page.locator('#provider,#atlas,#boxToken')).to_have_count(0)
     page.click('#toNavigator')
     page.fill("#destination","Union Station")
+    expect(page.locator("#turn")).not_to_contain_text("Port")
     expect(page.locator("#directions")).to_be_hidden()
+    assert page.get_attribute("#directions","href") is None
     expect(page.locator("#matches li")).to_have_count(0)
     expect(page.locator('#searchState')).to_contain_text('Google Maps')
     page.reload()

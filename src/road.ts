@@ -76,8 +76,8 @@ export class RoadMap {
   recenter() {
     this.port?.postMessage({ recenter: true })
   }
-  calculate(origin: Point, destination: string, mode: Mode) {
-    const request = routeRequest(origin,destination,mode)
+  calculate(origin: Point, destination: string, mode: Mode, placeId?: string) {
+    const request = routeRequest(origin,destination,mode,placeId)
     this.reject?.(Error('Cancelled'))
     const ticket = ++this.ticket,
       port = this.port!
