@@ -75,27 +75,3 @@ export function linkPlace(refs: PlaceRefs, source: PlaceRefs[number]['source'], 
   if (id && queries.length) keep.push({source,query:queries[0],id})
   return keep
 }
-
-// A diagram of the next maneuvers, without geographic coordinates or street tiles.
-export function drawTurns(c:CanvasRenderingContext2D, first:string, next:string) {
-  c.fillStyle = c.strokeStyle = '#fff'
-  c.font = 'bold 20px monospace'
-  if (!first) { c.fillText('OFF ROUTE',82,78); return }
-  function cue(x:number, symbol:string, label:string) {
-    c.fillText(label,x-24,23)
-    c.font = 'bold 76px sans-serif'
-    c.textAlign = 'center'
-    c.fillText(symbol,x,106)
-    c.textAlign = 'left'
-    c.font = 'bold 20px monospace'
-  }
-  const x = next ? 66 : 144
-  cue(x,first,'NEXT')
-  c.beginPath()
-  c.arc(x,130,7,0,2*Math.PI)
-  c.fill()
-  if (next) {
-    for(let i=114;i<171;i+=15)c.fillRect(i,73,8,3)
-    cue(217,next,'THEN')
-  }
-}

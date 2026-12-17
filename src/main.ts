@@ -1,8 +1,9 @@
 import { services as registry, masked, probe, type Credential } from './services'
 import { locationChange, powerPolicy, profile, profiles, type Profile } from './power'
 import { aidGroups } from './economy'
-import { destination, coordinates, type Source, searchPlaces, resolvePlace, drawTurns, linkPlace, type PlaceRefs } from './places'
+import { destination, coordinates, type Source, searchPlaces, resolvePlace, linkPlace, type PlaceRefs } from './places'
 import { lockToken, unlockToken, type LockedToken } from './mapToken'
+import { schematic, drawRoute } from './schematic'
 import type { Point, Plan } from './guidance'
 import { game, utilities, archives, channels, levels, tune, play, result, likeness, type Round } from './holo'
 import { finishRound } from './economy'
@@ -1829,6 +1830,7 @@ function frameKey(pos: AppLocation) {
   ].join(':')
 }
 function updateMatch() {
+  if (arrived && progress?.arrived) return
   if (!route || !fix || !fresh() || !navigating) {
     progress = undefined
     return
@@ -1850,13 +1852,6 @@ function guide() {
     fmtDist(progress.remaining) + ' left · ETA ' + eta,
     selectedTarget?.label || activePlace,
   ]
-}
-function diagramKey() {
-  return progress ? turnArrow(progress.instruction) + (progress.then ? turnArrow(progress.then) : '') : 'off'
-}
-function routeStrip(c: CanvasRenderingContext2D) {
-  const [first = '',next = ''] = progress ? diagramKey() : ''
-  drawTurns(c,first,next)
 }
 function clearRoute() {
   routeRequest?.abort()
@@ -2024,7 +2019,7 @@ function mapText(): string {
       ...wrapPx(label || 'Edit search on phone',BODY_PX,4),'PRESS SELECT · DOUBLE BACK'].join('\n')
   }
   if (mapPage === 'controls') return ['NAVIGATOR', ...plainRows(navigationMenu(placeResults().length > 0).map(item =>
-    item === 'TURN DIAGRAM' ? 'TURN DIAGRAM · ' + (S.turnsOnly ? 'OFF' : 'ON') : item), navChoice, 5)].join('\n')
+    item === 'ROUTE LINE' ? 'ROUTE LINE · ' + (S.turnsOnly ? 'OFF' : 'ON') : item), navChoice, 5)].join('\n')
   if (mapPage === 'menu') return ['MAP  //  FIELD TERMINAL', ...plainRows(mapMenu, mapChoice, 5)].join('\n')
   if (mapPage === 'favorites' || mapPage === 'recentPlaces') {
     const places = S[mapPage] ?? []
@@ -2217,11 +2212,14 @@ function navContent(): Record<number, string> {
   const time = (ms: number) => new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
   const duration = p && Number.isFinite(p.seconds) ? Math.ceil(p.seconds / 60) : null
   const cue = p?.instruction || (navigating ? 'Recalculate on phone' : activePlace || $('routeStatus').textContent || 'NAVIGATOR')
-  const then = p?.then
+  const secondary = plotRejected ? 'MAP SEND FAILED · RETRYING'
+    : panelOpen && liveRoute() ? playerLine()
+    : p?.then ? 'Then  ' + p.then
+    : liveRoute() ? 'PRESS RADIO · DOUBLE BACK' : 'RETURN TO NAVIGATOR MENU'
   return {
-    [C.hdr]: fitPx((p?.arrived ? 'ARRIVED' : p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating && route ? 'OFF ROUTE' : route ? 'PREVIEW' : 'NAVIGATOR'), 560),
-    [C.body]: wrapPx(cue, 560, 2).join('\n'),
-    [C.cmp]: plotRejected ? 'MAP SEND FAILED · RETRYING' : panelOpen && liveRoute() ? playerLine() : fitPx(then ? 'Then  ' + then : liveRoute() ? 'PRESS RADIO · DOUBLE BACK' : 'RETURN TO NAVIGATOR MENU', 560),
+    [C.hdr]: fitPx((p?.arrived ? 'ARRIVED' : p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating && route ? 'OFF ROUTE' : route ? 'PREVIEW' : 'NAVIGATOR'), 272),
+    [C.body]: wrapPx(cue, 272, 3).join('\n'),
+    [C.cmp]: wrapPx(secondary, 272, 3).join('\n'),
     [C.clk]: [mph(fix?.speed) + ' MPH', (route ? fmtDist(p?.remaining ?? route.length) : '--') + (duration == null ? '' : ' · ' + duration + ' MIN'),
       duration == null ? 'ETA --' : 'ETA ' + time(Date.now() + p!.seconds * 1000)].map(x=>fitPx(x,272)).join('\n'),
     [C.foot]: fitPx('Google Maps',272),
@@ -2230,10 +2228,10 @@ function navContent(): Record<number, string> {
 function navObjects() {
   const data = navContent()
   return [
-    mk(C.hdr,0,0,576,34,data[C.hdr],{paddingLength:2}),
-    mk(C.body,0,34,576,68,data[C.body],{paddingLength:2,isEventCapture:1}),
-    mk(C.cmp,0,102,576,38,data[C.cmp],{paddingLength:2}),
-    mk(C.clk,0,144,284,106,data[C.clk],{paddingLength:2}),
+    mk(C.hdr,288,0,288,34,data[C.hdr],{paddingLength:2}),
+    mk(C.body,288,34,288,106,data[C.body],{paddingLength:2,isEventCapture:1}),
+    mk(C.cmp,0,108,284,108,data[C.cmp],{paddingLength:2}),
+    mk(C.clk,0,0,284,106,data[C.clk],{paddingLength:2}),
     mk(C.foot,0,250,284,38,data[C.foot],{paddingLength:2}),
   ]
 }
@@ -2365,8 +2363,9 @@ async function syncImages() {
   const current = () => epoch === layoutEpoch && layout === wantLayout() && power().display
   if (!current()) return
   if (laidOut === 'map' && fix) {
-    const pos = fix
-    const key = diagramKey()
+    if (!route) return
+    const frame = schematic(route,progress)
+    const key = frame.key
     if (imageBusy || document.hidden || !hasPlot() || imgSent[11] === key) return
     const delay = lastMapSend + power().frame - Date.now()
     if (delay>0) {
@@ -2376,8 +2375,8 @@ async function syncImages() {
     lastMapSend = Date.now()
     imageBusy = true
     try {
-      const bytes = await pngBytes(288, 144, (c) => routeStrip(c))
-      if (current() && fix && key === diagramKey()) {
+      const bytes = await pngBytes(288, 144, (c) => drawRoute(c,frame))
+      if (current() && fix && route && key === schematic(route,progress).key) {
         const accepted = await sendImage(11, 'navmap', bytes)
         if (current()) {
           plotRejected = !accepted
@@ -2584,7 +2583,7 @@ function handle(act: Act) {
       case 'RECENT': mapPage = 'recentPlaces'; placeCursor = 0; break
       case 'START / RECALCULATE': voiceSay(navigate(navigating ? 'recalculate' : 'start')); break
       case 'STOP NAVIGATION': voiceSay(navigate('stop')); break
-      case 'TURN DIAGRAM': togglePlot(); break
+      case 'ROUTE LINE': togglePlot(); break
       case 'BACK TO MAP': mapPage = 'menu'; break
     }
     return
@@ -3668,7 +3667,7 @@ function renderPhone() {
   refreshClocks()
   renderCharacter()
   renderStorage()
-  say('mapMode', S.turnsOnly ? 'G2 · TURNS ONLY' : 'G2 · TURN DIAGRAM')
+  say('mapMode', S.turnsOnly ? 'G2 · TURNS ONLY' : 'G2 · ROUTE LINE')
   $('voiceKeyState').textContent = !inEven ? 'Open in Even for microphone access and transcription. Browser entries stay here.' : speechKey() ? 'A speech-to-text key is saved on this phone.' : 'No speech-to-text key saved yet.'
   const pairState = $('pairState')
   if (!inEven) pairState.textContent = 'Open in Even to pair ROB-CO Link.'
@@ -4105,7 +4104,7 @@ document.addEventListener('visibilitychange', () => {
     bootSkip=true
     void stopMotion()
     routeRequest?.abort()
-    if (!liveRoute()) { fix = null; progress = undefined }
+    if (!liveRoute()) { fix = null; if (!arrived) progress = undefined }
     phoneHeading = null
     course = null
     phoneFrame = ''

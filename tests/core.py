@@ -31,8 +31,8 @@ def run(browser, url):
     # Exercise the production drawing function on a real 288x144 Chromium canvas.
     import subprocess
     bundle = subprocess.check_output([
-        str(DIST.parent / "node_modules/.bin/esbuild"), str(DIST.parent / "src/places.ts"),
-        "--bundle", "--global-name=places", "--format=iife"
+        str(DIST.parent / "node_modules/.bin/esbuild"), str(DIST.parent / "src/schematic.ts"),
+        "--bundle", "--global-name=diagram", "--format=iife"
     ], text=True)
     page.add_script_tag(content=bundle)
     assert page.evaluate("""() => {
@@ -40,9 +40,9 @@ def run(browser, url):
         canvas.width=288
         canvas.height=144
         const c = canvas.getContext('2d')
-        places.drawTurns(c, '←', '→')
+        diagram.drawRoute(c, {ys:Array(16).fill(80),cursor:{x:136,y:80},arrived:false})
         const pixel = (x,y) => c.getImageData(x,y,1,1).data[3]
-        return pixel(66,130) > 0 && pixel(144,74) > 0 && !pixel(17,55) && canvas.toDataURL().startsWith('data:image/png')
+        return pixel(136,71) > 0 && pixel(100,80) > 0 && pixel(268,51) > 0 && !pixel(17,55) && canvas.toDataURL().startsWith('data:image/png')
     }""")
     select("#tabs", "DATA")
     select("#sections", "FIELD")

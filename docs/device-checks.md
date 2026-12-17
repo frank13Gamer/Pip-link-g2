@@ -1,13 +1,18 @@
-# G2 test sheet · Pip-Link 0.27.0
+# G2 test sheet · Pip-Link 0.27.1
 
-**Status** — v0.27.0 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
+**Status** — v0.27.1 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
 
 Record the Even app version, G2 firmware, phone model and OS, input device, package hash, and any failing steps. Never include keys, pairing codes, raw saves or precise coordinates in issue reports.
 
-## 0.27.0 · Checks for Frankie
+## 0.27.1 · Checks for Frankie
+
+- [ ] [#53 route line](https://github.com/frank13Gamer/Pip-link-g2/issues/53#issuecomment-7814540846). As a passenger or pedestrian, start a familiar route. Check the top-right turn and distance above the full line. Verify the left column, Google Maps credit and RADIO fit. Switch to TURNS ONLY and back.
+- [ ] Check that the chevron moves toward the flag with fresh fixes. At rest, watch the map timing indicator for unnecessary sends. Check GPS loss, off-route cursor removal, manual and automatic recalculation, arrival check, reconnect and STOP. Compare with the phone’s geographic map. Report lag or clipping without sharing locations.
+
+## 0.27.0 · Regression checks
 
 - [ ] [#51](https://github.com/frank13Gamer/Pip-link-g2/issues/51#issuecomment-7811883203). Upgrade the helper to 3.12 (16). Record Beeper version, permissions and LAST SEND categories only. Send one agreed reply with Unicode and reserved punctuation. Verify exact text, recipient and count in Beeper. On failure inspect CHECK LAST SEND and refresh the original chat. Retry only a confirmed rejection. Verify denied SEND still permits reading and the draft survives. See the [audit](messages.md#provider-audit-for-51).
-- [ ] [#18](https://github.com/frank13Gamer/Pip-link-g2/issues/18#issuecomment-7810811910). Check Navigator order, swipe through ambiguous G2 results and select one. Verify a saved favorite and opted-in recent start the exact destination after restart. Check legacy selection, GPS loss, NEXT/THEN readability, RADIO on press, double tap back and STOP. The diagram shows maneuvers only.
+- [ ] [#18](https://github.com/frank13Gamer/Pip-link-g2/issues/18#issuecomment-7810811910). Check Navigator order, swipe through ambiguous G2 results and select one. Verify a saved favorite and opted-in recent start the exact destination after restart. Check legacy selection, GPS loss, turn readability, RADIO on press, double tap back and STOP.
 
 ## 0.26.1 · Regression checks
 
@@ -26,7 +31,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 1 · Startup and controls
 
-- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.27.0. Repeat with a press during boot.
+- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.27.1. Repeat with a press during boot.
 - [ ] Try swipes, press, double press and long press from the temple and ring if available. While hidden, swipes and single presses should do nothing. Double press should restore the same tab.
 - [ ] Check long quest names, dates, media titles, menus and the overlay for clipping. Note delays or dropped inputs, especially during quick tab switches.
 - [ ] Cycle all seven tabs. Confirm every label stays visible without scrolling, the selection moves and the right-hand date and clock fit.
@@ -150,12 +155,12 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ### Local build record
 
-Clean install, TypeScript/Vite, 64 passing Node tests and Chromium editor checks. Android 3.12 passed Kotlin policy checks and signature verification against 3.11. Live Google calls, Android messaging, phone pairing and physical G2 behavior remain unverified.
+Clean install, TypeScript/Vite, 66 passing Node tests and Chromium editor checks. The unchanged Android 3.12 build previously passed Kotlin policy checks and signature verification against 3.11. Live Google calls, Android messaging, phone pairing and physical G2 behavior remain unverified.
 
 SHA-256
 
 ```text
-add8fc308eebbc43653f34ca33b5cf85b94492dea738f3881e4209be4e5c0249  pipboy-task-io.ehpk
+8e085c842bdd7586820962eec4da18be71e6a92c8f9d04fa2ac0e4d97560e415  pipboy-task-io.ehpk
 29a47488c487d6757fa24c2433ee61f1abd8719eaf602f4be5b37c412d808b97  android-torchbridge/ROB-CO-Link-3.12-test.apk
 ```
 
