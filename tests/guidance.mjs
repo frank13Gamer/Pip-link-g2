@@ -119,10 +119,10 @@ test('HUD diff skips identical text and retries fields missing from the successf
   assert.deepEqual(changedFields({...last,2:'RIGHT'},{1:'MAP',2:'RIGHT',3:'ETA'}),[3])
 })
 
-import { beeperIssue } from '../src/messages.ts'
+import { beeperIssue, sendStatus } from '../src/messages.ts'
 test('Beeper diagnostics distinguish access, insert and receipt failures without echoing input', () => {
   const codes = ['READ_DENIED','SEND_DENIED','UNAVAILABLE','INVALID_ROOM','INVALID_TEXT',
-    'PROVIDER_SECURITY','NULL_INSERT','BAD_RECEIPT','PREPARE_FAILED','INSERT_ARGUMENT','INSERT_EXCEPTION','MISSING_ID','MALFORMED_URI','POST_INSERT','ROOM_MISMATCH','DUPLICATE','PROVIDER']
+    'PROVIDER_SECURITY','NULL_INSERT','BAD_RECEIPT','PREPARE_FAILED','INSERT_ARGUMENT','INSERT_EXCEPTION','MISSING_ID','MALFORMED_URI','POST_INSERT','ROOM_MISMATCH','DUPLICATE','PROVIDER','ROOM_ABSENT','INSERT_SECURITY','INSERT_REMOTE','UNKNOWN_SEND','ALREADY_ACCEPTED']
   assert.equal(new Set(codes.map(beeperIssue)).size, codes.length)
   assert.equal(beeperIssue('private content'), beeperIssue('PROVIDER'))
 })
@@ -155,4 +155,21 @@ test('route requests retain an explicit place resource across modes and reject i
     assert.deepEqual(routeRequest(origin,'43.7384,7.4246',mode).destination,{lat:43.7384,lng:7.4246})
     assert.throws(() => routeRequest(origin,'43.7384,7.4246',mode,'bad/id'))
   }
+})
+
+test('journal lookup never recommends resending a missing or ambiguous record', () => {
+  assert.match(sendStatus('CONFIRMED_SENT'), /Accepted/)
+  assert.match(sendStatus('REJECTED'), /review draft/)
+  assert.match(sendStatus('NOT_ATTEMPTED'), /verify/)
+  assert.match(sendStatus('UNKNOWN'), /inspect/)
+  assert.equal(sendStatus(undefined),sendStatus('UNKNOWN'))
+})
+test('saved destinations retain only the selected ID in each list', async () => {
+  const {linkPlace,detailsPath} = await import('../src/places.ts')
+  const favorites = linkPlace([], 'favorites', ['Library'], 'a')
+  const both = linkPlace(favorites, 'recentPlaces', ['Library'], 'b')
+  assert.deepEqual(linkPlace(both, 'recentPlaces', []), favorites)
+  assert.deepEqual(linkPlace(favorites, 'favorites', ['Library']), [])
+  assert.deepEqual(linkPlace(favorites, 'favorites', ['Library'], 'c'), [{source:'favorites',query:'Library',id:'c'}])
+  assert.equal(detailsPath('saved',''), 'places/saved')
 })

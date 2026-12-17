@@ -40,9 +40,9 @@ def run(browser, url):
         canvas.width=288
         canvas.height=144
         const c = canvas.getContext('2d')
-        places.drawProgress(c, 0.5)
+        places.drawTurns(c, '←', '→')
         const pixel = (x,y) => c.getImageData(x,y,1,1).data[3]
-        return pixel(144,55) > 0 && !pixel(17,55) && canvas.toDataURL().startsWith('data:image/png')
+        return pixel(66,130) > 0 && pixel(144,74) > 0 && !pixel(17,55) && canvas.toDataURL().startsWith('data:image/png')
     }""")
     select("#tabs", "DATA")
     select("#sections", "FIELD")
@@ -226,7 +226,7 @@ def run(browser, url):
     select("#sections","MARKERS")
     expect(page.locator("#wpName")).to_be_visible()
     expect(page.locator("#destination")).to_be_hidden()
-    select("#sections","ROUTE")
+    select("#sections","NAVIGATOR")
     expect(page.locator("#destination")).to_have_value("central station")
     page.click("#favorite")
     expect(page.locator("#favorites")).to_contain_text("central station")
@@ -271,7 +271,7 @@ def run(browser, url):
         page.click("#returnPlace")
         expect(page.locator("#wpList")).to_be_visible()
     assert len(ids)==2
-    select("#sections","ROUTE")
+    select("#sections","NAVIGATOR")
     page.click("#providerShortcut")
     expect(page.locator('#provider,#atlas,#boxToken')).to_have_count(0)
     page.click('#toNavigator')

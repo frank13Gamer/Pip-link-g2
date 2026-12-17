@@ -19,7 +19,7 @@ Existing speech keys stay with their original service. The app ignores retired m
 
 ## Display path
 
-The [phone map and G2 gauge](navigation.md) use a separate text update path so the image queue can drain independently.
+The [phone map and G2 turn diagram](navigation.md) use a separate text update path so the image queue can drain independently.
 
 ## Using the manager
 
