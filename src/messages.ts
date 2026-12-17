@@ -8,9 +8,14 @@ export function beeperIssue(code: string) {
     case 'UNAVAILABLE': return 'Beeper provider unavailable'
     case 'INVALID_ROOM': return 'Reopen chat from inbox'
     case 'INVALID_TEXT': return 'Edit reply · 1–320 characters'
-    case 'DUPLICATE': return 'Retry blocked · check Beeper'
+    case 'DUPLICATE': return 'Legacy attempt · inspect chat'
+    case 'ROOM_ABSENT': return 'Receipt lacks room · inspect chat'
+    case 'INSERT_SECURITY': return 'Insert access error · inspect chat'
+    case 'INSERT_REMOTE': return 'Insert interrupted · inspect chat'
+    case 'UNKNOWN_SEND': return 'Unknown attempt · refresh chat'
+    case 'ALREADY_ACCEPTED': return 'Already accepted · refresh chat'
     case 'STORAGE': return 'Check ROB-CO storage'
-    case 'NULL_INSERT': return 'No receipt · check Beeper'
+    case 'NULL_INSERT': return 'Insert rejected · review to retry'
     case 'PREPARE_FAILED': return 'Reply setup failed · retry'
     case 'INSERT_ARGUMENT': return 'Insert argument error · check Beeper'
     case 'INSERT_EXCEPTION': return 'Insert failed · check Beeper'
@@ -83,6 +88,15 @@ export function draftId() {
   )
 }
 
+export function sendStatus(state: unknown) {
+  switch (state) {
+    case 'CONFIRMED_SENT': return 'Accepted · discard draft after checking chat'
+    case 'REJECTED': return 'Rejected · refresh chat and review draft'
+    case 'NOT_ATTEMPTED': return 'No record · verify in Beeper first'
+    default: return 'Unknown · inspect Beeper before sending'
+  }
+}
+
 export class Inbox {
   chats: Chat[] = []
   history: Message[] = []
@@ -120,7 +134,7 @@ export class Inbox {
     const key = this.key(),
       version = this.version
     if (!key) {
-      this.reset('Pair ROB-CO Link 3.11')
+      this.reset('Pair ROB-CO Link 3.12')
       return false
     }
     const controller = new AbortController()
@@ -143,6 +157,13 @@ export class Inbox {
       if (!response.ok) throw Error()
       const data = await response.json()
       if (key !== this.key() || version !== this.version) return false
+      if (action === 'send' && data.error) {
+        this.note = beeperIssue(data.error)
+        this.stale = true
+        if (['READ_DENIED','DISABLED','UNAVAILABLE','INVALID_ROOM','PROVIDER_SECURITY'].includes(data.error))
+          this.reset(this.note)
+        return false
+      }
       if (!data.enabled || !data.available || !data.read) {
         this.reset(
           data.error
@@ -158,6 +179,7 @@ export class Inbox {
       this.status = data
       if (action === 'status') {
         if (data.revision !== this.revision) this.stale = true
+        if (params.requestId) this.note = sendStatus(data.sendState)
       } else if (action === 'send') {
         this.stale = true
         this.note = data.accepted === true ? 'Accepted by Beeper' : 'Unconfirmed · check Beeper'

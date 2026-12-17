@@ -1,6 +1,6 @@
-# ROB-CO Link 3.11 for Android
+# ROB-CO Link 3.12 for Android
 
-[Download the test APK](ROB-CO-Link-3.11-test.apk) · [Checksums and device checks](../docs/device-checks.md)
+[Download the test APK](ROB-CO-Link-3.12-test.apk) · [Checksums and device checks](../docs/device-checks.md)
 
 ROB-CO Link brings the active Android player to Pip-Link’s RADIO tab. It also provides the phone finder, rear flashlight and optional offline speech. One service runs on the same phone as Even. Glance Companion is no longer required.
 

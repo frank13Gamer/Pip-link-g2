@@ -32,7 +32,7 @@ export function autocompleteBody(input:string, sessionToken:string) {
   return JSON.stringify({input:input.trim(),sessionToken})
 }
 export function detailsPath(id:string, token:string) {
-  return 'places/'+encodeURIComponent(id)+'?sessionToken='+encodeURIComponent(token)
+  return 'places/'+encodeURIComponent(id)+(token ? '?sessionToken='+encodeURIComponent(token) : '')
 }
 export function routeRequest(origin:Point, selected:string, mode:'walking'|'driving', placeId?:string) {
   const target = coordinates(selected)
@@ -68,22 +68,34 @@ export async function resolvePlace(id:string,key:string,token:string,signal:Abor
   return point.lat + ',' + point.lng
 }
 
-// Non-geographic trip gauge. Never send map tiles or a traced route to the HUD.
-export function drawProgress(c:CanvasRenderingContext2D, fraction:number|null) {
-  c.fillStyle = '#fff'
-  c.font = 'bold 22px monospace'
-  c.fillText(fraction == null ? 'OFF ROUTE' : Math.round(fraction*100)+'% COMPLETE', 15, 36)
-  c.fillRect(16,76,256,3)
-  for (let i=0;i<=8;i++) c.fillRect(16+i*32,70,3,15)
-  if (fraction != null) {
-    const x = 16 + Math.round(256*fraction)
-    c.fillRect(16,73,x-16,9)
-    c.beginPath()
-    c.moveTo(x-10,53)
-    c.lineTo(x+10,53)
-    c.lineTo(x,69)
-    c.fill()
+// Keep only explicitly selected IDs, keyed separately for favorites and history.
+export type PlaceRefs = { source: Exclude<Source,'markers'>; query: string; id: string }[]
+export function linkPlace(refs: PlaceRefs, source: PlaceRefs[number]['source'], queries: string[], id?: string) {
+  const keep = refs.filter(r => r.source !== source || (queries.includes(r.query) && r.query !== queries[0]))
+  if (id && queries.length) keep.push({source,query:queries[0],id})
+  return keep
+}
+
+// A diagram of the next maneuvers, without geographic coordinates or street tiles.
+export function drawTurns(c:CanvasRenderingContext2D, first:string, next:string) {
+  c.fillStyle = c.strokeStyle = '#fff'
+  c.font = 'bold 20px monospace'
+  if (!first) { c.fillText('OFF ROUTE',82,78); return }
+  function cue(x:number, symbol:string, label:string) {
+    c.fillText(label,x-24,23)
+    c.font = 'bold 76px sans-serif'
+    c.textAlign = 'center'
+    c.fillText(symbol,x,106)
+    c.textAlign = 'left'
+    c.font = 'bold 20px monospace'
   }
-  c.fillText('START',12,122)
-  c.fillText('GOAL',220,122)
+  const x = next ? 66 : 144
+  cue(x,first,'NEXT')
+  c.beginPath()
+  c.arc(x,130,7,0,2*Math.PI)
+  c.fill()
+  if (next) {
+    for(let i=114;i<171;i+=15)c.fillRect(i,73,8,3)
+    cue(217,next,'THEN')
+  }
 }

@@ -1,6 +1,6 @@
 export const sections = ['WEAPONS', 'APPAREL', 'AID', 'HOLO', 'UTILITIES'] as const
-export const mapMenu = ['ROUTE', 'MAP MARKERS']
-export const navMenu = ['VIEW GUIDANCE', 'RETURN TO LIST', 'FAVORITES', 'RECENT', 'START / RECALCULATE', 'STOP NAVIGATION', 'G2 PROGRESS', 'BACK TO MAP']
+export const mapMenu = ['NAVIGATOR', 'MAP MARKERS']
+export const navMenu = ['START / RECALCULATE', 'FAVORITES', 'RECENT', 'TURN DIAGRAM', 'STOP NAVIGATION', 'BACK TO MAP']
 export type Status = 'STATUS' | 'CHARACTER STATUS' | 'DEVICES STATUS'
 export function toggleStatus(current: Status): Status {
   return current === 'CHARACTER STATUS' ? 'DEVICES STATUS' : 'CHARACTER STATUS'
@@ -17,7 +17,7 @@ export function migrateKeys(keys: Keys = {}, provider: Service, previous: string
   return result
 }
 
-export const navigationMenu = (active: boolean) => active ? [...navMenu,'RADIO'] : navMenu
+export const navigationMenu = (results: boolean) => results ? [navMenu[0], 'SEARCH RESULTS', ...navMenu.slice(1)] : navMenu
 export const playerActions = [
   ['BACK', ''], ['PLAY / PAUSE', 'play_pause'], ['PREV', 'prev'], ['NEXT', 'next'],
   ['VOL −', 'vol_down'], ['VOL +', 'vol_up'],

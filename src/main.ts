@@ -1,7 +1,7 @@
 import { services as registry, masked, probe, type Credential } from './services'
 import { locationChange, powerPolicy, profile, profiles, type Profile } from './power'
 import { aidGroups } from './economy'
-import { destination, coordinates, type Source, searchPlaces, resolvePlace, drawProgress } from './places'
+import { destination, coordinates, type Source, searchPlaces, resolvePlace, drawTurns, linkPlace, type PlaceRefs } from './places'
 import { lockToken, unlockToken, type LockedToken } from './mapToken'
 import type { Point, Plan } from './guidance'
 import { game, utilities, archives, channels, levels, tune, play, result, likeness, type Round } from './holo'
@@ -78,7 +78,7 @@ type Save = {
   keys?: Keys
   outfit?:string
   progress: Progress
-  recentPlaces?: string[]; favorites?: string[]
+  placeRefs?: PlaceRefs; recentPlaces?: string[]; favorites?: string[]
   helperKey: string
   radio: boolean
   timer: CD
@@ -1679,7 +1679,14 @@ function recordText(): string {
 }
 
 let navChoice = 0
-let mapPage: 'controls' | 'menu' | 'navigator' | 'markers' | 'favorites' | 'recentPlaces' = 'menu'
+const placeResults = () => Array.from(document.querySelectorAll<HTMLLIElement>('#matches li'))
+let resultIndex = 0
+let quickStart = false
+function saveAddress(source: 'favorites'|'recentPlaces', query:string, id?:string) {
+  const queries = S[source] = remember(S[source] ?? [],query)
+  S.placeRefs = linkPlace(S.placeRefs ?? [],source,queries,id)
+}
+let mapPage: 'controls' | 'menu' | 'navigator' | 'results' | 'markers' | 'favorites' | 'recentPlaces' = 'menu'
 let placeCursor = 0
 const mapCredit = 'Google Maps'
 let fromList: ReturnType<typeof destination> | undefined
@@ -1696,8 +1703,9 @@ function choosePlace(value: string | Waypoint, source: Source) {
   if (liveRoute()) return 'STOP GUIDANCE BEFORE CHANGING DESTINATION'
   try {
     const place = destination(source, value)
-    openPhone('MAP', 'ROUTE')
-    prepareRoute(place.target, travelMode, source !== 'markers')
+    openPhone('MAP', 'NAVIGATOR')
+    const id = S.placeRefs?.find(r=>r.source===source && r.query===place.target)?.id
+    prepareRoute(place.target, travelMode, false)
     fromList = place
     $('chosen').dataset.place = place.id
     say('chosen', place.label)
@@ -1710,7 +1718,9 @@ function choosePlace(value: string | Waypoint, source: Source) {
       selectTarget(place.target, place.label)
       void requestRoute(place.target, travelMode, true)
     }
-    return source === 'markers' ? 'PREVIEW · ' + place.label : 'CHOOSE A RESULT ON PHONE'
+    if (source === 'markers') return 'PREVIEW · ' + place.label
+    searchDestination(id)
+    return setupIssue() || (id ? 'OPENING SAVED PLACE' : 'CHOOSE A RESULT')
   } catch {
     return 'CHECK DESTINATION · EDIT ON PHONE'
   }
@@ -1721,9 +1731,10 @@ function returnToList() {
     voiceSay('NO ORIGIN LIST')
     return
   }
-  pendingPreview = false
+  quickStart = pendingPreview = false
+  if (!selectedTarget) cancelSearch()
   mapPage = fromList.source
-  openPhone('MAP', mapPage === 'markers' ? 'MARKERS' : 'ROUTE')
+  openPhone('MAP', mapPage === 'markers' ? 'MARKERS' : 'NAVIGATOR')
   const list = mapPage === 'markers' ? 'wpList' : mapPage
   $(list).scrollIntoView({ block: 'center' })
   void render()
@@ -1840,17 +1851,18 @@ function guide() {
     selectedTarget?.label || activePlace,
   ]
 }
-function gaugeKey() {
-  return progress && route ? String(Math.round(256 * progress.progress / route.length)) + ':' +
-    Math.round(100 * progress.progress / route.length) : 'off'
+function diagramKey() {
+  return progress ? turnArrow(progress.instruction) + (progress.then ? turnArrow(progress.then) : '') : 'off'
 }
 function routeStrip(c: CanvasRenderingContext2D) {
-  drawProgress(c, progress && route ? progress.progress / route.length : null)
+  const [first = '',next = ''] = progress ? diagramKey() : ''
+  drawTurns(c,first,next)
 }
 function clearRoute() {
   routeRequest?.abort()
   routeRequest=undefined
   previewOrigin=undefined
+  quickStart = false
   pendingPreview=false
   lostSince=rerouteAt=0
   ++routeVersion
@@ -1895,7 +1907,7 @@ function activatePlan(plan: Plan, destination: string, preview: boolean, start: 
   )
   if (navigating) {
     if (S.rememberPlaces) {
-      S.recentPlaces = remember(S.recentPlaces ?? [], destination)
+      saveAddress('recentPlaces',destination,selectedTarget?.placeId)
       void save()
     }
   }
@@ -1967,7 +1979,9 @@ async function requestRoute(target: string, travel: TravelMode, previewOnly = fa
     if (request.signal.aborted) throw Error('Request timed out')
     if (!previewOnly && (!fresh() || document.hidden || hidden || tab !== T.MAP))
       return status('Paused · check GPS and restart on MAP.')
-    activatePlan(plan, value, previewOnly, start)
+    const startSaved = quickStart && previewOnly && inEven && fresh() && !document.hidden && !hidden && tab===T.MAP && mapPage==='navigator'
+    quickStart = false
+    activatePlan(plan, value, previewOnly && !startSaved, start)
   } catch (error) {
     if (ticket !== routeVersion) return
     const message = request.signal.aborted
@@ -2003,26 +2017,32 @@ function mapText(): string {
   const lastHeading = direction()
   const hdg = lastHeading != null ? compass(lastHeading) : '--'
   const spd = mph(fresh() ? fix?.speed : undefined) + ' MPH'
-  if (mapPage === 'controls') return ['ROUTE', ...plainRows(navigationMenu(liveRoute()).map(item =>
-    item === 'G2 PROGRESS' ? 'G2 PROGRESS · ' + (S.turnsOnly ? 'OFF' : 'ON') : item), navChoice, 5)].join('\n')
+  if (mapPage === 'results') {
+    const options = placeResults()
+    const label = options[resultIndex]?.querySelector('.t')?.textContent
+    return ['Google Maps · ' + (resultIndex+1) + '/' + options.length,
+      ...wrapPx(label || 'Edit search on phone',BODY_PX,4),'PRESS SELECT · DOUBLE BACK'].join('\n')
+  }
+  if (mapPage === 'controls') return ['NAVIGATOR', ...plainRows(navigationMenu(placeResults().length > 0).map(item =>
+    item === 'TURN DIAGRAM' ? 'TURN DIAGRAM · ' + (S.turnsOnly ? 'OFF' : 'ON') : item), navChoice, 5)].join('\n')
   if (mapPage === 'menu') return ['MAP  //  FIELD TERMINAL', ...plainRows(mapMenu, mapChoice, 5)].join('\n')
   if (mapPage === 'favorites' || mapPage === 'recentPlaces') {
     const places = S[mapPage] ?? []
     placeCursor = Math.min(placeCursor,places.length)
     return [mapPage === 'favorites' ? '★ FAVORITES' : 'RECENT DESTINATIONS',
-      ...plainRows(['◀ ROUTE', ...places], placeCursor, 4),
+      ...plainRows(['◀ NAVIGATOR', ...places], placeCursor, 4),
       places.length ? 'PRESS TO SET DESTINATION' : 'NO PLACES SAVED'].join('\n')
   }
   if (mapPage === 'navigator') {
     if (route && navigating) {
       const [cue,remaining] = guide()
       return [spd + '   '+mapCredit, ...wrapPx(cue,BODY_PX,2), fitPx(remaining || '', BODY_PX),
-        panelOpen && liveRoute() ? playerLine() : fitPx(progress?.then ? 'Then ' + progress.then : '',BODY_PX), panelOpen ? 'SWIPE · PRESS TO SELECT' : 'PRESS FOR ROUTE'].join('\n')
+        panelOpen && liveRoute() ? playerLine() : fitPx(progress?.then ? 'Then ' + progress.then : '',BODY_PX), panelOpen ? 'SWIPE · PRESS TO SELECT' : liveRoute() ? 'PRESS RADIO · DOUBLE BACK' : 'RETURN TO NAVIGATOR MENU'].join('\n')
     }
     const turn = !route && !fromList && fieldFresh() && directions
-    const status = stopped ? 'STOPPED' : !fresh() ? (weakFix ? 'GPS WEAK' : 'WAITING FOR GPS') : 'ROUTE'
+    const status = stopped ? 'STOPPED' : !fresh() ? (weakFix ? 'GPS WEAK' : 'WAITING FOR GPS') : 'NAVIGATOR'
     return [status + '   ' + spd, ...wrapPx(selectedTarget?.label || turn || fromList?.label || activePlace || routeInput.value || 'Set destination on phone', BODY_PX, 3),
-      fitPx(turn || route || selectedTarget?.placeId ? mapCredit : $('routeStatus').textContent || '',BODY_PX), 'PRESS FOR ROUTE'].join('\n')
+      fitPx(turn || route || selectedTarget?.placeId ? mapCredit : $('routeStatus').textContent || '',BODY_PX), 'RETURN TO NAVIGATOR MENU'].join('\n')
   }
   const tracked = S.waypoints.find((w) => w.id === S.trackedId)
   let trackLine = 'PRESS MARKER TO PREVIEW'
@@ -2196,12 +2216,12 @@ function navContent(): Record<number, string> {
   const p = navigating && route ? progress : undefined
   const time = (ms: number) => new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
   const duration = p && Number.isFinite(p.seconds) ? Math.ceil(p.seconds / 60) : null
-  const cue = p?.instruction || (navigating ? 'Recalculate on phone' : activePlace || $('routeStatus').textContent || 'ROUTE')
+  const cue = p?.instruction || (navigating ? 'Recalculate on phone' : activePlace || $('routeStatus').textContent || 'NAVIGATOR')
   const then = p?.then
   return {
-    [C.hdr]: fitPx((p?.arrived ? 'ARRIVED' : p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating && route ? 'OFF ROUTE' : route ? 'PREVIEW' : 'ROUTE'), 560),
+    [C.hdr]: fitPx((p?.arrived ? 'ARRIVED' : p ? turnArrow(cue) + '  ' + fmtDist(p.turn) : navigating && route ? 'OFF ROUTE' : route ? 'PREVIEW' : 'NAVIGATOR'), 560),
     [C.body]: wrapPx(cue, 560, 2).join('\n'),
-    [C.cmp]: plotRejected ? 'MAP SEND FAILED · RETRYING' : panelOpen && liveRoute() ? playerLine() : fitPx(then ? 'Then  ' + then : 'PRESS FOR ROUTE', 560),
+    [C.cmp]: plotRejected ? 'MAP SEND FAILED · RETRYING' : panelOpen && liveRoute() ? playerLine() : fitPx(then ? 'Then  ' + then : liveRoute() ? 'PRESS RADIO · DOUBLE BACK' : 'RETURN TO NAVIGATOR MENU', 560),
     [C.clk]: [mph(fix?.speed) + ' MPH', (route ? fmtDist(p?.remaining ?? route.length) : '--') + (duration == null ? '' : ' · ' + duration + ' MIN'),
       duration == null ? 'ETA --' : 'ETA ' + time(Date.now() + p!.seconds * 1000)].map(x=>fitPx(x,272)).join('\n'),
     [C.foot]: fitPx('Google Maps',272),
@@ -2346,7 +2366,7 @@ async function syncImages() {
   if (!current()) return
   if (laidOut === 'map' && fix) {
     const pos = fix
-    const key = gaugeKey()
+    const key = diagramKey()
     if (imageBusy || document.hidden || !hasPlot() || imgSent[11] === key) return
     const delay = lastMapSend + power().frame - Date.now()
     if (delay>0) {
@@ -2357,7 +2377,7 @@ async function syncImages() {
     imageBusy = true
     try {
       const bytes = await pngBytes(288, 144, (c) => routeStrip(c))
-      if (current() && fix && key === gaugeKey()) {
+      if (current() && fix && key === diagramKey()) {
         const accepted = await sendImage(11, 'navmap', bytes)
         if (current()) {
           plotRejected = !accepted
@@ -2450,7 +2470,10 @@ function toAct(ev: EvenHubEvent): { act: Act; label: string } | null {
 }
 
 function setTab(i: number) {
-  if (i!==T.MAP)pendingPreview=false
+  if (i!==T.MAP) {
+    quickStart=pendingPreview=false
+    if (!selectedTarget) cancelSearch()
+  }
   if (tab===T.MSG && review) {review=undefined;mailIndex=0;drawMail()}
   tab = ((i % TABS.length) + TABS.length) % TABS.length
   panelOpen = false
@@ -2471,6 +2494,14 @@ function handle(act: Act) {
     return
   }
   if (act === 'hide') { hidden = true; if (tab===T.MSG) {review=undefined;mailIndex=0;drawMail()} return }
+  if (act === 'next' && tab===T.MAP && (mapPage==='navigator' || mapPage==='results')) {
+    quickStart = pendingPreview = false
+    if (mapPage==='navigator' && !selectedTarget) cancelSearch()
+    openPanel(false)
+    mapPage = 'controls'
+    navChoice = 0
+    return
+  }
   if (act === 'next') return switchTab(1)
 
   if (tab === T.MSG) return mailInput(act)
@@ -2537,19 +2568,23 @@ function handle(act: Act) {
     }
     return
   }
+  if (tab === T.MAP && mapPage === 'results') {
+    const options = placeResults()
+    resultIndex = nav(act,resultIndex,options.length)
+    if (act==='select') options[resultIndex]?.querySelector('button')?.click()
+    return
+  }
   if (tab === T.MAP && mapPage === 'controls') {
-    const navMenu = navigationMenu(liveRoute())
+    const navMenu = navigationMenu(placeResults().length > 0)
     navChoice = nav(act, Math.min(navChoice,navMenu.length-1), navMenu.length)
     if (act !== 'select') return
     switch (navMenu[navChoice]) {
-      case 'RADIO': mapPage = 'navigator'; openPanel(true); break
-      case 'VIEW GUIDANCE': mapPage = 'navigator'; break
-      case 'RETURN TO LIST': returnToList(); break
+      case 'SEARCH RESULTS': mapPage = 'results'; resultIndex = 0; break
       case 'FAVORITES': mapPage = 'favorites'; placeCursor = 0; break
       case 'RECENT': mapPage = 'recentPlaces'; placeCursor = 0; break
       case 'START / RECALCULATE': voiceSay(navigate(navigating ? 'recalculate' : 'start')); break
       case 'STOP NAVIGATION': voiceSay(navigate('stop')); break
-      case 'G2 PROGRESS': togglePlot(); break
+      case 'TURN DIAGRAM': togglePlot(); break
       case 'BACK TO MAP': mapPage = 'menu'; break
     }
     return
@@ -2570,7 +2605,8 @@ function handle(act: Act) {
       if (act === 'select') routeCommand(actions[radioIndex][1])
       return
     }
-    if (act === 'select') { mapPage = 'controls'; navChoice = 0 }
+    if (act === 'select' && liveRoute()) openPanel(true)
+    else if (act === 'select') { mapPage = 'controls'; navChoice = 0 }
     else {
       projection.value = act === 'up' ? '2d' : '3d'
       projection.dispatchEvent(new Event('change'))
@@ -3632,7 +3668,7 @@ function renderPhone() {
   refreshClocks()
   renderCharacter()
   renderStorage()
-  say('mapMode', S.turnsOnly ? 'G2 · TURNS ONLY' : 'G2 · PROGRESS + TURNS')
+  say('mapMode', S.turnsOnly ? 'G2 · TURNS ONLY' : 'G2 · TURN DIAGRAM')
   $('voiceKeyState').textContent = !inEven ? 'Open in Even for microphone access and transcription. Browser entries stay here.' : speechKey() ? 'A speech-to-text key is saved on this phone.' : 'No speech-to-text key saved yet.'
   const pairState = $('pairState')
   if (!inEven) pairState.textContent = 'Open in Even to pair ROB-CO Link.'
@@ -3789,6 +3825,7 @@ let placeSession = ''
 function cancelSearch() {
   clearTimeout(searchTimer)
   searchRequest?.abort()
+  if (mapPage==='results') mapPage='controls'
   selectedTarget = undefined
   routeLink.removeAttribute('href')
   setKids('matches')
@@ -3796,44 +3833,62 @@ function cancelSearch() {
   $('placeCredit').hidden = true
   routeLink.hidden = true
 }
-function searchDestination() {
+function searchDestination(savedId?:string) {
   cancelSearch()
   const query = routeInput.value.trim()
-  if (query.length < 2) { placeSession = ''; return }
+  if (!savedId && query.length < 2) { placeSession = ''; return }
   const key = providerKey()
-  const note = (value:string) => say('searchState',value)
+  const note = (value:string) => { say('searchState',value); void render() }
   if (!key) return note(setupIssue())
   if (!navigator.onLine) return note('Offline · reconnect and try again')
   const controller = searchRequest = new AbortController()
   const {signal} = controller
-  const token = placeSession ||= draftId()
+  const token = savedId ? '' : (placeSession ||= draftId())
   const failure = (error:unknown) => {
     if (!signal.aborted) note(error instanceof Error && error.constructor === Error
       ? error.message : 'Places unavailable · check connection and API access')
   }
+  async function select(id:string,label:string) {
+    if (signal.aborted || !key) return
+    if (inEven) showMap()
+    setKids('matches')
+    note('Checking place…')
+    placeSession = ''
+    const deadline = setTimeout(() => { controller.abort(); note('Lookup timed out · edit to retry') },12000)
+    try {
+      const target = await resolvePlace(id,key,token,signal)
+      if (signal.aborted) return
+      selectTarget(target,label,id)
+      note(label)
+      if (fromList && fromList.source!=='markers') {
+        const source = fromList.source
+        if (S[source]?.includes(query)) {
+          saveAddress(source,query,id)
+          void save()
+        }
+        quickStart = inEven && tab===T.MAP && !hidden && !document.hidden
+      }
+      void requestRoute(query,travelMode,true)
+    } catch (error) {
+      if (savedId && !signal.aborted) searchDestination()
+      else failure(error)
+    } finally { clearTimeout(deadline) }
+  }
+  if (savedId) { void select(savedId,query); return }
   note('Searching Google Maps…')
   searchTimer = window.setTimeout(async () => {
     const timeout = setTimeout(() => { controller.abort(); note('Search timed out · edit to retry') },12000)
     try {
       const results = await searchPlaces(query,key,token,signal)
       if (signal.aborted) return
-      note(results.length ? 'Choose a destination' : 'No matches · add a town or postal code')
       $('placeCredit').hidden = !results.length
-      setKids('matches', ...results.map(place => row(place.label,false,btn('SELECT',async () => {
-        if (signal.aborted) return
-        setKids('matches')
-        note('Checking place…')
-        placeSession = ''
-        const deadline = setTimeout(() => { controller.abort(); note('Lookup timed out · edit to retry') },12000)
-        try {
-          const target = await resolvePlace(place.id,key,token,signal)
-          if (signal.aborted) return
-          selectTarget(target, place.label, place.id)
-          note(place.label)
-          void requestRoute(query, travelMode, true)
-        } catch (error) { failure(error) }
-        finally { clearTimeout(deadline) }
-      }))))
+      setKids('matches', ...results.map(place => row(place.label,false,btn('SELECT',()=>void select(place.id,place.label)))))
+      if (results.length && inEven && !hidden && (tab===T.MAP || phoneMapOpen)) {
+        if (tab!==T.MAP) setTab(T.MAP)
+        resultIndex = 0
+        mapPage = 'results'
+      }
+      note(results.length ? 'Choose a destination' : 'No matches · add a town or postal code')
     } catch (error) { failure(error) }
     finally { clearTimeout(timeout) }
   },350)
@@ -3880,7 +3935,7 @@ routeLink.onclick = ev => {
   const fallback=$<HTMLAnchorElement>('browserRoute')
   fallback.href=routeLink.href
   fallback.hidden=false
-  if(S.rememberPlaces)S.recentPlaces = remember(S.recentPlaces ?? [], routeInput.value)
+  if(S.rememberPlaces)saveAddress('recentPlaces',routeInput.value,selectedTarget?.placeId)
   setTab(T.MAP)
   mapPage = 'navigator'
   changed()
@@ -3889,18 +3944,19 @@ routeLink.onclick = ev => {
 $('favorite').onclick = () => {
   const place = routeInput.value.trim()
   if (!place) return say('navMsg','Enter a destination first.')
-  S.favorites = remember(S.favorites ?? [], place)
+  saveAddress('favorites',place,selectedTarget?.placeId)
   changed()
 }
-$('clearRecent').onclick = () => { S.recentPlaces = []; changed() }
+$('clearRecent').onclick = () => { S.recentPlaces = []; S.placeRefs = S.placeRefs?.filter(r=>r.source!=='recentPlaces'); changed() }
 function renderPlaces() {
   $('clearRecent').hidden = !S.recentPlaces?.length
   for (const key of ['favorites','recentPlaces'] as const) {
     setKids(key, ...(S[key] ?? []).map(place => row(place, false,
       btn('USE', () => say('navMsg',choosePlace(place,key))),
-      ...(key === 'recentPlaces' ? [btn('★', () => { S.favorites = remember(S.favorites ?? [], place); changed() })] : []),
+      ...(key === 'recentPlaces' ? [btn('★', () => { saveAddress('favorites',place,S.placeRefs?.find(r=>r.source==='recentPlaces' && r.query===place)?.id); changed() })] : []),
       btn('X', () => {
         S[key] = S[key]?.filter(p => p !== place)
+        S.placeRefs = S.placeRefs?.filter(r=>r.source!==key || r.query!==place)
         changed()
       }))))
   }
@@ -3936,7 +3992,7 @@ projection.onchange = () => {
 function providerUI() {
   say('providerStatus', setupIssue() || 'Google Maps · key configured')
   say('providerShortcut','Google Maps · SETTINGS')
-  say('sourceLimit','Choose a result, review your route, then start navigation.')
+  say('sourceLimit','Select a result on phone or G2. Saved places start guidance with a fresh GPS fix.')
 }
 $('returnPlace').onclick = returnToList
 $('providerShortcut').onclick = () => openPhone('SYSTEM', 'MAPS')
@@ -3944,7 +4000,7 @@ $('googleSetup').onclick = () => openPhone('SYSTEM', 'API MANAGER')
 $('manualPlan').hidden = inEven
 $('manualOrigin').oninput = clearRoute
 $('toNavigator').onclick = () => {
-  openPhone('MAP', 'ROUTE')
+  openPhone('MAP', 'NAVIGATOR')
   renderMapPanel()
 }
 for (const [id, key] of [
@@ -4045,7 +4101,7 @@ $('mapHud').onclick = showMap
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (!selectedTarget) cancelSearch()
-    pendingPreview=false
+    quickStart=pendingPreview=false
     bootSkip=true
     void stopMotion()
     routeRequest?.abort()
@@ -4536,7 +4592,7 @@ function editRecord(c: Extract<VoiceCmd, {kind:'edit'}>): string {
 }
 
 function navigate(action: Extract<VoiceCmd,{kind:'navigation'}>['action']) {
-  openPhone('MAP','ROUTE')
+  openPhone('MAP','NAVIGATOR')
   if (action === 'stop') { $('clearRoute').click(); return 'NAVIGATION STOPPED' }
   if (action === '2d' || action === '3d') {
     showMap()
@@ -4562,7 +4618,7 @@ function execVoice(c: VoiceCmd, exact = false): string {
       if (writing || storage === 'SAVE FAILED' || storage === 'LOAD FAILED' || torch || torchBusy) return 'FINISH SAVE OR CLOSE UTILITIES FIRST'
       void bridge.shutDownPageContainer(0).then(ok => { if (!ok) voiceSay('EXIT UNAVAILABLE') }).catch(() => voiceSay('EXIT UNAVAILABLE'))
       return 'EXIT REQUESTED'
-    case 'route': showMap(); openPhone('MAP','ROUTE'); prepareRoute(c.destination,c.mode); return 'SELECT A RESULT ON PHONE'
+    case 'route': showMap(); openPhone('MAP','NAVIGATOR'); prepareRoute(c.destination,c.mode); return 'SELECT A RESULT'
     case 'navigation': return navigate(c.action)
     case 'place': return exactAction(S[c.group] ?? [], c.name, place => place, place => choosePlace(place,c.group))
     case 'pin':
@@ -4601,7 +4657,7 @@ function execVoice(c: VoiceCmd, exact = false): string {
         setTab(T.MAP)
         mapPage = name === 'recents' ? 'recentPlaces' : name
         placeCursor = 0
-        openPhone('MAP',name === 'markers' ? 'MARKERS' : 'ROUTE')
+        openPhone('MAP',name === 'markers' ? 'MARKERS' : 'NAVIGATOR')
         if (name === 'favorites' || name === 'recents') $(mapPage).scrollIntoView()
       } else if (name === 'perks') { setTab(T.STAT); characterPage = 2; openPhone('STAT'); $('catalog').scrollIntoView() }
       else if (name === 'condition') { setTab(T.STAT); characterPage = 1; openPhone('STAT') }
@@ -4828,6 +4884,10 @@ function buildMailRows(): MailRow[] {
     return rows
   }
   const rows:MailRow[]=[['INBOX',()=>refreshMail()],['REFRESH CHAT',()=>refreshMail(room)]]
+  if (lastRequest && lastRequest.roomId === room.roomId) {
+    const requestId = lastRequest.id
+    rows.push(['CHECK LAST SEND',()=>void mail?.request('status',{requestId})])
+  }
   if (mail.status?.send && !mail.stale && (!draftRoom || draftRoom===room.roomId)) {
     if (draftRoom===room.roomId && composer.value) rows.push(['REVIEW DRAFT',()=>draft(composer.value)])
     if (!draftRoom) rows.push(['VOICE REPLY',()=>void dictateReply()])
@@ -4861,7 +4921,7 @@ function drawMail() {
     $('mailCompose').hidden = true
     say('mailReview','')
     say('mailTitle','INBOX')
-    say('mailNote', inEven ? 'Select OPEN INBOX to connect.' : 'Open in Even and pair ROB-CO Link 3.11.')
+    say('mailNote', inEven ? 'Select OPEN INBOX to connect.' : 'Open in Even and pair ROB-CO Link 3.12.')
     $('mailList').replaceChildren(...($('mailPage').hidden ? [] : [btn('OPEN INBOX',openInbox)]))
     return
   }
@@ -4871,7 +4931,7 @@ function drawMail() {
   const status = mail.status
   const same = mail.room && draftRoom===mail.room.roomId
   const locked = sending || mail.busy || dictating
-  say('mailNote',!inEven ? 'Open in Even and pair ROB-CO Link 3.11.' :
+  say('mailNote',!inEven ? 'Open in Even and pair ROB-CO Link 3.12.' :
     [mail.note,status ? 'READ · '+(status.send?'SEND':'SEND DENIED') : '',
       status && mail.stale ? 'STALE · REFRESH' : '',status?.lastRefresh ? mailTime(status.lastRefresh) : ''].filter(Boolean).join(' · '))
   say('mailTitle',mail.room ? roomName(mail.room) : 'INBOX')

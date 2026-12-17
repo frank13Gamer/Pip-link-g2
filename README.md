@@ -2,7 +2,7 @@
 
 **Pip-Boy TASK.IO** is a Fallout-inspired task manager for Even Realities G2 glasses. Plan a quest on your phone, check off steps on the glasses, and earn XP and caps when you finish.
 
-**[Download the v0.26.1 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.11 Android APK](android-torchbridge/ROB-CO-Link-3.11-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
+**[Download the v0.27.0 G2 test build](pipboy-task-io.ehpk)** · **[ROB-CO Link 3.12 Android APK](android-torchbridge/ROB-CO-Link-3.12-test.apk)** · [Device checklist and SHA-256](docs/device-checks.md)
 
 The package is ready for the owner’s Even Hub testing workflow. No source build is needed. Physical G2 and live provider checks are pending.
 
@@ -88,21 +88,21 @@ In **DATA → CAL → CHANGE DATE**, swipe up for earlier dates or down for late
 
 This companion replaces Glance Companion and includes the former TorchBridge utilities. The phone finder, flashlight and offline speech work independently of media access.
 
-During active guidance, open **MAP → ROUTE → RADIO** for playback, track changes and available volume controls. Swipe to BACK and press to restore the following turn line. The phone has a RADIO button in Route during guidance.
+During active guidance, press once on the G2 guidance screen for playback, track changes and available volume controls. Swipe to BACK and press to restore the following turn line. The phone has a RADIO button in Navigator during guidance.
 
 ## Messages on Android
 
-Opt in under ROB-CO Link 3.11 and grant Beeper access. Choose **MSG → OPEN INBOX**. Typed, quick and dictated replies require review and an explicit send confirmation. [Setup, privacy and retry limits](docs/messages.md). Live Beeper validation is pending.
+Opt in under ROB-CO Link 3.12 and grant Beeper access. Choose **MSG → OPEN INBOX**. Typed, quick and dictated replies require review and an explicit send confirmation. [Setup, privacy and retry limits](docs/messages.md). Live Beeper validation is pending.
 
 ## Field tools and device status
 
 The owner reported [working voice input](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7677753812) and [RADIO](https://github.com/frank13Gamer/Pip-link-g2/issues/11) on earlier builds. The [current test sheet](docs/device-checks.md) separates automated checks from physical validation.
 
-In **MAP → ROUTE**, choose WALK or CAR and type or speak a destination. Google Places receives the search. Select a result, check the route preview and press **START NAVIGATION**. The phone displays Google Maps. The glasses show turns and optional trip progress. [Setup, billing and wearable display limits](docs/navigation.md).
+In **MAP → NAVIGATOR**, choose WALK or CAR and type or speak a destination. Google Places receives the search. Select a result on the phone or G2, check the route preview and press **START NAVIGATION**. Previously resolved favorites and recents can start guidance directly. The phone displays Google Maps. The glasses show turns and an optional next-turn diagram. [Setup, billing and wearable display limits](docs/navigation.md).
 
 In **INV → GEAR** on the phone or **WEAPONS** on G2, NEXT SECTION opens APPAREL. UNPACK ALL below it clears the packed flags. **DATA → FIELD** shows the supply chance before REVIEW and the resolved result before CONFIRM. [Gear](docs/images/gear-026.png) and [mission](docs/images/field-026.png) are Chromium editor captures at 390 px.
 
-For the flashlight, finder and native camera, pair ROB-CO Link 3.11 in **INV → UTILS**. Loud finder is opt-in. Turn off the flashlight before capture.
+For the flashlight, finder and native camera, pair ROB-CO Link 3.12 in **INV → UTILS**. Loud finder is opt-in. Turn off the flashlight before capture.
 
 1. Open **INV → UTILITIES → OPEN CAMERA** on G2. Unlock Android and open the ROB-CO Link camera from the notification or the helper. Grant camera permission and keep the preview visible.
 2. Choose **FLIP CAMERA** before recording. Use **TAKE PHOTO** or **START VIDEO** and **STOP VIDEO**. Check the files on Android. Video is silent.
@@ -114,7 +114,7 @@ Start with **SYSTEM → VOICE** on the phone. Type “add a quest finish the rep
 
 ### Offline push-to-talk
 
-1. Install the [ROB-CO Link 3.11 test APK](android-torchbridge/ROB-CO-Link-3.11-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
+1. Install the [ROB-CO Link 3.12 test APK](android-torchbridge/ROB-CO-Link-3.12-test.apk) on the Android phone running Even. This path requires Android 12 or newer with on-device US English recognition. Download the language pack before going offline.
 2. [Pair the helper](android-torchbridge/README.md) in **INV → UTILS**. In ROB-CO Link tap **Enable offline voice** and allow microphone access. Leave **Use cloud transcription** unchecked. Tap **SAVE** after changing modes.
 3. In Even tap **LISTEN NOW** or open the G2 menu and choose **VOICE**. Wait for **LISTENING** and speak one command into the **phone**. The glasses can start the request. The helper listens once and returns the transcript locally. There is no wake word or automatic cloud fallback.
 

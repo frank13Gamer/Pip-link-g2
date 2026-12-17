@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pip-Boy TASK.IO</title>
   <link rel="icon" href="./icon.png">
-  <script type="module" crossorigin src="./assets/index-DP5I4Wjv.js"></script>
+  <script type="module" crossorigin src="./assets/index-BaFGTm_u.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-CZcF57Lx.css">
 </head>
 <body>
@@ -240,8 +240,8 @@
       <div class="row"><button id="noteImport">IMPORT PASTED LINES</button></div>
       <div class="msg" id="noteMsg"></div>
     </section>
-    <section data-tab="MAP" data-label="ROUTE" hidden>
-      <h2>FIELD ROUTE</h2>
+    <section data-tab="MAP" data-label="NAVIGATOR" hidden>
+      <h2>NAVIGATOR</h2>
       <button id="providerShortcut"></button>
       <p class="sub" id="sourceLimit"></p>
       <div class="row"><button id="returnPlace" hidden></button><strong id="chosen"></strong></div>
@@ -277,7 +277,7 @@
       <div role="status" id="routeStatus"></div>
       <h2>FAVORITES</h2><ul id="favorites"></ul>
       <h2>RECENT</h2><ul id="recentPlaces"></ul><button id="clearRecent">CLEAR RECENT</button>
-      <div class="row"><button id="mapHud">SHOW ON G2</button><button id="mapMode">G2 · PROGRESS + TURNS</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · HEADING UP</option></select></div>
+      <div class="row"><button id="mapHud">SHOW ON G2</button><button id="mapMode">G2 · TURN DIAGRAM</button><button id="recenter">RECENTER</button><select id="projection" aria-label="Map view"><option value="2d">2D · NORTH UP</option><option value="3d">3D · HEADING UP</option></select></div>
       <div class="sub">Set up before travel. Opening Maps shares the destination. Typing sends queries to Google Places. Routes share origin and destination with Google Maps and may incur charges. Walking routes may omit safe paths. Follow posted signs.</div>
       <div class="row"><button id="connectRoad">LOAD ROAD MAP</button><button id="mapSetup">API MANAGER</button></div>
       <div class="sub">STOP unloads the map. Road signs and conditions take priority over directions.</div>
@@ -356,7 +356,7 @@
       <button id="googleSetup">API MANAGER</button>
       <label><input type="checkbox" id="historyOpt"> Remember new destinations on this phone</label>
       <label><input type="checkbox" id="rerouteOpt"> Auto-reroute when off course (may incur charges)</label>
-      <button id="toNavigator">OPEN ROUTE</button>
+      <button id="toNavigator">OPEN NAVIGATOR</button>
     </section>
     <section data-tab="SYSTEM" data-label="API MANAGER" hidden>
       <h2>API MANAGER // MAPS</h2>

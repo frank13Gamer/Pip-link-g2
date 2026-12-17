@@ -1,32 +1,37 @@
-# G2 test sheet · Pip-Link 0.26.1
+# G2 test sheet · Pip-Link 0.27.0
 
-**Status** — v0.26.1 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
+**Status** — v0.27.0 G2 package built and awaiting physical checks. [Download the G2 package](../pipboy-task-io.ehpk) using GitHub’s Download raw file action. Use the owner’s Even Hub test or beta installation workflow with that file. No local compilation is needed. The separate Android helper is optional.
 
 Record the Even app version, G2 firmware, phone model and OS, input device, package hash, and any failing steps. Never include keys, pairing codes, raw saves or precise coordinates in issue reports.
 
-## 0.26.1 · Checks for Frankie
+## 0.27.0 · Checks for Frankie
+
+- [ ] [#51](https://github.com/frank13Gamer/Pip-link-g2/issues/51#issuecomment-7811883203). Upgrade the helper to 3.12 (16). Record Beeper version, permissions and LAST SEND categories only. Send one agreed reply with Unicode and reserved punctuation. Verify exact text, recipient and count in Beeper. On failure inspect CHECK LAST SEND and refresh the original chat. Retry only a confirmed rejection. Verify denied SEND still permits reading and the draft survives. See the [audit](messages.md#provider-audit-for-51).
+- [ ] [#18](https://github.com/frank13Gamer/Pip-link-g2/issues/18#issuecomment-7810811910). Check Navigator order, swipe through ambiguous G2 results and select one. Verify a saved favorite and opted-in recent start the exact destination after restart. Check legacy selection, GPS loss, NEXT/THEN readability, RADIO on press, double tap back and STOP. The diagram shows maneuvers only.
+
+## 0.26.1 · Regression checks
 
 - [ ] [#53](https://github.com/frank13Gamer/Pip-link-g2/issues/53) and [#18](https://github.com/frank13Gamer/Pip-link-g2/issues/18). Preview two same-name markers separately, then try an ambiguous Google search and select one result. Switch CAR → WALK → CAR each time. Check the selected label on phone and G2, marker coordinates, BACK destination and external handoff. Confirm each change requires a fresh preview before START. During guidance, verify a mode change prompts you to stop. Edit the destination and check that the previous label and link disappear.
 
 ## 0.26.0 · Regression checks
 
-- [ ] [#51](https://github.com/frank13Gamer/Pip-link-g2/issues/51#issuecomment-7776972504) and #38. Install ROB-CO Link 3.11 (15) over 3.10. Record Beeper version and READ/SEND separately. Send one agreed test reply, inspect LAST SEND and verify the actual recipient and single message in Beeper. Check revoked access and draft recovery. Never share the conversation or IDs.
+- [ ] [#51](https://github.com/frank13Gamer/Pip-link-g2/issues/51#issuecomment-7776972504) and #38. Install ROB-CO Link 3.12 (16) over 3.11. Record Beeper version and READ/SEND separately. Send one agreed test reply, inspect LAST SEND and verify the actual recipient and single message in Beeper. Check revoked access and draft recovery. Never share the conversation or IDs.
 - [ ] [#55](https://github.com/frank13Gamer/Pip-link-g2/issues/55) and #47. Upgrade a save with perks. Check Level 4–10 gates, paused and resumed effects, G2 pagination, NEXT SECTION before UNPACK ALL, and all five UTIL controls without a footer. Review, cancel, reload and confirm a mission. Verify one supply history entry for a hit and no repeated grants after quest undo.
-- [ ] [#53](https://github.com/frank13Gamer/Pip-link-g2/issues/53), #18 and #39. Follow [Google setup](navigation.md). Try an ambiguous search, change it quickly and choose the correct result. Verify preview before start, both travel modes, errors, GPS loss, off-route timing, arrival, attribution and optional RADIO. Check G2 gauge updates, lag, turns-only mode and reconnect. No geographic G2 map is included.
+- [ ] [#53](https://github.com/frank13Gamer/Pip-link-g2/issues/53), #18 and #39. Follow [Google setup](navigation.md). Try an ambiguous search, change it quickly and choose the correct result. Verify preview before start, both travel modes, errors, GPS loss, off-route timing, arrival, attribution and optional RADIO. Check G2 diagram updates, lag, turns-only mode and reconnect. No geographic G2 map is included.
 
 ## 0.24.0 · Permission and map checks
 
-- [ ] Install both builds. Follow the [Beeper audit](messages.md#diagnosing-a-reply-in-311) and record installed versions and READ/SEND separately. Deny SEND and read a chat. Grant SEND, reopen from inbox and send one agreed test reply. Check the recipient and count. Revoke access between review and send. Verify safe errors and draft recovery. Check Beeper before retrying any uncertain send.
+- [ ] Install both builds. Follow the [Beeper audit](messages.md#diagnosing-a-reply-in-312) and record installed versions and READ/SEND separately. Deny SEND and read a chat. Grant SEND, reopen from inbox and send one agreed test reply. Check the recipient and count. Revoke access between review and send. Verify safe errors and draft recovery. Check Beeper before retrying any uncertain send.
 - [ ] Follow [API Manager migration](services.md). Check legacy keys, blank replacement, encryption, restart, wrong passphrase, unlock and test with restricted credentials. Check cancellation and removal with disposable keys. Reopen to verify deletion. Test offline voice, camera, weather and RADIO.
 
 ## 1 · Startup and controls
 
-- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.26.1. Repeat with a press during boot.
+- [ ] Confirm the startup screen reaches STAT and SYSTEM reports 0.27.0. Repeat with a press during boot.
 - [ ] Try swipes, press, double press and long press from the temple and ring if available. While hidden, swipes and single presses should do nothing. Double press should restore the same tab.
 - [ ] Check long quest names, dates, media titles, menus and the overlay for clipping. Note delays or dropped inputs, especially during quick tab switches.
 - [ ] Cycle all seven tabs. Confirm every label stays visible without scrolling, the selection moves and the right-hand date and clock fit.
 - [ ] Follow the [SYSTEM guide](system.md). Hide with a running timer and a due quest, toggle overlay and retry. Outdoors check GPS FIX, MOVE and changing course while walking and turning. Pause for 30 seconds and compare GPS and heading freshness.
-- [ ] Install the [ROB-CO Link 3.11 test APK](../android-torchbridge/ROB-CO-Link-3.11-test.apk) and US English speech pack on Android 12+. Pair and enable offline voice. Disable mobile data and Wi-Fi, keep Bluetooth on and leave cloud off. Test LISTEN NOW and the G2 VOICE menu using the phone mic. Try the [command list](../README.md#offline-push-to-talk), verify phone and HUD results and restart to check persistence.
+- [ ] Install the [ROB-CO Link 3.12 test APK](../android-torchbridge/ROB-CO-Link-3.12-test.apk) and US English speech pack on Android 12+. Pair and enable offline voice. Disable mobile data and Wi-Fi, keep Bluetooth on and leave cloud off. Test LISTEN NOW and the G2 VOICE menu using the phone mic. Try the [command list](../README.md#offline-push-to-talk), verify phone and HUD results and restart to check persistence.
 - [ ] Try duplicate names, a bulk delete and deleting a nonempty list. Verify an explanation and no data loss. Check immediate execution for a unique target and toggle overlay by voice. Test silence, denied mic permission and a stopped helper. Check that the microphone releases, manual entry still works and cloud stays off.
 - [ ] Only if opting in with a live provider, check both microphones and key isolation when switching providers. Remove the key and explicitly disable cloud mode before testing offline after restart.
 
@@ -53,7 +58,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 4 · Optional Android integrations
 
-- [ ] Install [ROB-CO Link 3.11](../android-torchbridge/ROB-CO-Link-3.11-test.apk). If upgrading from the 2.1 test build, verify the code survives and the launcher shows the new name. Stop any separately installed 3.0 bridge.
+- [ ] Install [ROB-CO Link 3.12](../android-torchbridge/ROB-CO-Link-3.12-test.apk). If upgrading from the 2.1 test build, verify the code survives and the launcher shows the new name. Stop any separately installed 3.0 bridge.
 - [ ] Start without Notification access. Verify utilities work independently. Grant media access, start music, pair in INV → UTILS and enable RADIO. Compare title, artist, progress and duration across Android, Even and G2.
 - [ ] Test pause/resume, next/previous, ±10 seconds, a faster podcast and both volume buttons. Try an unsupported control and verify RADIO stays connected. Switch players, stop playback, lock and wake the phone.
 - [ ] Revoke media access and verify old metadata clears. Try FORGET and verify RADIO disconnects. Pair again and stop the bridge to check shutdown.
@@ -124,7 +129,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 - [ ] Open INV → HOLO → BOS QUARTERMASTER on G2. Check scrolling, price, ownership, cancel and confirm. Try rapid presses, verify one receipt, restart and compare PACK and balance on both displays.
 - [ ] Use a temporary SPECIAL boost, restart and check expiry after 30 minutes. Confirm base SPECIAL and HP/RAD readings are unaffected. Check insufficient funds and undo after spending.
 - [ ] Compare the same six Exchange slots across restarts. Check Friday rollover, removal of old listings and retention of purchases.
-- [ ] Compare [Route feedback](https://github.com/frank13Gamer/Pip-link-g2/issues/18#issuecomment-7681802930) with G2 and phone. Switch between Route and Markers during guidance. Check the first and last saved markers, return to guidance and confirm the next two turns, clock, trip details and attribution fit alongside the wider schematic. Check GPS loss hides the route.
+- [ ] Compare [Route feedback](https://github.com/frank13Gamer/Pip-link-g2/issues/18#issuecomment-7681802930) with G2 and phone. Switch between Navigator and Markers during guidance. Check the first and last saved markers, return to guidance and confirm the next two turns, clock, trip details and attribution fit alongside the wider schematic. Check GPS loss hides the route.
 - [ ] In MAP try an address with spaces and a saved coordinate. Tap the Android notification, confirm the destination and verify turn text with sharing enabled. Check denied notifications too.
 - [ ] Recheck [heard but unclear](https://github.com/frank13Gamer/Pip-link-g2/issues/9#issuecomment-7680385191) with a routine command and verify the actual change. Check duplicate names and low-confidence destructive requests remain blocked.
 - [ ] Follow the [MAP guide](navigation.md). Test installed Maps and browser fallback, marker view, favorites, recents and voice. If opting into billable routes, test walking and passenger-operated driving. Switch 2D and tilted views without losing progress. Compare steps, distance, speed, ETA and position on both displays.
@@ -133,7 +138,7 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ## 6 · Camera and wardrobe retest
 
-- [ ] Install both builds over the previous versions. Pair ROB-CO Link 3.11. Check [native camera](https://github.com/frank13Gamer/Pip-link-g2/issues/16#issuecomment-7685137616) under INV → UTILITIES after HOLO. Confirm no mode selector or permission probe. Test denial, notification, grant and live Android preview.
+- [ ] Install both builds over the previous versions. Pair ROB-CO Link 3.12. Check [native camera](https://github.com/frank13Gamer/Pip-link-g2/issues/16#issuecomment-7685137616) under INV → UTILITIES after HOLO. Confirm no mode selector or permission probe. Test denial, notification, grant and live Android preview.
 - [ ] Keep the native camera visible. Try ring input, flip lenses, take a photo and record a silent clip. Verify the files, orientation and playback. Confirm BACK returns to utilities and close the camera on Android. Report any suspended input.
 - [ ] Wear each outfit on STAT. Check monochrome contrast and image refresh without switching tabs. Restore Standard and verify no leftover lines or battery changes.
 
@@ -145,13 +150,13 @@ Record the Even app version, G2 firmware, phone model and OS, input device, pack
 
 ### Local build record
 
-Clean install, TypeScript/Vite, 62 passing Node tests and Chromium editor checks. The unchanged Android 3.11 build passed Kotlin receipt checks and signature verification against the 3.10 test certificate in the previous run. Live Google calls, Android messaging, phone pairing and physical G2 behavior remain unverified.
+Clean install, TypeScript/Vite, 64 passing Node tests and Chromium editor checks. Android 3.12 passed Kotlin policy checks and signature verification against 3.11. Live Google calls, Android messaging, phone pairing and physical G2 behavior remain unverified.
 
 SHA-256
 
 ```text
-2b731870f5c49e87af405e097f8041458ea828e7619130d628678da1696c6718  pipboy-task-io.ehpk
-42b52e485aa8943aed4554d679e5ac49d08711a02c4ce054f1fee29c236b0405  android-torchbridge/ROB-CO-Link-3.11-test.apk
+add8fc308eebbc43653f34ca33b5cf85b94492dea738f3881e4209be4e5c0249  pipboy-task-io.ehpk
+29a47488c487d6757fa24c2433ee61f1abd8719eaf602f4be5b37c412d808b97  android-torchbridge/ROB-CO-Link-3.12-test.apk
 ```
 
 ### Future versions
